@@ -6,7 +6,12 @@ umask 077
 
 fail() { printf '%s\n' "$*" >&2; exit 1; }
 
-[[ $# -le 1 ]] || fail 'Usage: zsh ~/smoa.zsh [config.json]'
+recalibrate=false
+if [[ ${1:-} == --recalibrate ]]; then
+    recalibrate=true
+    shift
+fi
+[[ $# -le 1 && ${1:-} != --* ]] || fail 'Usage: zsh ~/smoa.zsh [--recalibrate] [config.json]'
 [[ $(uname -s) == Darwin && $(uname -m) == arm64 ]] ||
     fail 'SMoA requires macOS on Apple Silicon. Use a native arm64 terminal.'
 [[ -t 0 && -t 1 ]] || fail 'Run this script in an interactive terminal.'
@@ -21,6 +26,24 @@ launcher="$HOME/.local/bin/smoa"
 config="${1:-$HOME/.config/smoa/mac.json}"
 if [[ $# -eq 1 && ! -f "$config" ]]; then
     fail "Configuration not found: $config"
+fi
+saved_selection="$config.launcher-selected"
+selected=''
+if [[ -f "$saved_selection" ]]; then
+    IFS= read -r selected < "$saved_selection" || selected=''
+fi
+if [[ "$recalibrate" == true ]]; then
+    printf '%s\n' 'SMoA — recalibration requested.'
+elif [[ -n "$selected" && -f "$selected" ]] &&
+        cmp -s "$config" "${selected%/*}/source-config.json"; then
+    printf '%s\n' 'SMoA — welcome back. Reusing your saved configuration and roles.'
+else
+    if [[ -f "$saved_selection" ]]; then
+        printf '%s\n' 'SMoA — configuration changed or saved setup missing. Setup is required again.'
+    else
+        printf '%s\n' 'SMoA — first launch. Complete calibration and confirm roles before entering your task.'
+    fi
+    recalibrate=true
 fi
 
 if [[ ! -x "$launcher" || ! -f "$config" ]]; then
@@ -59,12 +82,23 @@ results_root="$HOME/.local/share/smoa/launcher-runs"
 mkdir -p "$results_root"
 session_dir=$(mktemp -d "$results_root/session.XXXXXX")
 printf 'Results: %s\n' "$session_dir"
-"$launcher" benchmark "$config" --out "$session_dir/calibration"
-selected="$session_dir/calibration/selected-config.json"
-[[ -f "$selected" ]] || fail \
-    'No confirmed calibration/role mapping. Run again, answer yes to calibration and confirm the mapping.'
+if [[ "$recalibrate" == true ]]; then
+    # Keep a snapshot to detect edits to the source configuration on later launches.
+    cp "$config" "$session_dir/source-config.json"
+    "$launcher" benchmark "$config" --out "$session_dir/calibration"
+    selected="$session_dir/calibration/selected-config.json"
+    [[ -f "$selected" ]] || fail \
+        'No confirmed calibration/role mapping. Run again, answer yes to calibration and confirm the mapping.'
+    mv "$session_dir/source-config.json" "$session_dir/calibration/source-config.json"
+    # Publish only a successfully calibrated, confirmed setup; keep the old one on failure.
+    selection_tmp=$(mktemp "$saved_selection.XXXXXX")
+    printf '%s\n' "$selected" > "$selection_tmp"
+    mv "$selection_tmp" "$saved_selection"
+fi
 
 printf '\nInitial prompt > '
 IFS= read -r prompt
 [[ -n "${prompt//[[:space:]]/}" ]] || fail 'The prompt cannot be empty.'
-exec "$launcher" run "$selected" --prompt "$prompt" --out "$session_dir/task"
+# The launcher already collected the prompt and confirmed roles. Supplying stdin
+# avoids repeating the CLI's interactive role/cycle menus; saved cycles are used.
+printf '%s\n' "$prompt" | "$launcher" run "$selected" --prompt-file - --out "$session_dir/task"

@@ -17,6 +17,7 @@ import executable_inventory
 import local_providers
 import model_catalog
 import model_inventory
+import setup_prompt
 
 BIN = {"unsloth":"unsloth", "omlx":"omlx", "dwarfstar":"ds4-server", "opencode":"opencode"}
 FAMILIES = model_catalog.families()
@@ -36,6 +37,7 @@ def add_sources(p):
     g.add_argument("--history", action="append", type=Path, help="Authorize only the specified file; repeatable")
     g.add_argument("--with-history", action="store_true", help="Authorize local history for this invocation")
     g.add_argument("--no-history", action="store_true", help="Automatic discovery only, without history")
+    g.add_argument("--assistant-setup", action="store_true", help="Print a local-assistant setup prompt and pause without scanning")
     p.add_argument("--models", action="append", type=Path, default=[], help="Additional model weights directory; repeatable")
     p.add_argument("--opencode-config", action="append", type=Path, help="Alternative JSON/JSONC configuration")
     p.add_argument("--bin", action="append", default=[], metavar="SERVICE=EXECUTABLE", help="Explicit executable")
@@ -45,8 +47,23 @@ def add_sources(p):
 
 
 
-def choose_sources(args):
+def choose_sources(args, *, target=None):
     """One choice per invocation. Neither the program nor the report stores permission."""
+    def assistant_handoff():
+        if getattr(args, "inventory_only", False):
+            raise ValueError("--assistant-setup cannot be combined with --inventory-only")
+        destination = abs_path(target or getattr(args, "out", Path("mac.json")))
+        prompt = setup_prompt.render(source=Path(__file__).with_name("smoa.py"),
+                                     interpreter=sys.executable,
+                                     repo=abs_path(args.repo or Path.cwd()), target=destination)
+        print("\nCopy this block into a local assistant with file access:")
+        print("--- BEGIN SMOA SETUP PROMPT ---\n" + prompt + "\n--- END SMOA SETUP PROMPT ---")
+        print(f"\nSetup paused. After the assistant saves the validated configuration, "
+              f"rerun your launcher with this explicit configuration: {destination}")
+        return False
+
+    if getattr(args, "assistant_setup", False):
+        return assistant_handoff()
     if args.history or args.with_history or args.no_history:
         return True
     args.no_history = True
@@ -59,6 +76,9 @@ def choose_sources(args):
         "  2  Also allow history access for this invocation\n"
         "     Look for Unsloth Studio, oMLX, DwarfStar and OpenCode launches in zsh and bash history.\n"
         "     May save paths, ports and model IDs. Does not copy the original lines.\n"
+        + ("  3  Copy a setup prompt for a local assistant\n"
+           "     Let it inspect your installation and prepare a checked configuration.\n"
+           if not getattr(args, "inventory_only", False) else "") +
         "  0  Cancel\n\n"
         "Everything stays local. No commands from history will be executed.",
         file=sys.stderr,
@@ -77,7 +97,10 @@ def choose_sources(args):
         if choice == "0":
             print("Operation cancelled.", file=sys.stderr)
             return False
-        print("Choose 1, 2 or 0.", file=sys.stderr)
+        if choice == "3" and not getattr(args, "inventory_only", False):
+            return assistant_handoff()
+        print("Choose 1, 2 or 0." if getattr(args, "inventory_only", False)
+              else "Choose 1, 2, 3 or 0.", file=sys.stderr)
 
 
 def history_sources(args, home):
@@ -265,7 +288,7 @@ def diagnose(path):
         issues = {"config_invalid"}
     else:
         issues = configuration_issues(cfg)
-    print(diagnostics.format_code(issues))
+    print(diagnostics.format_report(issues))
     return diagnostics.encode(issues)
 
 
@@ -782,7 +805,7 @@ def main(args):
         details=target.with_name(target.stem+".discovery.json")
         if any(os.path.lexists(p) for p in (target,details)):
             raise ValueError("File already exists. Choose a new name with --out")
-    if not choose_sources(args):
+    if not choose_sources(args, target=None if args.inventory_only else target):
         return
     cfg,report=discover(args)
     if args.inventory_only:
@@ -821,7 +844,7 @@ def publish(target,details,cfg,report):
         print(f"OpenCode credentials for {alias}: {problem}")
     print("Configuration generated" if report["configured"] else "Incomplete draft",target)
     print("Inventory and diagnostics",details)
-    print(diagnostics.format_code(report.get("issues", [])))
+    print(diagnostics.format_report(report.get("issues", [])))
     if report["configured"]:
         print("No services started. Verify the profiles with probe.")
         if not report.get("roles_assigned", True):

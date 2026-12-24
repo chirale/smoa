@@ -88,7 +88,7 @@ class DiagnosticsTest(unittest.TestCase):
         self.assertNotIsInstance(error, ValueError)
         self.assertEqual(error.issues, ("port_in_use",))
         self.assertEqual(error.code, 1_000_524_288)
-        self.assertEqual(str(error), "Port occupied\n" + diagnostics.format_code(error.issues))
+        self.assertEqual(str(error), "Port occupied\n" + diagnostics.format_report(error.issues))
 
 
 if __name__ == "__main__":

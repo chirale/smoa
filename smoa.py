@@ -714,6 +714,7 @@ def main():
     diagnostics.add_command(modes)
     diagnose = modes.add_parser("diagnose", help="Print a shareable code for existing configuration gaps")
     diagnose.add_argument("config", nargs="?", type=Path, default=installer.config_path())
+    diagnose.add_argument("--strict", action="store_true", help="Exit with status 1 when configuration gaps remain")
     roles = modes.add_parser("roles", help="Review benchmark evidence and confirm or change model roles")
     roles.add_argument("config", type=Path, help="Configuration containing candidate profiles")
     roles.add_argument("--report", type=Path, required=True, help="Local calibration.json to review")
@@ -746,7 +747,10 @@ def main():
     if args.mode=="decode":
         return diagnostics.main(args)
     if args.mode=="diagnose":
-        return discovery.diagnose(args.config)
+        code = discovery.diagnose(args.config)
+        if args.strict and code:
+            raise SystemExit(1)
+        return code
     if args.mode in ("run","probe","benchmark"):
         try:
             metal.require_host()
@@ -848,5 +852,5 @@ if __name__=="__main__":
     except (OSError,ValueError,RuntimeError,KeyError,TypeError,sp.SubprocessError,http.client.HTTPException) as exc:
         detail = str(exc)
         if not isinstance(exc, (diagnostics.DiagnosticError, diagnostics.DiagnosticRuntimeError)):
-            detail += "\n" + diagnostics.format_code(["runtime_failure"])
+            detail += "\n" + diagnostics.format_report(["runtime_failure"])
         sys.exit(f"SMoA stopped. {detail}")

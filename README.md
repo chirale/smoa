@@ -41,6 +41,8 @@ The launcher uses Python 3.11+ already on PATH, preserving the precedence of an 
 
 On the **first launch**, the script announces setup, offers calibration with `benchmark`, asks you to confirm model roles, then asks `Initial prompt >` and starts the task. Answer `yes` to calibration and confirm the mapping; postponing or keeping an unconfirmed mapping stops the launcher without saving a completed setup.
 
+In the first discovery menu, **3** prints a setup prompt for a local assistant such as Unsloth and pauses SMoA. An assistant with file access can inspect your actual installation, prepare a profile containing only installed models, and use SMoA's discovery and strict diagnosis to check it before saving the requested `mac.json`. History requires separate permission. Copy the block, follow the assistant's questions, then rerun the launcher with the explicit configuration path printed in the handoff. An assistant without local tools must ask for the missing facts rather than claim it created the file.
+
 On **later launches**, the same command announces that it is reusing your saved configuration and asks for a new task. Calibration and role selection are not repeated. The task uses the saved cycle count (two by default). Results and the reusable `selected-config.json` are under `~/.local/share/smoa/launcher-runs/`; a small `.launcher-selected` file beside the input configuration remembers your selection. Changes to the input configuration or missing saved files trigger setup again. Each explicit configuration has its own saved selection.
 
 To recalibrate, for example after changing models or engines, run:
@@ -121,9 +123,12 @@ the detected issue categories without paths or credentials. Decode it with
 legend](docs/DIAGNOSTICS.md). A new discovery provides more detail than an old
 placeholder file; code `0` is not a successful inference or Metal test.
 
-Without a terminal, history is excluded by default. The program ignores any answers piped into the menu. The `install` and `discover` commands support three alternative options.
+Errors also print a code-specific support prompt to paste into an assistant and bring back its structured JSON reply. For an earlier error, use `python3 smoa.py decode NUMBER --prompt`; on macOS, append `| pbcopy` to copy it. The prompt asks for relevant facts and evidence, never API key values. See the [support workflow](docs/DIAGNOSTICS.md#copyable-support-prompt).
+
+Without a terminal, history is excluded by default. The program ignores any answers piped into the menu. The `install` and `discover` commands support these alternative options.
 
 - `--no-history` skips the question and uses automatic discovery only.
+- `--assistant-setup` prints the initial assistant handoff without scanning or creating a configuration. It cannot be combined with history flags or `--inventory-only`.
 - `--with-history` explicitly authorizes the standard history files for a single run.
 - `--history PATH` authorizes only the specified file. This option can be repeated.
 

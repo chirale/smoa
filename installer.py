@@ -13,7 +13,7 @@ import discovery
 VERSION = "0.4"
 SOURCE = Path(__file__).resolve().parent
 FILES = (
-    "smoa.py", "installer.py", "method.py", "demo.py", "opencode_client.py", "diagnostics.py",
+    "smoa.py", "installer.py", "method.py", "demo.py", "opencode_client.py", "diagnostics.py", "setup_prompt.py",
     "runtime_profiles.py", "discovery.py", "local_providers.py", "model_inventory.py", "executable_inventory.py",
     "history_hints.py", "supervision.py", "thermal.py", "metal.py", "calibration.py", "calibration_exchange.py", "role_selection.py",
     "model_catalog.py", "models.toml", "mac.example.json", "README.md", "LICENSE",
@@ -110,6 +110,9 @@ def main(args):
     dest, launcher = locations()
     target = config_path()
     details = target.with_name("mac.discovery.json")
+    if getattr(args, "assistant_setup", False):
+        discovery.choose_sources(args, target=target)
+        return
     check_existing(dest,launcher)
     print(f"SMoA {VERSION} · Installation for the current user",file=sys.stderr)
     print(f"Command   {launcher}\nProfile   {target}",file=sys.stderr)
@@ -121,7 +124,7 @@ def main(args):
     else:
         if os.path.lexists(details):
             raise ValueError(f"{details} already exists. No files replaced.")
-        if not discovery.choose_sources(args):
+        if not discovery.choose_sources(args, target=target):
             return
         if args.repo is None:
             args.repo=ask_repo()

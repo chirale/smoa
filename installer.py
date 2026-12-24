@@ -15,9 +15,16 @@ SOURCE = Path(__file__).resolve().parent
 FILES = (
     "smoa.py", "installer.py", "method.py", "demo.py", "opencode_client.py",
     "runtime_profiles.py", "discovery.py", "local_providers.py", "model_inventory.py",
-    "history_hints.py", "mac.example.json", "README.md", "MODELS.md",
-    "quadrants.svg", "ipm.svg", "ipm-overlay.svg", "LICENSE",
+    "history_hints.py", "mac.example.json", "README.md", "LICENSE",
+    "docs/MODELS.md", "docs/ARCHITECTURE.md", "docs/metal-m4-joule-per-token.csv",
+    "docs/quadrants.svg", "docs/ipm.svg", "docs/ipm-overlay.svg",
+    "docs/example/request.md", "docs/example/M1.checks", "docs/example/M1.diff",
+    "docs/example/M2.checks", "docs/example/M2.diff",
+    *(f"docs/example/cycle-{cycle}/{phase}.md"
+      for cycle in (1, 2) for phase in ("investigation", "plan", "maker")),
 )
+# Include the installation root and create each parent before its children.
+DIRECTORIES = sorted({parent for name in FILES for parent in Path(name).parents})
 
 
 def config_path():
@@ -69,7 +76,7 @@ def check_existing(dest, launcher):
             or launcher.read_bytes()!=launcher_body(dest)):
         raise ValueError(f"{launcher} already exists with different content. No changes made.")
     if os.path.lexists(dest) and (
-            dest.is_symlink() or not dest.is_dir() or any(
+            any((dest/d).is_symlink() or not (dest/d).is_dir() for d in DIRECTORIES) or any(
                 (dest/f).is_symlink() or not (dest/f).is_file()
                 or (dest/f).read_bytes()!=(SOURCE/f).read_bytes() for f in FILES)):
         raise ValueError(f"{dest} already contains another installation. No changes made.")
@@ -81,7 +88,8 @@ def install_program(dest, launcher):
     if not dest.exists():
         with tempfile.TemporaryDirectory(dir=dest.parent) as tmp:
             tree = Path(tmp)/"smoa"
-            tree.mkdir(mode=0o700)
+            for directory in DIRECTORIES:
+                (tree/directory).mkdir(mode=0o700)
             for name in FILES:
                 shutil.copyfile(SOURCE/name,tree/name)
             tree.rename(dest)

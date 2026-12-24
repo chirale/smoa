@@ -1,6 +1,6 @@
 # Model and environment examples
 
-SMoA separates the **I-P-M workflow — Investigation, Plan, Make —** from the local model profile assigned to each session. This document maps the [method diagram](quadrants.svg) to the illustrative profiles in [mac.example.json](mac.example.json).
+SMoA separates the **I-P-M workflow — Investigation, Plan, Make —** from the local model profile assigned to each session. This document maps the [method diagram](quadrants.svg) to the illustrative profiles in [mac.example.json](../mac.example.json).
 
 The model assignments below come from the original SMoA design sketch and are carried into the bundled profiles and discovery fixtures. They are starting configurations, not benchmark results.
 
@@ -47,7 +47,7 @@ Investigation produces `investigation.md`, Plan produces `plan.md`, and Make pro
 
 ## Example models and execution environments
 
-The example reuses five model configurations across six sessions. The `sequence` and `profiles` entries in [mac.example.json](mac.example.json) encode these assignments. Model links lead to Unsloth's guides for the Unsloth Studio configurations and to the publishers' Hugging Face pages for the others. The Gemma 4 link covers the family; its size and variant remain a local configuration choice.
+The example reuses five model configurations across six sessions. The `sequence` and `profiles` entries in [mac.example.json](../mac.example.json) encode these assignments. Model links lead to Unsloth's guides for the Unsloth Studio configurations and to the publishers' Hugging Face pages for the others. The Gemma 4 link covers the family. Choose its size and variant locally.
 
 | Session | Phase | Model | Local engine | OpenCode agent |
 | --- | --- | --- | --- | --- |
@@ -58,13 +58,13 @@ The example reuses five model configurations across six sessions. The `sequence`
 | P2 | Plan | [Muse Glimmer 1.5 30B][muse-glimmer] | [Unsloth Studio][unsloth-studio] | `plan` |
 | M2 | Make | [Qwen3-Coder-Next][qwen3-coder-next] | [Unsloth Studio][unsloth-studio] | `build` |
 
-OpenCode executes each agent session using the selected local provider and model. The Python supervisor controls the sequence and the engine's startup, loading, and shutdown. An engine is the local service running the weights; OpenCode is the agent client. See the [README](README.md#local-engine-configuration) for engine control and configuration details.
+OpenCode executes each agent session using the selected local provider and model. The Python supervisor controls the sequence and the engine's startup, loading, and shutdown. The local inference engine runs the weights. OpenCode is the agent client. See the [README](../README.md#local-engine-configuration) for engine control and configuration details.
 
 The reuse of Muse Glimmer 1.5 30B in the first Investigation and second Plan illustrates that a model configuration can serve more than one phase. Changing a session's entry in `sequence` selects a configured profile; the I-P-M order remains fixed.
 
 ### Choosing an execution environment
 
-These projects serve different needs. Their platform support is listed separately below.
+For Apple Silicon, [ARCHITECTURE.md](ARCHITECTURE.md) compares energy per generated token and sustained power across inference engines, weight formats, and prompt lengths. The platform table below covers other hardware as well.
 
 | Project | What it provides | When it is useful and what to consider |
 | --- | --- | --- |
@@ -89,16 +89,16 @@ These are upstream platform capabilities, not a guarantee of identical model or 
 
 ## Choosing actual local variants
 
-Start with `discover` to inventory installed executables, local weights, and existing OpenCode routes:
+From the repository root, run `discover` to inventory installed executables, local weights, and existing OpenCode routes.
 
 ```bash
 python3 smoa.py discover --repo "$HOME/Developer/my-project"
 ```
 
-Use the resulting `mac.json` as the working configuration, or adapt [mac.example.json](mac.example.json) manually. Replace every `CHANGE_…` placeholder before running. The family names in the table are not enough to launch a model: select an actual weight file or directory and verify the corresponding server ID.
+Use the resulting `mac.json` as the working configuration, or adapt [mac.example.json](../mac.example.json) manually. Replace every `CHANGE_…` placeholder before running. Select an actual weight file or directory for each model family and verify the corresponding server ID.
 
 - `model` must be the ID exposed by the local engine. `opencode_model` must be the existing OpenCode `provider/model` route for the same weights in that service.
-- Use `--select` for an explicit local weight file or directory and `--route` for an existing OpenCode route when discovery is ambiguous. The [README discovery guide](README.md#resolving-ambiguities) explains these options.
+- Use `--select` for an explicit local weight file or directory and `--route` for an existing OpenCode route when discovery is ambiguous. The [README discovery guide](../README.md#resolving-ambiguities) explains these options.
 - Resolve quantization, weight format, context length, paths, ports, and required environment variables for the installed engine. Matching a family name or passing structural file checks does not prove that the weights will load or fit in memory.
 - The example Mistral 5 Nano configuration uses a locally selected GGUF with DwarfStar and an 8,192-token context. This is a trial setting. Record memory pressure and swap usage before increasing it.
 

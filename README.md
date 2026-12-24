@@ -2,7 +2,9 @@
 
 Released under the [MIT license](LICENSE).
 
-One prompt, two complete cycles of Investigation, Plan, and Make, with one managed model active at a time. OpenCode is the only agent client. Python controls service shutdown, startup, and model loading, and runs the workflow even when no model is available.
+**Give SMoA a task once and come back to a checked result or a recorded blocker.** It runs two cycles of Investigation, Plan, and Make in a private Git clone. The second cycle reviews the first change and its test results automatically. No operator is needed between phases unless you request a review.
+
+The Python supervisor runs one managed model at a time. It watches OpenCode for progress, limits the context passed between sessions, monitors thermal pressure on macOS and recovers from common inference failures. Its goal is to finish the task at a sustainable speed without leaving a stalled client holding the machine indefinitely.
 
 See the [model and environment guide](docs/MODELS.md) for example assignments and the [inference architecture guide](docs/ARCHITECTURE.md) for energy and power measurements across engines and weight formats on Apple Silicon.
 
@@ -131,6 +133,58 @@ python3 smoa.py run mac.json --prompt-file request.md
 
 Alternatively, write the prompt in the shell with `--prompt "Fix the loss of zero-duration events"`, or pass a multiline prompt through standard input with `--prompt-file -`. In a terminal, with no prompt options and no `brief` field in the configuration, the program asks for the initial request once. Explicit prompts take precedence over the legacy `brief` field. Each run prints its output directory. Use `--out` to choose a new directory outside the project.
 
+## Unattended runs
+
+After setup, submit one request from a terminal or a task runner. Pick a fresh output directory outside the target repository for each task.
+
+```bash
+smoa run --prompt-file request.md --out "$HOME/smoa-runs/fix-export-001"
+```
+
+The command runs in the foreground. Leave it running until it exits. A scheduler can read `status.json` in the output directory to follow the current phase, profile, attempt, retries, token metrics and check results. SMoA replaces this file atomically. The full history is in `events.jsonl`.
+
+| State | What is happening |
+| --- | --- |
+| `running` | SMoA is preparing the clone, starting an engine, running a session or checking its work. |
+| `cooling` | The next engine launch is on hold while macOS reports elevated thermal pressure. |
+| `retrying` | The previous attempt ended. SMoA records the reason and the profile for the next attempt. |
+| `completed` | Both cycles finished and the final checks passed. Inspect `cycle-2/maker.md`, `M2.checks`, `M2.diff` and the clone in `repo/`. |
+| `blocked` | A failure requires review or the retry budget ran out. The command exits unsuccessfully and leaves the clone and logs available. |
+
+### Recovery policy
+
+The [example configuration](mac.example.json) includes the following settings. Existing configurations inherit the numeric defaults. Switching profiles requires a `fallbacks` entry.
+
+```json
+{
+  "idle_timeout": 300,
+  "agent_timeout": 1800,
+  "thermal_timeout": 300,
+  "max_retries": 2,
+  "fallbacks": {
+    "P1": "U_MG15",
+    "M2": "X_I2M"
+  }
+}
+```
+
+All timeouts are in seconds. Each phase gets one initial attempt and up to `max_retries` additional attempts (0 to 3). The supervisor shuts down the client and the managed service and checks the ports before another attempt. The last retry uses the configured fallback if present. All attempts use fresh OpenCode sessions. Earlier phases stay complete.
+
+| Condition | Supervisor response |
+| --- | --- |
+| No useful OpenCode events for `idle_timeout` | Stop the attempt. Text, reasoning, steps and completed tools count as progress. Retry notices, background waits and supervisor heartbeats do not. Increase this limit if the model regularly takes longer to emit its first event. |
+| Client still running at `agent_timeout` | Stop the attempt even if events keep arriving. Each attempt has its own deadline. |
+| Context overflow, truncated generation or a continuing tool step using at least 90% of a known context window | Start fresh with a smaller attachment budget and instructions to inspect only the relevant code. Keep the operator's request intact. |
+| Transient request error, server exit or startup timeout | Restart the service. In the example, repeated DwarfStar request failures in P1 move the last attempt to Muse Glimmer in Unsloth Studio. |
+| Incomplete Markdown report | Keep the partial report and give the phase another attempt within its budget. |
+| Serious or critical thermal pressure before launch | Wait up to `thermal_timeout` for a nominal or fair reading. Block the run if the machine stays hot. Critical pressure detected during a supervised load or agent session stops the attempt. |
+
+If Qwen runs out of context during M2, the Maker keeps the current clone, including partial edits. Its next session is instructed to inspect the diff before continuing. In the example, the last attempt uses Inkling 2 Mini with oMLX. Each failed Maker attempt that reaches recovery with changes leaves a diff and an untracked-file list. Review any external side effects separately. Retrying a tool cannot undo work outside the clone.
+
+SMoA stops on a wrong model ID, an occupied port, a failed shutdown, an unexpected change during a read-only phase, or a change to the clone's HEAD. Authentication and configuration errors require correction. A timed-out check counts as a failure. The first cycle passes failures to the second Investigation. Final check failures block the result and prevent an automatic commit.
+
+On macOS, the supervisor uses Apple's [thermal pressure levels](https://developer.apple.com/documentation/foundation/processinfo/thermalstate-swift.enum). It samples during the agent session about every five seconds. An unavailable reading appears as `unknown`. SMoA leaves fan control and hardware limits to the operating system.
+
 ## The method's parabolic path
 
 ![Investigation, Plan, and Make across descriptive, prescriptive, analytical, and synthetic dimensions](docs/quadrants.svg)
@@ -145,7 +199,7 @@ Alternatively, write the prompt in the shell with `--prompt "Fix the loss of zer
 
 Investigation breaks down questions; Make breaks down actions. This distinction keeps a list of possible solutions from becoming the plan before the problem has been verified.
 
-The thesis and antithesis are two reasoned positions in the same document. The code checks that the document contains the expected sections and that each section has text. Assessing the strength of the evidence remains the Planner's responsibility. If a required heading is missing or a section is empty, the partial result is saved in a `*.incomplete.md` file and the sequence stops.
+The thesis and antithesis are two reasoned positions in the same document. The code checks that the document contains the expected sections and that each section has text. Assessing the strength of the evidence remains the Planner's responsibility. If a required heading is missing or a section is empty, SMoA saves the partial result in a `*.incomplete.md` file and applies the [recovery policy](#recovery-policy).
 
 ### Six OpenCode sessions
 
@@ -174,13 +228,17 @@ The sequence `I1 → P1 → M1 → I2 → P2 → M2` is defined in Python. Agent
 4. It shuts down the service's process group and waits for it to disappear. It checks the ports again before proceeding. After a timeout, it can force termination of only the process group it started.
 5. With the service stopped, after each Maker, it calculates the diff and runs the test commands. Failed checks after M1 inform I2. After M2, they cause the run to fail, with no automatic commit or third cycle.
 
-The initial profile entails six startups and six shutdowns. For simplicity, the supervisor also restarts oMLX between M1 and I2, and Unsloth between P2 and M2. This prevents reuse of process memory and caches between those phases. Startup and shutdown times can be measured from the log.
+With no retries, the example runs six startups and six shutdowns. The supervisor also restarts oMLX between M1 and I2, and Unsloth between P2 and M2. This prevents reuse of process memory and caches between those phases. Startup and shutdown times can be measured from the log.
 
 ### Limiting token use
 
-The supervisor uses management APIs only. It sends no warm-up prompt. There is no additional agent supervising the others. Each role receives the original prompt and the directly relevant deliverable. Raw M1 material is sent only to I2, with a limit of 7,000 characters for each of the three attachments. Complete files remain in the run directory. For very long diffs, I2 can inspect the clone.
+The supervisor uses management APIs only and sends no warm-up prompt. Each role receives the original request and the directly relevant deliverable. Only I2 receives the raw M1 diff, untracked-file list and checks. SMoA shortens long attachments from the middle, labels excerpts and keeps complete files in the run directory.
 
-Six sessions can produce more than six inference requests. OpenCode can call tools and perform auxiliary tasks. Before running a real project, check providers, models used for titles and summaries, subagent permissions, and warm-up options. The `prompt_chars` field counts characters in the initial instructions; it does not measure total tokens. Token savings have not been measured with real models.
+Set `context_tokens` on a profile when you know its effective context limit. For DwarfStar, SMoA also reads `--ctx` from the launch command and uses the smaller limit. The initial prompt budget is two UTF-8 bytes per context token, or 24 KiB when the window is unknown, with an absolute 96 KiB cap. This heuristic leaves room for tools and replies. Actual tokenization varies. If the required instructions, request and any review note cannot fit, SMoA tries a configured fallback when allowed or blocks the phase.
+
+Six sessions can produce more than six inference requests. OpenCode can call tools and perform auxiliary tasks. Before running a real project, check providers, models used for titles and summaries, subagent permissions, and warm-up options.
+
+During an active OpenCode attempt, SMoA records a heartbeat about every 30 seconds and an `agent_metrics` event when the attempt ends. When OpenCode reports step usage, `peak_input_tokens` includes cached input and `output_tok_s` divides reported output tokens by elapsed client time, including tool calls. Missing counts appear as `null`. Compare this rate across similar tasks. The [Metal benchmarks](docs/ARCHITECTURE.md) measure generation separately.
 
 ## Local engine configuration
 
@@ -214,7 +272,7 @@ python3 smoa.py probe mac.json --out engine-check
 
 `request.md` stores the initial request. `cycle-1/` and `cycle-2/` contain each cycle's three deliverables. `events.jsonl` records phases, profiles, timings, and outcomes. `M1.checks` and `M2.checks` contain individual check results. The log's `failed` field counts failed commands. `M1.diff` and `M2.diff` are cumulative relative to the initial revision. New, untracked files are listed in the corresponding `.untracked` files.
 
-Use trusted configurations and repositories. The clone separates task files; it does not isolate processes from the operating system. Limit OpenCode permissions to the project, avoid remote providers, and keep secrets out of prompts, which are passed to the client as process arguments. After an interruption, the program leaves logs and the clone's state available. Automatic recovery after an unexpected stop is not implemented.
+Use trusted configurations and repositories. The clone separates task files but does not isolate processes from the operating system. Limit OpenCode permissions to the project, avoid remote providers, and keep secrets out of prompts, which are passed to the client as process arguments. Retry logs use names such as `P1.attempt-2.client.log`. Recovery runs inside the active supervisor. If the supervisor itself is killed or the machine loses power, inspect the saved clone and logs before starting another run.
 
 **Prototype status.** The menus and installation have been tested in a simulated terminal on Linux. Offline tests used synthetic home directories, histories, and weight files, including a complete two-cycle run with simulated CLIs and services using the generated configuration without changes. Real engines, installed profiles, and actual memory release still need to be tested.
 

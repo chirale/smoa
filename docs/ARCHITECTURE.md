@@ -99,7 +99,22 @@ The CSV adapts Yuvraj Singh's *smolperfleaderboard* reports [¹][ollama] [²][ll
 
 Compare candidate profiles using the prompt lengths and output sizes of the intended phase. For example, a second Investigation may receive diffs and test results that substantially lengthen its input. Record the engine version, weight variant, context and cache settings, decoding method and measurement scope alongside the result.
 
-For a complete [two-cycle run](../README.md#what-happens-when-no-model-is-loaded), also account for service startup, model loading, prompt processing, tool calls and shutdown. The tables above cannot predict the total cost of those six sessions or the fan noise of an Unsloth Studio or DwarfStar installation.
+For a complete [two-cycle run](../README.md#what-happens-when-no-model-is-loaded), also account for service startup, model loading, prompt processing, tool calls, retries, cooling and shutdown. The tables above cannot predict the total cost of those six sessions or the fan noise of an Unsloth Studio or DwarfStar installation.
+
+### Measuring unattended work
+
+Start with the final checks and total elapsed time in `status.json`. A fast first attempt can still cost more time overall if it repeatedly exhausts the context window or needs a different engine to finish.
+
+Use the [supervisor events](../README.md#unattended-runs) to compare similar tasks on the same machine.
+
+| Signal in `events.jsonl` | What it tells you |
+| --- | --- |
+| `assignment` and `retry` | The initial prompt size, any shortened inputs and why a new attempt started. |
+| `heartbeat` and `agent_metrics` | Time since the last visible progress, peak reported input and effective output tokens per second. The rate includes tool time and excludes engine startup. |
+| `thermal`, `thermal_wait` and `thermal_resume` | Pressure reported by macOS and time spent waiting for the next launch. These events provide no watt or temperature readings. |
+| `checks` and `finished` or `blocked` | Whether the task met its configured checks within the recovery limits. |
+
+SMoA reads [OpenCode's step events](https://github.com/anomalyco/opencode/blob/dev/packages/cli/src/run/noninteractive.ts) and [token usage fields](https://github.com/anomalyco/opencode/blob/dev/packages/core/src/session/usage.ts). It keeps the largest reported input including cache reads and writes, and totals visible output separately from reasoning. A missing usage report leaves the corresponding metric unknown. No extra inference request is needed for monitoring.
 
 [method]: https://github.com/YuvrajSingh-mist/smolperfleaderboard/blob/master/benchmark-mac-mini-m4/non-reasoning-models/BLOG.md
 [ollama]: https://huggingface.co/datasets/YuvrajSingh9886/mac-mini-m4-non-reasoning-benchmark-ollama

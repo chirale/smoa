@@ -60,7 +60,7 @@ The example reuses five model configurations across six sessions. The `sequence`
 
 OpenCode executes each agent session using the selected local provider and model. The Python supervisor controls the sequence and the engine's startup, loading, and shutdown. The local inference engine runs the weights. OpenCode is the agent client. See the [README](../README.md#local-engine-configuration) for engine control and configuration details.
 
-The reuse of Muse Glimmer 1.5 30B in the first Investigation and second Plan illustrates that a model configuration can serve more than one phase. Changing a session's entry in `sequence` selects a configured profile; the I-P-M order remains fixed.
+The table lists the primary profiles in `sequence`. The [recovery policy](../README.md#recovery-policy) can change the profile on the final retry while preserving the I-P-M order. The example uses Muse Glimmer 1.5 30B as a backup for the first Plan and Inkling 2 Mini as a backup for the second Make. Each has already been assigned the same role in the other cycle. These choices illustrate configuration reuse. Check the models against your own workloads before relying on them.
 
 ### Choosing an execution environment
 

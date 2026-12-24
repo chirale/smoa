@@ -30,31 +30,31 @@ These are selection goals. SMoA does not rank models by those capabilities or im
 
 The horizontal axis runs from **descriptive** to **prescriptive**; the vertical axis runs from **analytical** to **synthetic**. The four areas describe kinds of work. They are not four separate agent sessions: the upper-left area is shared by the end of Investigation and the beginning of Plan.
 
-| Area in the diagram | Work and phase | Cycle 1 example profiles | Cycle 2 example profiles |
+| Area in the diagram | Work and phase | Cycle 1 models and environments | Cycle 2 models and environments |
 | --- | --- | --- | --- |
-| Lower-left · descriptive and analytical | **Investigation** breaks the request into testable questions, a thesis, and an antithesis. | I1 · `U_MG15` | I2 · `X_G4` |
-| Upper-left · descriptive and synthetic | **Investigation → Plan**: the Investigator brings the findings together; the Planner critically reviews them before making a design decision. | I1 · `U_MG15` → P1 · `D_M5N` | I2 · `X_G4` → P2 · `U_MG15` |
-| Upper-right · prescriptive and synthetic | **Plan** develops a design synthesis with constraints, intended changes, and acceptance checks. | P1 · `D_M5N` | P2 · `U_MG15` |
-| Lower-right · prescriptive and analytical | **Make** breaks the plan into actions, implements them, and records the result. The supervisor runs its checks after the session ends. | M1 · `X_I2M` | M2 · `U_QCN` |
+| Lower-left · descriptive and analytical | **Investigation** breaks the request into testable questions, a thesis, and an antithesis. | [Muse Glimmer 1.5 30B][muse-glimmer] · Unsloth Studio | [Google Gemma 4][gemma-4] · oMLX |
+| Upper-left · descriptive and synthetic | **Investigation → Plan**: the Investigator brings the findings together; the Planner critically reviews them before making a design decision. | [Muse Glimmer 1.5 30B][muse-glimmer] · Unsloth Studio → [Mistral 5 Nano – NemoChonk 95B (Preview)][mistral-5-nano] · DwarfStar | [Google Gemma 4][gemma-4] · oMLX → [Muse Glimmer 1.5 30B][muse-glimmer] · Unsloth Studio |
+| Upper-right · prescriptive and synthetic | **Plan** develops a design synthesis with constraints, intended changes, and acceptance checks. | [Mistral 5 Nano – NemoChonk 95B (Preview)][mistral-5-nano] · DwarfStar | [Muse Glimmer 1.5 30B][muse-glimmer] · Unsloth Studio |
+| Lower-right · prescriptive and analytical | **Make** breaks the plan into actions, implements them, and records the result. The supervisor runs its checks after the session ends. | [Inkling 2 Mini][inkling-2-mini] · oMLX | [Qwen3-Coder-Next][qwen3-coder-next] · Unsloth Studio |
 
 Investigation produces `investigation.md`, Plan produces `plan.md`, and Make produces `maker.md`. The supervisor also records diffs and check results. The second cycle reviews the first cycle's observable result against the original request.
 
 ## Example models and execution environments
 
-The example reuses five profiles across six sessions. The `sequence` and `profiles` entries in [mac.example.json](mac.example.json) encode the assignments from the sketch. In the profile names, `U` denotes Unsloth Studio, `X` the MLX environment served through oMLX, and `D` DwarfStar. A profile ID is a configuration key, not a server model ID.
+The example reuses five model configurations across six sessions. The `sequence` and `profiles` entries in [mac.example.json](mac.example.json) encode these assignments. Model links lead to Unsloth's guides for the Unsloth Studio configurations and to the publishers' Hugging Face pages for the others. The Gemma 4 link covers the family; its size and variant remain a local configuration choice.
 
-| Session | Phase | Profile | Illustrative family label | Local engine | OpenCode agent |
-| --- | --- | --- | --- | --- | --- |
-| I1 | Investigation | `U_MG15` | Muse Glimmer 1.5 | Unsloth Studio | `plan` |
-| P1 | Plan | `D_M5N` | Mistral 5 Nano | DwarfStar | `plan` |
-| M1 | Make | `X_I2M` | Inkling 2 Mini | oMLX | `build` |
-| I2 | Investigation and review | `X_G4` | Gemma 4 | oMLX | `plan` |
-| P2 | Plan | `U_MG15` | Muse Glimmer 1.5 | Unsloth Studio | `plan` |
-| M2 | Make | `U_QCN` | Qwen3 Coder Next | Unsloth Studio | `build` |
+| Session | Phase | Model | Local engine | OpenCode agent |
+| --- | --- | --- | --- | --- |
+| I1 | Investigation | [Muse Glimmer 1.5 30B][muse-glimmer] | Unsloth Studio | `plan` |
+| P1 | Plan | [Mistral 5 Nano – NemoChonk 95B (Preview)][mistral-5-nano] | DwarfStar | `plan` |
+| M1 | Make | [Inkling 2 Mini][inkling-2-mini] | oMLX | `build` |
+| I2 | Investigation and review | [Google Gemma 4][gemma-4] | oMLX | `plan` |
+| P2 | Plan | [Muse Glimmer 1.5 30B][muse-glimmer] | Unsloth Studio | `plan` |
+| M2 | Make | [Qwen3-Coder-Next][qwen3-coder-next] | Unsloth Studio | `build` |
 
 OpenCode executes each agent session using the selected local provider and model. The Python supervisor controls the sequence and the engine's startup, loading, and shutdown. An engine is the local service running the weights; OpenCode is the agent client. See the [README](README.md#local-engine-configuration) for engine control and configuration details.
 
-The reuse of `U_MG15` in I1 and P2 illustrates that a profile can serve more than one phase. Changing a session's entry in `sequence` selects a configured profile; the I-P-M order remains fixed.
+The reuse of Muse Glimmer 1.5 30B in the first Investigation and second Plan illustrates that a model configuration can serve more than one phase. Changing a session's entry in `sequence` selects a configured profile; the I-P-M order remains fixed.
 
 ## Choosing actual local variants
 
@@ -69,10 +69,16 @@ Use the resulting `mac.json` as the working configuration, or adapt [mac.example
 - `model` must be the ID exposed by the local engine. `opencode_model` must be the existing OpenCode `provider/model` route for the same weights in that service.
 - Use `--select` for an explicit local weight file or directory and `--route` for an existing OpenCode route when discovery is ambiguous. The [README discovery guide](README.md#resolving-ambiguities) explains these options.
 - Resolve quantization, weight format, context length, paths, ports, and required environment variables for the installed engine. Matching a family name or passing structural file checks does not prove that the weights will load or fit in memory.
-- The example `D_M5N` profile uses a locally selected GGUF with DwarfStar and an 8,192-token context. This is a trial setting. Record memory pressure and swap usage before increasing it.
+- The example Mistral 5 Nano configuration uses a locally selected GGUF with DwarfStar and an 8,192-token context. This is a trial setting. Record memory pressure and swap usage before increasing it.
 
 ## What has been tested
 
 The bundled tests use synthetic weights, configuration fixtures, and simulated services. They check discovery and orchestration behavior, not the quality of these model families or their performance in the diagram's areas.
 
 `python3 smoa.py probe mac.json` tests engine control and loading without invoking OpenCode or generating text. A successful probe still needs to be followed by a real task to test the selected model through OpenCode. Real-engine compatibility, installed profiles, actual memory release, and token savings remain to be validated on the target machine.
+
+[muse-glimmer]: https://unsloth.ai/docs/models/muse-glimmer
+[mistral-5-nano]: https://huggingface.co/mistralai/NemoChonk-Nano-95B-A7B-Preview
+[inkling-2-mini]: https://huggingface.co/thinkingmachines/Inkling-2-Mini
+[gemma-4]: https://huggingface.co/collections/google/gemma-4
+[qwen3-coder-next]: https://unsloth.ai/docs/models/qwen3-coder-next

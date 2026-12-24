@@ -28,6 +28,21 @@ Use the saved `selected-config.json` to reuse your chosen assignments. Interacti
 
 ## Guided installation
 
+### Standalone macOS launcher
+
+Download [`smoa.zsh`](smoa.zsh) to your Mac's home directory and run it from a native Apple Silicon terminal:
+
+```zsh
+curl -fL https://raw.githubusercontent.com/chirale/smoa/master/smoa.zsh -o "$HOME/smoa.zsh"
+zsh ~/smoa.zsh
+```
+
+The launcher uses Python 3.11+ already on PATH, including asdf shims. If unavailable, it installs [uv](https://docs.astral.sh/uv/getting-started/installation/) and uses it to install Python 3.14. Git is required. It clones and installs SMoA when needed, keeping the terminal's starting directory for project discovery. It preserves an existing installation and configuration; it does not update them automatically.
+
+Each launch offers calibration with `benchmark`, asks you to confirm model roles, then asks `Initial prompt >` and starts the task. Answer `yes` to calibration and confirm the mapping; postponing or keeping an unconfirmed mapping stops the launcher. Results and the reusable `selected-config.json` are under `~/.local/share/smoa/launcher-runs/`. To reuse a selected configuration without forcing another benchmark, use `~/.local/bin/smoa run /path/to/selected-config.json`.
+
+**Install and configure your inference engines, local models and OpenCode first, then stop the inference servers.** Installing Unsloth Studio alone does not supply every model, provider route or project check required by discovery. An incomplete configuration must be completed before calibration can succeed; diagnostics are in `~/.config/smoa/mac.discovery.json`. The launcher also accepts an existing configuration: `zsh ~/smoa.zsh /path/to/mac.json`. It does not install engines, download weights or invent missing settings.
+
 Real inference currently targets **macOS on Apple Silicon with a verified Metal backend**. Python 3.11 or later and Git are required. Static discovery and the simulated demo do not require Metal; the demo and process tests also run on POSIX test systems. To get started, open a terminal in the extracted `smoa` directory and run:
 
 ```bash

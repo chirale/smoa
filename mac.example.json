@@ -58,6 +58,7 @@
       "cwd": "/CHANGE_DS4_DIR",
       "start": [
         "./ds4-server",
+        "--metal",
         "-m",
         "/CHANGE_NANO_GGUF",
         "--host",
@@ -96,6 +97,7 @@
       "cwd": "/CHANGE_DS4_DIR",
       "start": [
         "./ds4-server",
+        "--metal",
         "-m",
         "/CHANGE_QWEN4_GGUF",
         "--host",

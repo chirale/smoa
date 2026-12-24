@@ -26,6 +26,8 @@ _FIELDS = {
     "--ctx": "ctx", "--ctx-size": "ctx", "--context-length": "ctx",
     "--max-context-length": "ctx", "--max-seq-length": "ctx", "-c": "ctx",
 }
+_DWARFSTAR_FLAGS = ("--ssd-streaming", "--mtp", "--mtp-timing")
+_DWARFSTAR_CACHE = "--ssd-streaming-cache-experts"
 # Skip the value too. It may look like an option.
 _SKIP_VALUE = {
     "--host", "-H", "--api-key", "--token", "--password", "--key", "--auth",
@@ -138,6 +140,15 @@ def _options(args, engine):
             if not sep:
                 next(words, None)
             continue
+        if engine == "dwarfstar":
+            if name in _DWARFSTAR_FLAGS:
+                if not sep:
+                    yield name, True
+                continue
+            if name == _DWARFSTAR_CACHE:
+                # Consume even an unresolved value, so later --port survives.
+                yield name, value if sep else next(words, "")
+                continue
         key = _FIELDS.get(name)
         if not key:
             continue
@@ -147,6 +158,19 @@ def _options(args, engine):
             value = next(words, "")
         if value and not value.startswith("-"):
             yield key, value
+
+
+def _cache_experts(value):
+    """Accept only the literal count/GB forms supported by DwarfStar."""
+    match = re.fullmatch(r"([0-9]{1,31})([gG][bB])?", value)
+    if not match:
+        return None
+    count = int(match[1])
+    budget = bool(match[2])
+    limit = (2**64 - 1) // 2**30 if budget else 2**32 - 1
+    if not 0 < count <= limit:
+        return None
+    return str(count) + ("GB" if budget else "")
 
 
 def _uv_options(words, home, cwd, context):
@@ -270,8 +294,18 @@ def _hint(command, home):
     if cwd:
         hint["cwd"] = cwd
     hint.update(context)
+    launch_flags = set()
+    cache_experts = None
     for key, value in _options(args, engine):
-        if key in {"port", "ctx"}:
+        if key in _DWARFSTAR_FLAGS:
+            launch_flags.add(key)
+        elif key == _DWARFSTAR_CACHE:
+            cache_experts = _cache_experts(value)
+            if cache_experts is None:
+                hint["launch_args_unresolved"] = True
+            else:
+                hint.pop("launch_args_unresolved", None)
+        elif key in {"port", "ctx"}:
             limit = 65535 if key == "port" else 2**31 - 1
             if re.fullmatch(r"[0-9]{1,10}", value) and 0 < int(value) <= limit:
                 hint[key] = int(value)
@@ -296,6 +330,11 @@ def _hint(command, home):
                     hint["relative_model_path"] = relative
             elif _MODEL_ID.fullmatch(value):
                 hint["model_id"] = value
+    launch_args = [flag for flag in _DWARFSTAR_FLAGS if flag in launch_flags]
+    if cache_experts is not None:
+        launch_args.extend([_DWARFSTAR_CACHE, cache_experts])
+    if launch_args:
+        hint["launch_args"] = launch_args
     # A name prefix alone does not establish that a helper is an inference
     # server. Variants need recognized launch options as additional evidence.
     if dwarfstar and name not in {"ds4", "ds4-server"} and not any(

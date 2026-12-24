@@ -149,6 +149,67 @@ class HistoryHintsTest(unittest.TestCase):
             {"engine": "omlx", "exe": "omlx"},
         ])
 
+    def test_dwarfstar_launch_flags_are_whitelisted_and_stably_ordered(self):
+        hints = self.hints(
+            'ds4-server --mtp-timing --metal -m ~/Models/local.gguf --mtp '
+            '--ssd-streaming --mtp --ssd-streaming-cache-experts=4000 --port 8118\n'
+            'omlx serve --ssd-streaming --mtp --ssd-streaming-cache-experts=32GB --port 8120\n'
+            'opencode --mtp --ssd-streaming --model local/model\n')
+        self.assertEqual(hints[0]["launch_args"], [
+            "--ssd-streaming", "--mtp", "--mtp-timing", "--ssd-streaming-cache-experts", "4000"])
+        self.assertEqual(hints[0]["model_path"], "/Users/Test User/Models/local.gguf")
+        self.assertEqual(hints[0]["port"], 8118)
+        self.assertNotIn("launch_args_unresolved", hints[0])
+        for hint in hints[1:]:
+            self.assertNotIn("launch_args", hint)
+            self.assertNotIn("launch_args_unresolved", hint)
+
+    def test_dwarfstar_cache_accepts_counts_and_integer_gb_budgets(self):
+        cases = {"00032gB": "32GB", "4000": "4000", "4294967295": "4294967295",
+                 "17179869183GB": "17179869183GB"}
+        for value, expected in cases.items():
+            with self.subTest(value=value):
+                hint, = self.hints(f'ds4-server --ssd-streaming-cache-experts {value}\n')
+                self.assertEqual(hint["launch_args"], ["--ssd-streaming-cache-experts", expected])
+                self.assertNotIn("launch_args_unresolved", hint)
+
+    def test_dwarfstar_invalid_cache_is_private_and_does_not_hide_port(self):
+        for value in ("$ESPERTI", "${ESPERTI}", "sk-private", "0", "0GB", "-3", "1.5GB",
+                      "4294967296", "17179869184GB", "NaN", "32TB", "private words"):
+            with self.subTest(value=value), patch.dict(os.environ, {"ESPERTI": "secret-contents"}), \
+                 patch("os.system", side_effect=AssertionError), patch("subprocess.Popen", side_effect=AssertionError):
+                hint, = self.hints(
+                    f'ds4-server --metal -m "$MODELLO" --ssd-streaming --mtp '
+                    f'--ctx $CTX --ssd-streaming-cache-experts "{value}" --host 127.0.0.1 --port 8123\n')
+                self.assertEqual(hint, {"engine": "dwarfstar", "exe": "ds4-server", "port": 8123,
+                                       "launch_args": ["--ssd-streaming", "--mtp"],
+                                       "launch_args_unresolved": True})
+
+    def test_dwarfstar_cache_last_value_wins_or_cancels_previous(self):
+        first, invalid, recovered, missing = self.hints(
+            'ds4-server --ssd-streaming-cache-experts 4000 --ssd-streaming-cache-experts=32GB\n'
+            'ds4-server --ssd-streaming-cache-experts 4000 --ssd-streaming-cache-experts "$ESPERTI"\n'
+            'ds4-server --ssd-streaming-cache-experts "$ESPERTI" --ssd-streaming-cache-experts 2000\n'
+            'ds4-server --ssd-streaming-cache-experts 4000 --ssd-streaming-cache-experts\n')
+        self.assertEqual(first["launch_args"], ["--ssd-streaming-cache-experts", "32GB"])
+        self.assertEqual(recovered["launch_args"], ["--ssd-streaming-cache-experts", "2000"])
+        self.assertNotIn("launch_args_unresolved", recovered)
+        for hint in (invalid, missing):
+            self.assertNotIn("launch_args", hint)
+            self.assertTrue(hint["launch_args_unresolved"])
+
+    def test_dwarfstar_launch_options_in_secrets_prompts_or_after_separator_are_ignored(self):
+        hints = self.hints(
+            'ds4-server --api-key "--mtp" --prompt "--ssd-streaming" --port 8123 '
+            '-- --mtp-timing --ssd-streaming-cache-experts 100\n'
+            'ds4-server -- --ssd-streaming-cache-experts "$ESPERTI"\n'
+            'ds4-server --mtp=false --ssd-streaming=yes\n')
+        self.assertEqual(hints, [
+            {"engine": "dwarfstar", "exe": "ds4-server", "port": 8123},
+            {"engine": "dwarfstar", "exe": "ds4-server"},
+            {"engine": "dwarfstar", "exe": "ds4-server"},
+        ])
+
     def test_uv_tool_and_uvx(self):
         self.assertEqual(self.hints(
             'uv tool run --from unsloth unsloth studio --port 8888\n'

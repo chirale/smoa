@@ -165,6 +165,18 @@ def binary_candidates(engine, hints):
     return sorted(str(p) for p in candidates if regular(p) and os.access(p, os.X_OK))
 
 
+def dwarfstar_servers(paths, *, include_siblings=False):
+    """CLI/helper paths locate checkouts; only HTTP server candidates can serve."""
+    candidates = set()
+    for value in paths:
+        path = Path(value)
+        if path.name == "ds4-server" or path.name.startswith(("ds4-server-", "ds4-server.")):
+            candidates.add(path)
+        if include_siblings:
+            candidates.add(path.with_name("ds4-server"))
+    return sorted(str(p) for p in candidates if regular(p) and os.access(p, os.X_OK))
+
+
 def placeholder_fields(value, prefix=""):
     """Report locations of draft settings without exposing their values."""
     if isinstance(value, dict):
@@ -263,6 +275,8 @@ def binary(engine, home, overrides, hints=()):
         candidate = abs_path(overrides[engine])
         if not regular(candidate) or not os.access(candidate,os.X_OK):
             raise ValueError(f"--bin {engine} requires an executable file")
+        if engine == "dwarfstar" and candidate.name in {"ds4", "ds4-agent"}:
+            raise ValueError("DwarfStar requires the HTTP server ds4-server, not the interactive CLI")
         return str(candidate)
     # Prefer the dedicated OpenCode install over same-name PATH wrappers. The
     # explicit --bin override above remains authoritative; no shell alias runs.
@@ -274,15 +288,16 @@ def binary(engine, home, overrides, hints=()):
     places = [Path(p) for p in os.get_exec_path() if Path(p).is_absolute()]
     places += [Path("/opt/homebrew/bin"),Path("/usr/local/bin"),home/".local/bin",home/".opencode/bin"]
     for folder in places:
-        for candidate_name in ((name, "ds4") if engine == "dwarfstar" else (name,)):
-            p = folder/candidate_name
-            if regular(p) and os.access(p,os.X_OK):
-                return str(p)
+        p = folder/name
+        if regular(p) and os.access(p,os.X_OK):
+            return str(p)
     # Authorized history may locate a virtualenv or an absolute executable not
     # on PATH. Multiple surviving candidates require an explicit --bin choice.
     candidates = binary_candidates(engine, hints)
-    if engine == "dwarfstar" and len(candidates) == 1 and Path(candidates[0]).name not in {"ds4", "ds4-server"}:
-        return None  # A ds4-* helper needs confirmation before use as a server.
+    if engine == "dwarfstar":
+        candidates = dwarfstar_servers(candidates, include_siblings=True)
+        if len(candidates) == 1 and Path(candidates[0]).name != "ds4-server":
+            return None  # A nonstandard server name still needs confirmation.
     return candidates[0] if len(candidates) == 1 else None
 
 
@@ -291,11 +306,14 @@ def find_dwarfstar(home, hints, *, interactive=False):
     inventory = executable_inventory.scan_dwarfstar(home)
     names = {Path(h.get("relative_exe", h.get("exe", ""))).name
              for h in hints if h["engine"] == "dwarfstar"}
-    available = sorted(set(inventory["candidates"]) | set(binary_candidates("dwarfstar", hints)))
+    if "ds4" in names:
+        names.add("ds4-server")
+    available = sorted(set(dwarfstar_servers(inventory["candidates"])) |
+                       set(dwarfstar_servers(binary_candidates("dwarfstar", hints), include_siblings=True)))
     preferred = [path for path in available if Path(path).name in names]
     candidates = preferred or available
     selected = None
-    if len(candidates) == 1 and not inventory["truncated"] and Path(candidates[0]).name in {"ds4", "ds4-server"}:
+    if len(candidates) == 1 and not inventory["truncated"] and Path(candidates[0]).name == "ds4-server":
         selected = candidates[0]
     elif candidates and interactive:
         title = "DwarfStar executable candidates. Select the inference server:"
@@ -319,6 +337,8 @@ def resolve_relative_history(hints, bins, home):
         if hint["engine"] == "dwarfstar" and relative and selected:
             suffix = Path(relative)
             executable = Path(selected)
+            if suffix.name == "ds4" and executable.name == "ds4-server":
+                suffix = suffix.with_name("ds4-server")
             if (not suffix.is_absolute() and ".." not in suffix.parts
                     and suffix.parts and executable.is_absolute()
                     and executable.parts[-len(suffix.parts):] == suffix.parts):
@@ -338,6 +358,32 @@ def resolve_relative_history(hints, bins, home):
                     pass  # An unreadable path or symlink loop remains unresolved.
         result.append(hint)
     return result
+
+
+def same_dwarfstar_executable(historical, executable):
+    historical = Path(historical)
+    selected = Path(executable)
+    if historical.name == "ds4" and selected.name == "ds4-server":
+        historical = historical.with_name("ds4-server")
+    try:
+        return (historical.resolve() == selected.resolve() if historical.is_absolute()
+                else historical.name == selected.name)
+    except (OSError, RuntimeError):
+        return False
+
+
+def dwarfstar_launch_hint(hints, model, executable):
+    """Use one launch for these exact weights and the selected server checkout."""
+    if not model or not executable:
+        return {}
+    for hint in hints:  # Callers supply newest first; never merge launches.
+        if hint.get("model_path") != model["path"]:
+            continue
+        if hint.get("relative_exe") and not Path(hint.get("exe", "")).is_absolute():
+            continue
+        if same_dwarfstar_executable(hint.get("exe", ""), executable):
+            return hint
+    return {}
 
 
 def key(text):
@@ -604,6 +650,9 @@ def discover(args):
         if not bins[engine]:
             alternatives = binary_candidates(engine, hints)
             alternatives = sorted(set(alternatives) | set(executable_search.get(engine, {}).get("candidates", [])))
+            if engine == "dwarfstar":
+                alternatives = sorted(set(dwarfstar_servers(executable_search.get(engine, {}).get("candidates", []))) |
+                                      set(dwarfstar_servers(binary_candidates(engine, hints), include_siblings=True)))
             if alternatives:
                 report["binary_hints"][engine]=sorted(alternatives)
 
@@ -664,6 +713,16 @@ def discover(args):
                                 options[0] if options else path.parent))
             p["start"]=[exe,"serve","--headless",*common,"--model-dir",folder]
         else:
+            launch_hint = dwarfstar_launch_hint(seen, m, bins[engine])
+            launch_args = launch_hint.get("launch_args", [])
+            if launch_hint.get("launch_args_unresolved"):
+                launch_args = []
+                info["launch_notes"] = ["Historical SSD/MTP options have an unresolved value; "
+                                        "review the profile start command before probing."]
+            elif any((h.get("launch_args") or h.get("launch_args_unresolved"))
+                     and (not launch_hint or not h.get("model_path")) for h in seen):
+                info["launch_notes"] = ["Historical SSD/MTP options could not be tied to these weights; "
+                                        "review the profile start command before probing."]
             context=next((h["ctx"] for h in seen if h.get("ctx") and m and
                          h.get("model_path")==m["path"] and 512<=h["ctx"]<=131072),8192)
             if bins[engine]:
@@ -672,13 +731,13 @@ def discover(args):
                     if not h.get("cwd") or not Path(h.get("exe", "")).is_absolute():
                         continue
                     try:
-                        if Path(h["exe"]).resolve() == Path(exe).resolve() and Path(h["cwd"]).is_dir():
+                        if same_dwarfstar_executable(h["exe"], exe) and Path(h["cwd"]).is_dir():
                             historical_cwds.add(h["cwd"])
                     except (OSError, RuntimeError):
                         pass  # A stale historical symlink must not block a valid server.
                 p["cwd"] = (next(iter(historical_cwds)) if len(historical_cwds) == 1
                             else str(Path(exe).resolve().parent))
-            p["start"]=[exe,"-m",m["path"] if m else "CHANGE_GGUF",*common,"--ctx",str(context)]
+            p["start"]=[exe,"-m",m["path"] if m else "CHANGE_GGUF","--metal",*launch_args,*common,"--ctx",str(context)]
     report["required_env"] = sorted({p["key_env"] for p in cfg["profiles"].values()
                                      if p.get("key_env") and not p.get("opencode_auth")})
     report["env_missing"] = [k for k in report["required_env"] if not os.getenv(k)]
@@ -747,6 +806,8 @@ def publish(target,details,cfg,report):
     print(f"{len(report['models'])} models or variants on disk · {len(report['local_providers'])} local routes")
     for name,row in report["profiles"].items():
         print(f"{name}  " + (" | ".join(row["missing"]) or cfg["profiles"][name]["opencode_model"]))
+        for note in row.get("launch_notes", []):
+            print(f"  {note}")
     for item in report["missing"]:
         print(item)
     for engine, paths in report["binary_hints"].items():

@@ -27,7 +27,8 @@ class LocalExecutablesTest(unittest.TestCase):
     def test_ds4_relative_history_outside_path_finds_executable_and_weights(self):
         f = self.fixture
         (f.home / "bin/ds4-server").unlink()
-        exe = self.executable("DS4/ds4")
+        cli = self.executable("DS4/ds4")
+        exe = self.executable("DS4/ds4-server")
         history = f.home / ".zsh_history"
         history.write_text(history.read_text().replace(
             'cd ~/DS4 && ./ds4-server', 'cd ~/DS4\nexec ./ds4'))
@@ -35,7 +36,7 @@ class LocalExecutablesTest(unittest.TestCase):
         cfg = json.loads(f.cfg.read_text())
         report = json.loads(f.report.read_text())
         self.assertEqual(report["binaries"]["dwarfstar"], str(exe))
-        self.assertEqual(report["executable_search"]["dwarfstar"]["candidates"], [str(exe)])
+        self.assertEqual(report["executable_search"]["dwarfstar"]["candidates"], [str(cli), str(exe)])
         self.assertTrue(report["configured"])
         self.assertTrue(report["profiles"]["D_M5N"]["path_resolved_from_executable"])
         profile = cfg["profiles"]["D_M5N"]
@@ -46,7 +47,7 @@ class LocalExecutablesTest(unittest.TestCase):
     def test_home_scan_does_not_require_history_permission(self):
         f = self.fixture
         (f.home / "bin/ds4-server").unlink()
-        exe = self.executable("DS4/ds4")
+        exe = self.executable("DS4/ds4-server")
         with patch("history_hints.collect", side_effect=AssertionError("History not authorized")):
             report = json.loads(f.launch("--no-history", "--inventory-only"))
         self.assertEqual(report["binaries"]["dwarfstar"], str(exe))
@@ -56,8 +57,8 @@ class LocalExecutablesTest(unittest.TestCase):
     def test_multiple_candidates_are_not_guessed_but_can_be_selected(self):
         f = self.fixture
         (f.home / "bin/ds4-server").unlink()
-        first = self.executable("A/ds4")
-        second = self.executable("B/ds4")
+        first = self.executable("A/ds4-server")
+        second = self.executable("B/ds4-server")
         report = json.loads(f.launch("--inventory-only"))
         self.assertIsNone(report["binaries"]["dwarfstar"])
         self.assertEqual(report["binary_hints"]["dwarfstar"], [str(first), str(second)])
@@ -66,11 +67,11 @@ class LocalExecutablesTest(unittest.TestCase):
         self.assertEqual(selected, str(second))
 
     def test_truncated_search_and_unknown_variant_require_confirmation(self):
-        exe = self.executable("DS4/ds4-experimental")
+        exe = self.executable("DS4/ds4-server-experimental")
         scan = {"candidates": [str(exe)], "truncated": True}
         with patch("executable_inventory.scan_dwarfstar", return_value=scan):
             self.assertIsNone(discovery.find_dwarfstar(self.fixture.home, [
-                {"engine": "dwarfstar", "exe": "ds4-experimental"}])[0])
+                {"engine": "dwarfstar", "exe": "ds4-server-experimental"}])[0])
         with patch("builtins.input", return_value="1"), patch("sys.stderr", io.StringIO()):
             self.assertEqual(discovery.find_dwarfstar(self.fixture.home, [], interactive=True)[0], str(exe))
 
@@ -91,21 +92,27 @@ class LocalExecutablesTest(unittest.TestCase):
         result = discovery.resolve_relative_history(hints, {"dwarfstar": str(exe)}, f.home)
         self.assertNotIn("cwd", result[0])
 
-    def test_generic_absolute_history_executable_requires_confirmation(self):
+    def test_cli_and_helpers_are_not_offered_as_http_servers(self):
         f = self.fixture
         (f.home / "bin/ds4-server").unlink()
         exe = self.executable("DS4/ds4-convert")
-        hints = [{"engine": "dwarfstar", "exe": str(exe), "model_path": "model.gguf"}]
+        cli = self.executable("DS4/ds4")
+        hints = [{"engine": "dwarfstar", "exe": str(path), "model_path": "model.gguf"}
+                 for path in (exe, cli)]
         with patch.dict("os.environ", {"PATH": str(f.home / "bin")}):
             self.assertIsNone(discovery.binary("dwarfstar", f.home, {}, hints))
         self.assertIsNone(discovery.find_dwarfstar(f.home, hints)[0])
-        with patch("builtins.input", return_value="1"), patch("sys.stderr", io.StringIO()):
-            self.assertEqual(discovery.find_dwarfstar(f.home, hints, interactive=True)[0], str(exe))
+        with patch("builtins.input", side_effect=AssertionError("CLI must not be offered as a server")):
+            self.assertIsNone(discovery.find_dwarfstar(f.home, hints, interactive=True)[0])
+        with self.assertRaisesRegex(ValueError, "HTTP server"):
+            discovery.binary("dwarfstar", f.home, {"dwarfstar": str(cli)})
+        server = self.executable("DS4/ds4-server")
+        self.assertEqual(discovery.binary("dwarfstar", f.home, {}, hints), str(server))
 
     def test_nested_executable_preserves_resolved_checkout_cwd(self):
         f = self.fixture
         (f.home / "bin/ds4-server").unlink()
-        exe = self.executable("DS4/build/ds4")
+        exe = self.executable("DS4/build/ds4-server")
         history = f.home / ".zsh_history"
         history.write_text(history.read_text().replace(
             'cd ~/DS4 && ./ds4-server', 'exec ./build/ds4'))
@@ -123,6 +130,19 @@ class LocalExecutablesTest(unittest.TestCase):
             history.write('cd ~/DS4 && ./ds4-stale -m gguf/Mistral-5-Nano-smallest.gguf\n')
         f.launch()
         self.assertTrue(json.loads(f.report.read_text())["configured"])
+
+    def test_same_line_cd_and_nested_cli_preserve_server_checkout_cwd(self):
+        f = self.fixture
+        (f.home / "bin/ds4-server").unlink()
+        self.executable("DS4/build/ds4")
+        server = self.executable("DS4/build/ds4-server")
+        history = f.home / ".zsh_history"
+        history.write_text(history.read_text().replace(
+            'cd ~/DS4 && ./ds4-server', 'cd ~/DS4 && ./build/ds4'))
+        f.launch()
+        profile = json.loads(f.cfg.read_text())["profiles"]["D_M5N"]
+        self.assertEqual(profile["start"][0], str(server))
+        self.assertEqual(profile["cwd"], str(f.home / "DS4"))
 
     def test_dedicated_opencode_install_beats_path_wrapper_and_history_alias(self):
         f = self.fixture

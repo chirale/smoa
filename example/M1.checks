@@ -1,0 +1,8 @@
+Check 1, exit 1
+OK JSON · zero
+OK JSON · null
+OK JSON · missing
+FAIL CSV · zero (expected {'duration': 0}, got {})
+OK CSV · null
+OK CSV · missing
+

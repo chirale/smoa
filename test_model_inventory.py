@@ -1,4 +1,4 @@
-"""Fixture locali generate al volo. Nessun peso, servizio o percorso dell'utente."""
+"""Local fixtures generated on demand. No user weights, services or paths."""
 
 import json
 import os
@@ -39,7 +39,7 @@ class InventoryTests(unittest.TestCase):
         self.assertNotIn(Path("/"), roots)
         self.assertEqual(len(roots), len(set(roots)))
 
-    def test_mac_omlx_e_xdg(self):
+    def test_mac_omlx_and_xdg(self):
         bootstrap = self.home / "Library/Application Support/oMLX/base-path"
         bootstrap.parent.mkdir(parents=True)
         bootstrap.write_text("~/custom")
@@ -51,7 +51,7 @@ class InventoryTests(unittest.TestCase):
         for path in ("abc", "xyz", "cache/huggingface/hub"):
             self.assertIn(self.home / path, roots)
 
-    def test_gguf_e_shard(self):
+    def test_gguf_and_shards(self):
         for name in ("Normal.gguf", "model-00002-of-00002.gguf", "model-00001-of-00002.gguf",
                      "partial-00002-of-00002.gguf", "mmproj-model.gguf"):
             (self.root / name).write_bytes(GGUF)
@@ -68,11 +68,11 @@ class InventoryTests(unittest.TestCase):
         self.assertFalse(by_name["partial"]["complete"])
         self.assertFalse(by_name["bad"]["complete"])
 
-    def test_file_puntuale_non_enumera_la_cartella(self):
+    def test_selected_file_does_not_enumerate_directory(self):
         selected = self.home / "Only.gguf"
         selected.write_bytes(GGUF)
         (self.home / "Other.gguf").write_bytes(GGUF)
-        (self.home / ".zsh_history").write_text("non leggere")
+        (self.home / ".zsh_history").write_text("do not read")
         with patch("model_inventory.os.walk", side_effect=AssertionError), \
                 patch("model_inventory.os.scandir", side_effect=AssertionError), \
                 patch("model_inventory._text", side_effect=AssertionError):
@@ -80,7 +80,7 @@ class InventoryTests(unittest.TestCase):
         self.assertEqual(row["path"], str(selected))
         self.assertTrue(row["complete"])
 
-    def test_file_shard_elenca_solo_il_gruppo(self):
+    def test_selected_shard_lists_only_its_group(self):
         first = self.root / "Q4-00001-of-00002.gguf"
         second = self.root / "Q4-00002-of-00002.gguf"
         for item in (first, second, self.root / "Q4.gguf",
@@ -100,7 +100,7 @@ class InventoryTests(unittest.TestCase):
         first.unlink()
         self.assertFalse(scan([second])[0]["complete"])
 
-    def test_huggingface_symlink_file_e_directory(self):
+    def test_huggingface_file_and_directory_symlinks(self):
         repo = self.root / "models--unsloth--Example-GGUF"
         snap = repo / "snapshots/abc"
         blob = repo / "blobs/opaque"
@@ -124,7 +124,7 @@ class InventoryTests(unittest.TestCase):
         self.assertFalse(scan([self.root])[0]["complete"])
         self.assertEqual(scan([snap / "skip"]), [])
 
-    def test_safetensors_con_indice_e_shard(self):
+    def test_safetensors_with_index_and_shards(self):
         folder = self.root / "models--org--Model-4bit/snapshots/ab23"
         folder.mkdir(parents=True)
         (folder / "config.json").write_text("{}")
@@ -145,7 +145,7 @@ class InventoryTests(unittest.TestCase):
         index.write_text("invalid")
         self.assertFalse(scan([self.root])[0]["complete"])
 
-    def test_mlx_e_adapter(self):
+    def test_mlx_and_adapters(self):
         folder = self.root / "mlx-community/Example"
         folder.mkdir(parents=True)
         (folder / "config.json").write_text("{}")

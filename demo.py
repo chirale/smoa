@@ -1,4 +1,4 @@
-"""Ambiente SMoA simulato. Nessun LLM, nessun accesso alla rete esterna."""
+"""Simulated SMoA environment. No LLM and no external network access."""
 
 import argparse
 import fcntl
@@ -10,7 +10,7 @@ from pathlib import Path
 from urllib.parse import unquote, urlsplit
 
 
-INITIAL = '''"""Conversione di un evento in campi da esportare."""
+INITIAL = '''"""Convert an event into fields to export."""
 
 
 def export_json(event):
@@ -25,18 +25,18 @@ def export_csv(event):
 
 
 def seed(repo: Path) -> None:
-    """Crea solo il sorgente di esempio, senza sovrascrivere file esistenti."""
+    """Create only the example source, without overwriting existing files."""
     with (repo / "mapper.py").open("x", encoding="utf-8") as source:
         source.write(INITIAL)
 
 
 def check() -> int:
-    """Verifica il sorgente in uso senza import memorizzati tra un ciclo e l'altro."""
+    """Check the current source without caching imports across cycles."""
     mapper = runpy.run_path("mapper.py")
     cases = (
         ("zero", {"duration": 0}, {"duration": 0}),
         ("null", {"duration": None}, {}),
-        ("assente", {}, {}),
+        ("missing", {}, {}),
     )
     failed = False
     for kind in ("json", "csv"):
@@ -44,107 +44,107 @@ def check() -> int:
             actual = mapper["export_" + kind](event)
             ok = actual == expected
             failed |= not ok
-            detail = "" if ok else f" (atteso {expected!r}, ottenuto {actual!r})"
-            print(f"{'OK' if ok else 'KO'} {kind.upper()} · {label}{detail}")
+            detail = "" if ok else f" (expected {expected!r}, got {actual!r})"
+            print(f"{'OK' if ok else 'FAIL'} {kind.upper()} · {label}{detail}")
     return int(failed)
 
 
 REPORTS = {
-    "I1": """## Tesi
+    "I1": """## Thesis
 
-La lettura potrebbe perdere lo zero. In `export_json`, però, `event.get("duration")`
-restituisce `0` quando la chiave contiene zero. Questa osservazione smentisce l'ipotesi.
+Reading the field might lose zero. In `export_json`, however, `event.get("duration")`
+returns `0` when the key contains zero. This observation disproves the hypothesis.
 
-## Antitesi
+## Antithesis
 
-La perdita potrebbe avvenire quando si costruisce l'uscita. Con `duration = 0`
-la condizione `if duration` è falsa e la funzione restituisce `{}`.
+The value might be lost when constructing the output. With `duration = 0`,
+the condition `if duration` is false and the function returns `{}`.
 
-## Quadro conoscitivo
+## Findings
 
-Il percorso JSON distingue zero e `None` alla lettura, poi li tratta allo stesso modo.
-Il contratto richiede di conservare lo zero e omettere il campo se nullo o assente.
+The JSON path distinguishes zero from `None` when reading, then treats them alike.
+The contract requires preserving zero and omitting the field if it is null or missing.
 
-## Questioni aperte
+## Open questions
 
-Il difetto osservato in JSON è circoscritto a quel formato o si riproduce anche in CSV?""",
+Is the defect observed in JSON limited to that format, or does it also occur in CSV?""",
 
-    "P1": """## Revisione critica
+    "P1": """## Critical review
 
-L'indagine spiega il difetto JSON. Che sia l'unico percorso difettoso resta un'ipotesi.
+The investigation explains the JSON defect. Whether it is the only faulty path remains a hypothesis.
 
-## Sintesi progettuale
+## Design synthesis
 
-Isolare la prima modifica in `export_json`. Usare `duration is not None`
-per includere lo zero e lasciare invariata la lettura del campo.
+Limit the first change to `export_json`. Use `duration is not None`
+to include zero and leave field reading unchanged.
 
-## Verifiche
+## Checks
 
-Provare zero, null e campo assente in entrambi i formati. Se il difetto è solo JSON,
-dopo la modifica passeranno sei casi su sei. Un errore CSV confuterà l'ipotesi.""",
+Test zero, null, and a missing field in both formats. If the defect only affects JSON,
+all six cases will pass after the change. A CSV failure will disprove the hypothesis.""",
 
-    "M1": """## Azioni
+    "M1": """## Actions
 
-In `mapper.py` ho sostituito `if duration` con `if duration is not None`
-nel solo `export_json`.
+In `mapper.py`, I replaced `if duration` with `if duration is not None`
+in `export_json` only.
 
-## Risultato
+## Result
 
-Il ramo JSON ora include lo zero. Il codice CSV è invariato.
-Le sei verifiche devono ancora stabilire se l'intervento basta.""",
+The JSON branch now includes zero. The CSV code is unchanged.
+The six checks still need to establish whether this change is sufficient.""",
 
-    "I2": """## Tesi
+    "I2": """## Thesis
 
-La prima modifica potrebbe aver causato una regressione CSV. Il diff tocca solo
-`export_json` e `export_csv` legge direttamente l'evento senza chiamare quella funzione.
-Manca un percorso che spieghi questa regressione.
+The first change might have caused a CSV regression. The diff only touches
+`export_json`, and `export_csv` reads the event directly without calling that function.
+There is no code path that explains such a regression.
 
-## Antitesi
+## Antithesis
 
-Il difetto potrebbe essere già presente in CSV. La condizione invariata `if duration`
-in `export_csv` restituisce `{}` per lo zero, proprio come indica il caso fallito.
+The defect might already exist in CSV. The unchanged condition `if duration`
+in `export_csv` returns `{}` for zero, exactly as the failing case shows.
 
-## Quadro conoscitivo
+## Findings
 
-Dopo M1 passano 5 verifiche su 6. Fallisce solo lo zero in CSV.
-È confutata l'ipotesi che il difetto fosse limitato a JSON.
-Entrambi i formati omettono già il campo nullo o assente.
+After M1, 5 of 6 checks pass. Only zero in CSV fails.
+The hypothesis that the defect was limited to JSON is disproved.
+Both formats already omit null or missing fields.
 
-## Questioni aperte
+## Open questions
 
-Quale condizione consente di conservare lo zero in CSV mantenendo i cinque casi già corretti?""",
+Which condition preserves zero in CSV while keeping the five passing cases correct?""",
 
-    "P2": """## Revisione critica
+    "P2": """## Critical review
 
-Il caso fallito e il diff indicano una seconda condizione difettosa, indipendente
-da JSON. I tre casi JSON riusciti offrono un riferimento per il comportamento richiesto.
+The failing case and the diff point to a second faulty condition, independent
+of JSON. The three passing JSON cases provide a reference for the required behavior.
 
-## Sintesi progettuale
+## Design synthesis
 
-In `export_csv` usare `duration is not None` per decidere se includere il campo.
-Conservare la lettura tramite `get` e la modifica JSON del primo ciclo.
+In `export_csv`, use `duration is not None` to decide whether to include the field.
+Keep reading through `get` and preserve the JSON change from the first cycle.
 
-## Verifiche
+## Checks
 
-Ripetere i sei casi. Il caso CSV con zero deve ora restituire il campo con valore `0`.
-Gli altri cinque devono restare corretti. Accettare la modifica solo con 6 esiti positivi.""",
+Repeat all six cases. The CSV case with zero must now return the field with value `0`.
+The other five must remain correct. Accept the change only if all 6 checks pass.""",
 
-    "M2": """## Azioni
+    "M2": """## Actions
 
-In `mapper.py` ho sostituito la condizione di `export_csv` con `duration is not None`.
-Ho mantenuto la correzione di `export_json`.
+In `mapper.py`, I replaced the condition in `export_csv` with `duration is not None`.
+I preserved the correction in `export_json`.
 
-## Risultato
+## Result
 
-I due esportatori ora usano la stessa condizione. Zero soddisfa il controllo,
-mentre null e campo assente producono `None`. Resta da eseguire la verifica finale.""",
+Both exporters now use the same condition. Zero satisfies the check,
+while null and a missing field produce `None`. The final check still needs to run.""",
 }
 
 
 def agent(phase: str) -> None:
     prompt = sys.stdin.read()
-    if phase == "I2" and not all(s in prompt for s in ("KO CSV", "diff --git", "export_json")):
-        raise SystemExit("I2 richiede il diff e il caso CSV fallito su M1.")
+    if phase == "I2" and not all(s in prompt for s in ("FAIL CSV", "diff --git", "export_json")):
+        raise SystemExit("I2 requires the diff and the CSV case that failed after M1.")
     if phase in ("M1", "M2"):
         path = Path("mapper.py")
         code = path.read_text(encoding="utf-8")
@@ -155,8 +155,8 @@ def agent(phase: str) -> None:
         if old in code:
             path.write_text(code.replace(old, new, 1), encoding="utf-8")
         elif new not in code:
-            raise SystemExit(f"Sorgente inatteso per export_{kind}. Nessuna modifica.")
-    print(f"# {phase} · Simulazione senza LLM\n\n{REPORTS[phase]}")
+            raise SystemExit(f"Unexpected source for export_{kind}. No changes made.")
+    print(f"# {phase} · Simulation without an LLM\n\n{REPORTS[phase]}")
 
 
 def server(port: int, model_id: str, slot: Path, fault: str) -> None:
@@ -177,10 +177,10 @@ def server(port: int, model_id: str, slot: Path, fault: str) -> None:
 
         def do_GET(self):
             path = urlsplit(self.path).path
-            reported = model_id + "-errato" if fault == "wrong" else model_id
+            reported = model_id + "-wrong" if fault == "wrong" else model_id
             row = {"id":reported, "loaded":loaded, "is_loading":False}
             if fault == "never":
-                self.reply(503, {"error":"Servizio non pronto"})
+                self.reply(503, {"error":"Service not ready"})
             elif path == "/v1/models":
                 self.reply(200, {"data":[row]})
             elif path == "/api/health":
@@ -190,7 +190,7 @@ def server(port: int, model_id: str, slot: Path, fault: str) -> None:
             elif path == "/v1/models/status":
                 self.reply(200, {"models":[row]})
             else:
-                self.reply(404, {"error":"Percorso sconosciuto"})
+                self.reply(404, {"error":"Unknown path"})
 
         def do_POST(self):
             nonlocal loaded, active_path
@@ -200,9 +200,9 @@ def server(port: int, model_id: str, slot: Path, fault: str) -> None:
             if path == "/api/inference/load" and model_id.startswith("U_"):
                 active_path = json.loads(body)["model_path"]
                 if Path(active_path).stem != model_id:
-                    return self.reply(400, {"error":"Profilo errato"})
+                    return self.reply(400, {"error":"Wrong profile"})
             elif path != f"/v1/models/{model_id}/load" or not model_id.startswith("X_"):
-                return self.reply(404, {"error":"Operazione non prevista"})
+                return self.reply(404, {"error":"Unexpected operation"})
             loaded = True
             self.reply(200, {"model":model_id, "status":"loaded"})
 
@@ -210,10 +210,10 @@ def server(port: int, model_id: str, slot: Path, fault: str) -> None:
         try:
             fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
         except BlockingIOError:
-            print("Slot già occupato. Avvio annullato.", file=sys.stderr, flush=True)
+            print("Slot already occupied. Startup cancelled.", file=sys.stderr, flush=True)
             raise SystemExit(1)
         with HTTPServer(("127.0.0.1", port), Handler) as http:
-            print(f"Server simulato {model_id} · porta {port} · {fault}", flush=True)
+            print(f"Simulated server {model_id} · port {port} · {fault}", flush=True)
             http.serve_forever()
 
 

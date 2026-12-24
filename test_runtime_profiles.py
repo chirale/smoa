@@ -1,4 +1,4 @@
-"""Verifica offline degli adattatori di gestione. Nessun accesso a servizi o modelli."""
+"""Offline management adapter checks. No access to services or models."""
 
 from pathlib import Path
 import tempfile
@@ -25,7 +25,7 @@ class RuntimeTest(unittest.TestCase):
         self.u = dict(engine="unsloth", key_env="DEMO_KEY", studio_model_path=str(self.path))
         self.x = dict(engine="omlx", model="test/model", omlx_check_residency=True)
 
-    def test_inattivi(self):
+    def test_inactive(self):
         api = Mock()
         for p in ({"engine": "omlx"}, {"engine": "unsloth"}, {"engine": "dwarfstar"},
                   dict(self.u, engine="omlx"), dict(self.x, engine="unsloth")):
@@ -34,7 +34,7 @@ class RuntimeTest(unittest.TestCase):
         api.assert_not_called()
 
     @patch("runtime_profiles.time.sleep")
-    def test_avvio_a_freddo_studio(self, sleep):
+    def test_studio_cold_start(self, sleep):
         api = Mock(side_effect=[
             ConnectionRefusedError(), {}, {"active_model": None},
             {"status": "loaded", "model": self.path.name},
@@ -47,7 +47,7 @@ class RuntimeTest(unittest.TestCase):
                           "/api/inference/load", "/api/inference/status"])
         self.assertEqual(api.call_args_list[3].args[2:], (17, {"model_path": str(self.path)}))
 
-    def test_profilo_studio_richiede_chiave_e_percorso(self):
+    def test_studio_profile_requires_key_and_path(self):
         api = Mock()
         for p in (dict(self.u, key_env=""), dict(self.u, studio_model_path="model.gguf"),
                   dict(self.u, studio_model_path=str(self.path) + ".missing")):
@@ -55,7 +55,7 @@ class RuntimeTest(unittest.TestCase):
                 prepare(p, api, remaining)
         api.assert_not_called()
 
-    def test_studio_rifiuta_ambiguita_e_non_ricarica(self):
+    def test_studio_rejects_ambiguity_and_does_not_reload(self):
         for status in ({}, {"model_identifier": False}, {"active_model": self.path.name},
                        {"model_identifier": str(self.path) + ".other"}):
             api = Mock(side_effect=[{}, status])
@@ -66,21 +66,21 @@ class RuntimeTest(unittest.TestCase):
         prepare(self.u, api, remaining)
         self.assertEqual(api.call_count, 2)
 
-    def test_studio_rifiuta_caricamento_fallito_o_non_verificato(self):
-        for body in ({}, {"error": "errore differito"},
+    def test_studio_rejects_failed_or_unverified_loading(self):
+        for body in ({}, {"error": "deferred error"},
                      {"status": "failed", "model": "x"}, {"status": "loaded", "model": "x"}):
             api = Mock(side_effect=[{}, {"active_model": None}, body, {"active_model": None}])
             with self.assertRaises(RuntimeError):
                 prepare(self.u, api, remaining)
 
-    def test_studio_non_ripete_post(self):
+    def test_studio_does_not_retry_post(self):
         api = Mock(side_effect=[{}, {"active_model": None}, TimeoutError()])
         with self.assertRaises(TimeoutError):
             prepare(self.u, api, remaining)
         self.assertEqual(api.call_count, 3)
 
     @patch("runtime_profiles.time.sleep")
-    def test_omlx_prima_e_dopo(self, sleep):
+    def test_omlx_before_and_after(self, sleep):
         api = Mock(side_effect=[state(), state(False, True), state(True)])
         self.assertFalse(verify_residency(self.x, api, remaining, False))
         self.assertTrue(verify_residency(self.x, api, remaining, True))
@@ -88,11 +88,11 @@ class RuntimeTest(unittest.TestCase):
         self.assertTrue(all(c.args == (self.x, "/v1/models/status", 3)
                             for c in api.call_args_list))
 
-    def test_omlx_rifiuta_altro_modello_e_stato_incompleto(self):
-        for other in ({"id": "altro", "loaded": True, "is_loading": False},
-                      {"id": "altro", "loaded": False, "is_loading": True},
-                      {"id": "altro", "loaded": False},
-                      {"id": "altro", "loaded": 0, "is_loading": False},
+    def test_omlx_rejects_another_model_and_incomplete_status(self):
+        for other in ({"id": "other", "loaded": True, "is_loading": False},
+                      {"id": "other", "loaded": False, "is_loading": True},
+                      {"id": "other", "loaded": False},
+                      {"id": "other", "loaded": 0, "is_loading": False},
                       {"id": "test/model", "loaded": False, "is_loading": False}):
             with self.assertRaises(RuntimeError):
                 verify_residency(self.x, Mock(return_value=state(False, False, other)),
@@ -102,7 +102,7 @@ class RuntimeTest(unittest.TestCase):
                 verify_residency(self.x, Mock(return_value=data), remaining, True)
 
     @patch("runtime_profiles.time.sleep")
-    def test_omlx_non_aspetta_oltre_la_scadenza(self, sleep):
+    def test_omlx_does_not_wait_past_deadline(self, sleep):
         left = Mock(side_effect=[2, 1, TimeoutError()])
         with self.assertRaises(TimeoutError):
             verify_residency(self.x, Mock(return_value=state(False, True)), left, True)

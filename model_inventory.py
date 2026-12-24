@@ -1,4 +1,4 @@
-"""Inventario locale di pesi. Non importa codice dai modelli e non apre i tensori."""
+"""Local model weights inventory. Does not import model code or open tensors."""
 
 import json
 import os
@@ -34,7 +34,7 @@ def _json(path):
 
 
 def default_roots(home: Path, *, omlx_only=False) -> list[Path]:
-    """Candidati anche se assenti. Le variabili integrano i percorsi usuali."""
+    """Include candidates even if absent. Environment variables supplement standard paths."""
     home = home.absolute()
 
     def path(raw):
@@ -76,7 +76,7 @@ def default_roots(home: Path, *, omlx_only=False) -> list[Path]:
         if not candidate or candidate in result:
             continue
         try:
-            # Evita che una configurazione generica punti all'intera home o a un suo antenato.
+            # Prevent a generic configuration from targeting the entire home or an ancestor.
             if home.resolve().is_relative_to(candidate.resolve()):
                 continue
         except (OSError, RuntimeError):
@@ -94,7 +94,7 @@ def _hf(folder):
 
 
 def _size(file, gguf=False):
-    """Il controllo GGUF comprende solo firma e dimensione minima, mai i tensori."""
+    """GGUF checks cover only the file signature and minimum size, never the tensors."""
     try:
         info = file.stat()
         if not stat.S_ISREG(info.st_mode):
@@ -137,7 +137,7 @@ def _tensors_ok(files, indices):
 
 
 def _individual(file):
-    """Un file non autorizza una scansione ricorsiva della cartella che lo contiene."""
+    """A file does not authorize a recursive scan of its containing directory."""
     match = _PART.fullmatch(file.name)
     if not match:
         return [file.name]
@@ -148,14 +148,14 @@ def _individual(file):
 
 
 def scan(roots: list[Path]) -> list[dict]:
-    """Una riga per GGUF (o gruppo) e per directory safetensors. Solo byte dei pesi."""
+    """One row per GGUF file (or shard group) and safetensors directory. Weight bytes only."""
     found = {}
     seen = set()
     for root in roots:
         root = Path(root).absolute()
         try:
             if root.suffix.lower() == ".gguf" and root.is_file():
-                # Anche un file selezionato direttamente nella home è consentito.
+                # An explicitly selected file directly in the home directory is also allowed.
                 folders = [(root.parent, [], _individual(root))]
                 root = root.parent
                 boundary = root.resolve(strict=True)
@@ -185,7 +185,7 @@ def scan(roots: list[Path]) -> list[dict]:
                     target = file.resolve(strict=True)
                     if target.is_relative_to(boundary):
                         return True
-                    # Anche una radice che inizia nella snapshot può usare i blob HF.
+                    # A root starting inside a snapshot can also use HF blobs.
                     return cache is not None and any(
                         target.is_relative_to(parent.resolve() / "blobs")
                         for parent in (cache, cache.parent))

@@ -1,4 +1,4 @@
-"""Discovery locale. Nessuna shell, rete o inferenza. Nessuna riga di history nei file."""
+"""Local discovery. No shell, network or inference. No history lines written to files."""
 from __future__ import annotations
 
 import argparse
@@ -26,69 +26,69 @@ FAMILIES = {
 
 
 def add_command(modes):
-    p = modes.add_parser("discover", help="Genera mac.json localmente senza avviare servizi")
+    p = modes.add_parser("discover", help="Generate mac.json locally without starting services")
     add_sources(p)
-    p.add_argument("--out", type=Path, default=Path("mac.json"), help="File nuovo, predefinito mac.json")
-    p.add_argument("--inventory-only", action="store_true", help="Stampa solo il resoconto JSON senza creare file")
+    p.add_argument("--out", type=Path, default=Path("mac.json"), help="New output file, default: mac.json")
+    p.add_argument("--inventory-only", action="store_true", help="Print the JSON report without creating files")
 
 
 def add_sources(p):
-    p.add_argument("--repo", type=Path, help="Directory del repository Git")
+    p.add_argument("--repo", type=Path, help="Git repository directory")
     g = p.add_mutually_exclusive_group()
-    g.add_argument("--history", action="append", type=Path, help="Autorizza solo il file indicato, ripetibile")
-    g.add_argument("--with-history", action="store_true", help="Autorizza la history locale per questa esecuzione")
-    g.add_argument("--no-history", action="store_true", help="Solo rilevamento automatico, senza history")
-    p.add_argument("--models", action="append", type=Path, default=[], help="Radice aggiuntiva dei pesi, ripetibile")
-    p.add_argument("--opencode-config", action="append", type=Path, help="Configurazione alternativa JSON/JSONC")
-    p.add_argument("--bin", action="append", default=[], metavar="SERVIZIO=ESEGUIBILE", help="Eseguibile esplicito")
-    p.add_argument("--select", action="append", default=[], metavar="PROFILO=PERCORSO", help="Vincola i pesi a un profilo")
-    p.add_argument("--route", action="append", default=[], metavar="PROFILO=PROVIDER/MODELLO", help="Scegli una rotta locale OpenCode")
-    p.add_argument("--check", action="append", default=[], help="Comando di test esplicito senza shell, ripetibile")
+    g.add_argument("--history", action="append", type=Path, help="Authorize only the specified file; repeatable")
+    g.add_argument("--with-history", action="store_true", help="Authorize local history for this invocation")
+    g.add_argument("--no-history", action="store_true", help="Automatic discovery only, without history")
+    p.add_argument("--models", action="append", type=Path, default=[], help="Additional model weights directory; repeatable")
+    p.add_argument("--opencode-config", action="append", type=Path, help="Alternative JSON/JSONC configuration")
+    p.add_argument("--bin", action="append", default=[], metavar="SERVICE=EXECUTABLE", help="Explicit executable")
+    p.add_argument("--select", action="append", default=[], metavar="PROFILE=PATH", help="Bind model weights to a profile")
+    p.add_argument("--route", action="append", default=[], metavar="PROFILE=PROVIDER/MODEL", help="Select a local OpenCode route")
+    p.add_argument("--check", action="append", default=[], help="Explicit test command without a shell; repeatable")
 
 
 
 def choose_sources(args):
-    """Una scelta per invocazione. Né il programma né il report salvano un permesso."""
+    """One choice per invocation. Neither the program nor the report stores permission."""
     if args.history or args.with_history or args.no_history:
         return True
     args.no_history = True
     if not sys.stdin.isatty():
         return True
     print(
-        "\nCome vuoi che SMoA rilevi i servizi e i modelli locali?\n\n"
-        "  1  Rilevamento automatico senza leggere la cronologia [Invio]\n"
-        "     Cerca eseguibili, configurazioni OpenCode e file dei modelli.\n"
-        "  2  Consenti anche la lettura della cronologia per questa volta\n"
-        "     Cerca in zsh e bash gli avvii di Unsloth Studio, oMLX, DwarfStar e OpenCode.\n"
-        "     Può salvare percorsi, porte e ID dei modelli. Non copia le righe originali.\n"
-        "  0  Annulla\n\n"
-        "Tutto avviene in locale. Nessun comando della cronologia verrà eseguito.",
+        "\nHow should SMoA discover local services and models?\n\n"
+        "  1  Automatic discovery without reading history [Enter]\n"
+        "     Look for executables, OpenCode configurations and model files.\n"
+        "  2  Also allow history access for this invocation\n"
+        "     Look for Unsloth Studio, oMLX, DwarfStar and OpenCode launches in zsh and bash history.\n"
+        "     May save paths, ports and model IDs. Does not copy the original lines.\n"
+        "  0  Cancel\n\n"
+        "Everything stays local. No commands from history will be executed.",
         file=sys.stderr,
     )
     while True:
-        print("Scelta [1] > ", end="", file=sys.stderr, flush=True)
+        print("Choice [1] > ", end="", file=sys.stderr, flush=True)
         try:
             choice = input().strip()
         except EOFError:
-            print("\nOperazione annullata.",file=sys.stderr)
+            print("\nOperation cancelled.",file=sys.stderr)
             return False
         if choice in ("", "1", "2"):
             args.no_history = choice != "2"
             args.with_history = choice == "2"
             return True
         if choice == "0":
-            print("Operazione annullata.", file=sys.stderr)
+            print("Operation cancelled.", file=sys.stderr)
             return False
-        print("Scegli 1, 2 oppure 0.", file=sys.stderr)
+        print("Choose 1, 2 or 0.", file=sys.stderr)
 
 
 def history_sources(args, home):
-    # Difesa anche per chi chiama discover() direttamente senza wizard.
+    # Also protect direct discover() calls that bypass the wizard.
     if args.no_history or not (args.history or args.with_history):
         return [], []
     files = [abs_path(f) for f in args.history] if args.history else default_history(home)
     if args.history and any(not regular(f) or f.is_symlink() for f in files):
-        raise ValueError("File di cronologia mancante o non regolare")
+        raise ValueError("History file is missing or is not a regular file")
     return files, history_hints.collect(files, home)
 
 
@@ -97,7 +97,7 @@ def pairs(items, allowed):
     for value in items:
         key, sep, val = value.partition("=")
         if not sep or not val or key not in allowed or key in result:
-            raise ValueError("Assegnazione non valida o duplicata. Valori ammessi " + ", ".join(allowed))
+            raise ValueError("Invalid or duplicate assignment. Allowed values: " + ", ".join(allowed))
         result[key] = val
     return result
 
@@ -154,9 +154,9 @@ def binary(engine, home, overrides):
     if engine in overrides:
         candidate = abs_path(overrides[engine])
         if not regular(candidate) or not os.access(candidate,os.X_OK):
-            raise ValueError(f"--bin {engine} richiede un file eseguibile")
+            raise ValueError(f"--bin {engine} requires an executable file")
         return str(candidate)
-    # La cronologia non può decidere quale eseguibile lanciare in una successiva run.
+    # History cannot decide which executable to launch in a later run.
     places = [Path(p) for p in os.get_exec_path() if Path(p).is_absolute()]
     places += [Path("/opt/homebrew/bin"),Path("/usr/local/bin"),home/".local/bin",home/".opencode/bin"]
     for folder in places:
@@ -188,7 +188,7 @@ def oc_key(route):
 
 
 def exact(m, route):
-    # Le corrispondenze esatte distinguono varianti quantizzate della stessa famiglia.
+    # Exact matches distinguish quantized variants of the same model family.
     ids = {x.casefold() for x in names(m) if x}
     ids |= {str(m["path"]).casefold()}
     return route["server_id"].casefold() in ids
@@ -199,7 +199,7 @@ def pick(items):
 
 
 def choose(alias, engine, weights, routes, hints, chosen, binding):
-    """Una variante ambigua non è risolta per dimensione, mtime o frequenza d'uso."""
+    """Do not resolve ambiguous variants by size, mtime or usage frequency."""
     ports = {h["port"] for h in hints if h.get("port",0)>=1024 and h["engine"]==engine}
     available = [r for r in routes if r["engine"]==engine or (
         r["engine"] is None and r["port"] in ports)]
@@ -214,27 +214,27 @@ def choose(alias, engine, weights, routes, hints, chosen, binding):
     if not binding:
         available = [r for r in available if belongs(alias,[r["model"],r["server_id"]])
                      or any(exact(m,r) for m in pool)]
-    # Non associare automaticamente varianti diverse se gli ID includono dettagli di quantizzazione.
+    # Do not automatically pair different variants when IDs include quantization details.
     matches = [(m,r) for m in pool for r in available if exact(m,r)]
     if len(matches)==1:
         return *matches[0],pool,available,"id"
     m,r = pick(pool),pick(available)
     if m and r:
         if chosen and binding:
-            return m,r,pool,available,"manuale"
+            return m,r,pool,available,"manual"
         naked = {key(t) for t in (*FAMILIES[alias],alias)}
         if any(key(s.rsplit("/",1)[-1]) in naked for s in [r["server_id"]]):
-            return m,r,pool,available,"famiglia"
-        # Una coppia plausibile ma non dimostrata richiede --select e --route.
-        return m,None,pool,available,"da confermare"
-    return m,r,pool,available,"incompleto"
+            return m,r,pool,available,"family"
+        # A plausible but unverified pair requires --select and --route.
+        return m,None,pool,available,"needs confirmation"
+    return m,r,pool,available,"incomplete"
 
 
 def discover_checks(repo, options):
     if options:
         cmds = [shlex.split(s) for s in options]
         if not all(cmd and cmd[0] for cmd in cmds):
-            raise ValueError("Comando di test vuoto")
+            raise ValueError("Empty test command")
         return cmds
     if (repo/"pytest.ini").is_file() or (repo/"conftest.py").is_file() or (
             (repo/"tests").is_dir() and any((repo/"tests").glob("test_*.py"))):
@@ -245,12 +245,12 @@ def discover_checks(repo, options):
 def repo_root(path):
     path = abs_path(path)
     if not path.is_dir():
-        raise ValueError("--repo deve essere una directory esistente")
+        raise ValueError("--repo must be an existing directory")
     return next((d for d in (path,*path.parents) if (d/".git").exists()),path)
 
 
 def allowed_root(d, home):
-    # Non estendere implicitamente la ricerca a un intero volume o account.
+    # Do not implicitly extend the search to an entire volume or user directory.
     try:
         target=d.resolve()
         return (target != home.resolve() and target not in home.resolve().parents
@@ -271,7 +271,7 @@ def discover(args):
     configs = ([abs_path(f) for f in args.opencode_config] if args.opencode_config
                else local_providers.config_files(home,repo))
     if args.opencode_config and any(not regular(f) for f in configs):
-        raise ValueError("File di configurazione OpenCode mancante o non regolare")
+        raise ValueError("OpenCode configuration is missing or is not a regular file")
     routes = local_providers.read(configs, compatible_only=True)
     roots = list(model_inventory.default_roots(home))
     mlx = [*model_inventory.default_roots(home, omlx_only=True), *omlx_settings(home)]
@@ -302,17 +302,17 @@ def discover(args):
     used_routes=sorted({oc_key(r) for r in routes if oc_key(r) in observed or r["server_id"] in observed})
     cfg=json.loads(Path(__file__).with_name("mac.example.json").read_text())
     cfg.update(repository=str(repo),checks=discover_checks(repo,args.check))
-    report={"history_mode":"esplicita" if args.history else ("inclusa" if args.with_history else "esclusa"),
+    report={"history_mode":"explicit" if args.history else ("included" if args.with_history else "excluded"),
             "history_files":len(hist),"matches_by_service":dict(Counter(h["engine"] for h in hints)),
             "binaries":bins,"binary_hints":{},"roots":[str(r) for r in roots],
             "models":weights,"local_providers":routes,"routes_seen_in_history":used_routes,"profiles":{},"missing":[]}
     if not (repo/".git").exists():
-        report["missing"].append("Specifica il repository Git con --repo")
+        report["missing"].append("Specify the Git repository with --repo")
         cfg["repository"]="CHANGE_REPOSITORY"
     if not cfg["checks"]:
-        report["missing"].append("Specifica il comando di verifica con --check")
+        report["missing"].append("Specify the check command with --check")
     if not bins["opencode"]:
-        report["missing"].append("Eseguibile OpenCode mancante. Usa --bin opencode=PERCORSO")
+        report["missing"].append("OpenCode executable is missing. Use --bin opencode=PATH")
     for engine in BIN:
         if not bins[engine]:
             alternatives = {h["exe"] for h in hints if h["engine"]==engine and h.get("exe")
@@ -331,11 +331,11 @@ def discover(args):
             info["selected"]=m["path"]
             info["path_seen_in_history"]=any(h.get("model_path")==m["path"] for h in hints)
         else:
-            missing.append(f"Pesi assenti o ambigui. Usa --select {alias}=PERCORSO")
+            missing.append(f"Model weights are missing or ambiguous. Use --select {alias}=PATH")
         if not r:
-            missing.append(f"Rotta assente o ambigua. Controlla OpenCode o usa --route {alias}=PROVIDER/MODELLO")
+            missing.append(f"Route is missing or ambiguous. Check OpenCode or use --route {alias}=PROVIDER/MODEL")
         if not bins[engine]:
-            missing.append(f"Eseguibile mancante. Usa --bin {engine}=PERCORSO")
+            missing.append(f"Executable is missing. Use --bin {engine}=PATH")
         seen=[h for h in reversed(hints) if h["engine"]==engine]
         recent = next((h["port"] for h in seen if h.get("port",0)>=1024),None)
         port = r["port"] if r else recent or p["port"]
@@ -376,7 +376,7 @@ def discover(args):
 
 
 def write_exclusive(path, content):
-    # Permessi privati. Una configurazione precedente o un link non vengono sostituiti.
+    # Private permissions. Do not replace an existing configuration or a link.
     fd = os.open(path, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600)
     with os.fdopen(fd,"w",encoding="utf-8") as file:
         json.dump(content,file,ensure_ascii=False,indent=2)
@@ -388,7 +388,7 @@ def main(args):
         target=abs_path(args.out)
         details=target.with_name(target.stem+".discovery.json")
         if any(os.path.lexists(p) for p in (target,details)):
-            raise ValueError("File già presente. Scegli un nome nuovo con --out")
+            raise ValueError("File already exists. Choose a new name with --out")
     if not choose_sources(args):
         return
     cfg,report=discover(args)
@@ -402,18 +402,18 @@ def publish(target,details,cfg,report):
     target.parent.mkdir(parents=True,exist_ok=True)
     write_exclusive(target,cfg)
     write_exclusive(details,report)
-    print("Cronologia",report["history_mode"],"· File individuati",report["history_files"])
-    print("Eseguibili trovati", ", ".join(BIN[exe] for exe,path in report["binaries"].items() if path) or "nessuno")
-    print(f"{len(report['models'])} modelli o varianti su disco · {len(report['local_providers'])} rotte locali")
+    print("History",report["history_mode"],"· Files found",report["history_files"])
+    print("Executables found", ", ".join(BIN[exe] for exe,path in report["binaries"].items() if path) or "none")
+    print(f"{len(report['models'])} models or variants on disk · {len(report['local_providers'])} local routes")
     for name,row in report["profiles"].items():
         print(f"{name}  " + (" | ".join(row["missing"]) or cfg["profiles"][name]["opencode_model"]))
     for item in report["missing"]:
         print(item)
     if report["env_missing"]:
-        print("Variabili da impostare per il collaudo", ", ".join(report["env_missing"]))
-    print("Configurazione generata" if report["configured"] else "Bozza incompleta",target)
-    print("Inventario e diagnosi",details)
+        print("Environment variables to set before probing", ", ".join(report["env_missing"]))
+    print("Configuration generated" if report["configured"] else "Incomplete draft",target)
+    print("Inventory and diagnostics",details)
     if report["configured"]:
-        print("Nessun servizio avviato. Verifica i profili con probe.")
+        print("No services started. Verify the profiles with probe.")
     else:
-        print("Nessun servizio avviato. Completa le voci indicate prima del collaudo.")
+        print("No services started. Complete the listed items before probing.")

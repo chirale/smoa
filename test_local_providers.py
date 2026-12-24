@@ -1,4 +1,4 @@
-"""Configurazioni inventate. Nessun servizio, scansione di rete o modello."""
+"""Synthetic configurations. No services, network scans or models."""
 import json
 import os
 from pathlib import Path
@@ -29,7 +29,7 @@ class LocalProvidersTest(unittest.TestCase):
         self.files.append(path)
         return path
 
-    def test_percorsi(self):
+    def test_paths(self):
         user = self.config({}, ".config/opencode/opencode.json")
         xdg = self.config({}, "xdg/opencode/opencode.jsonc")
         custom = self.config({}, "special.json")
@@ -43,31 +43,31 @@ class LocalProvidersTest(unittest.TestCase):
             os.environ["XDG_CONFIG_HOME"] = str(self.home / "xdg")
             self.assertEqual(candidates(), [xdg, custom, repo, dot])
 
-    def test_due_formati_e_jsonc(self):
+    def test_two_formats_and_jsonc(self):
         self.config(r'''{
-          // Commento
+          // Comment
           "provider": {
             "unsloth-local": {
-              "options": {"baseURL": "http://127.0.0.1:8888/v1", "apiKey":"primo-segreto"},
-              "models": {"a": {"name": "A,} \"/* //", "id":"a-gguf"},}, /* fine */
+              "options": {"baseURL": "http://127.0.0.1:8888/v1", "apiKey":"first-secret"},
+              "models": {"a": {"name": "A,} \"/* //", "id":"a-gguf"},}, /* end */
             },
           },
         }''')
         self.config({"providers":{
             "l": {**provider("http://[::1]:8100/v1", nano={}), "name": "Dwarf Star"},
             "omlx": {**provider("http://localhost:8000/v1", mini={"modelID":"mlx-community/m:1"}),
-                     "headers":{"Authorization":"Bearer altro-segreto"}},
-            "x": provider("http://127.0.0.1:8021/v1", nuovo={})}})
+                     "headers":{"Authorization":"Bearer other-secret"}},
+            "x": provider("http://127.0.0.1:8021/v1", new={})}})
         self.assertEqual(read(self.files), [
             dict(provider="l", port=8100, model="nano", server_id="nano", engine="dwarfstar"),
             dict(provider="omlx", port=8000, model="mini", server_id="mlx-community/m:1", engine="omlx"),
             dict(provider="unsloth-local", port=8888, model="a", server_id="a-gguf", engine="unsloth"),
-            dict(provider="x", port=8021, model="nuovo", server_id="nuovo", engine=None),
+            dict(provider="x", port=8021, model="new", server_id="new", engine=None),
         ])
 
-    def test_esclusioni(self):
+    def test_exclusions(self):
         invalid = ["http://localhost.example:8100/", "http://192.168.1.1:8030", "http://0.0.0.0:8100",
-                   "http://user:password@localhost:8100", "http://localhost:8100/v1?api_key=segreto",
+                   "http://user:password@localhost:8100", "http://localhost:8100/v1?api_key=secret",
                    "http://localhost:8100#token", "http://localhost:65536/v1", "http://[::2]:8123",
                    "http://localhost:${PORT}", "http://127.0.0.1:1234/{env:TOKEN}", "ftp://localhost:8010"]
         profiles = {f"x{i}":provider(url, m={}) for i,url in enumerate(invalid)}
@@ -77,7 +77,7 @@ class LocalProvidersTest(unittest.TestCase):
                                    remote={"settings":{"baseURL":"https://cloud.example:443/v1"}})
         self.config({"providers":profiles})
         with patch.dict(os.environ, {"PORT":"8100","TOKEN":"dont-use-me"}), \
-             patch("socket.getaddrinfo", side_effect=AssertionError("DNS imprevisto")):
+             patch("socket.getaddrinfo", side_effect=AssertionError("Unexpected DNS lookup")):
             self.assertEqual(read(self.files), [])
 
     def test_override(self):
@@ -92,7 +92,7 @@ class LocalProvidersTest(unittest.TestCase):
         self.assertEqual(read(self.files), [dict(provider="ds4", port=8123, model="a",
                                                 server_id="nano", engine="dwarfstar")])
 
-    def test_override_illeggibile(self):
+    def test_unreadable_override(self):
         self.config({"providers":{"omlx":provider("http://localhost:8000/v1", b={})}})
         self.config('{"providers": /*')
         self.assertEqual(read(self.files), [])

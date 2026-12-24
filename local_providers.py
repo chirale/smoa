@@ -1,4 +1,4 @@
-"""Inventario statico dei provider OpenCode. Nessun comando, rete o espansione."""
+"""Static OpenCode provider inventory. No commands, networking or expansion."""
 from __future__ import annotations
 
 import ipaddress
@@ -12,7 +12,7 @@ _EOL = re.compile(r"[\r\n]")
 
 
 def config_files(home: Path, repo: Path) -> list[Path]:
-    """Ordine di sovrapposizione dei soli file JSON/JSONC locali presenti."""
+    """Precedence order of existing local JSON/JSONC files only."""
     home, repo = home.absolute(), repo.absolute()
     found = []
 
@@ -27,14 +27,14 @@ def config_files(home: Path, repo: Path) -> list[Path]:
     xdg = Path(os.environ.get("XDG_CONFIG_HOME", ""))
     directory((xdg if xdg.is_absolute() else home / ".config") / "opencode")
     if explicit := os.environ.get("OPENCODE_CONFIG"):
-        # Percorso relativo alla directory del progetto, mai valutato dalla shell.
+        # Path relative to the project directory, never evaluated by a shell.
         add(repo / explicit)
     ancestors = [*reversed(repo.parents), repo]
     for folder in ancestors:
         directory(folder)
     for folder in ancestors:
         directory(folder / ".opencode")
-    # I file amministrati di macOS hanno priorità anche sul progetto.
+    # Managed macOS files take precedence over project files as well.
     directory(Path("/Library/Application Support/opencode"))
     return found
 
@@ -43,21 +43,21 @@ def _unique(items):
     result = {}
     for key, value in items:
         if key in result:
-            raise ValueError("Chiave duplicata")
+            raise ValueError("Duplicate key")
         result[key] = value
     return result
 
 
 def _jsonc(path):
     if not path.is_file():
-        raise ValueError("Configurazione non disponibile")
+        raise ValueError("Configuration is unavailable")
     limit = 4 * 1024 * 1024
     with path.open("rb") as stream:
         raw = stream.read(limit + 1)
     if len(raw) > limit:
-        raise ValueError("Configurazione troppo grande")
+        raise ValueError("Configuration is too large")
     text = raw.decode("utf-8-sig")
-    # Conserva le stringhe letterali (incluse sequenze come //, /* o ,}).
+    # Preserve string literals (including sequences such as //, /* or ,}).
     parts = []
     pos = 0
     while pos < len(text):
@@ -81,12 +81,12 @@ def _jsonc(path):
                     while parts and parts[-1].isspace():
                         parts.pop()
                     if not parts or parts[-1] in ("[", "{", ","):
-                        raise ValueError("Virgola inattesa")
+                        raise ValueError("Unexpected comma")
             parts.append(text[pos])
             pos += 1
     obj = json.loads("".join(parts), object_pairs_hook=_unique)
     if not isinstance(obj, dict):
-        raise ValueError("Struttura inattesa")
+        raise ValueError("Unexpected structure")
     return obj
 
 
@@ -119,7 +119,7 @@ def _engine(provider, name):
 
 
 def _identifier(value):
-    # Nessun URL, template, comando, path assoluto o token con prefisso noto.
+    # No URLs, templates, commands, absolute paths or tokens with known prefixes.
     return (isinstance(value, str) and len(value) <= 512
             and re.fullmatch(r"[a-zA-Z0-9_][a-zA-Z0-9_./:+-]*", value)
             and "//" not in value and ".." not in value
@@ -127,7 +127,7 @@ def _identifier(value):
 
 
 def _entry(raw, version, compatible_only=False):
-    """Proietta subito ogni sorgente sui soli campi utili al confronto."""
+    """Immediately reduce each source to the fields needed for matching."""
     if not isinstance(raw, dict):
         return {"disabled": True}
     result = {k: raw[k] for k in ("disabled", "type", "enabled") if k in raw}
@@ -143,10 +143,10 @@ def _entry(raw, version, compatible_only=False):
 
 
 def read(files: list[Path], compatible_only=False) -> list[dict]:
-    """Restituisce candidati, mai credenziali o impostazioni di lancio.
+    """Return candidates, never credentials or launch settings.
 
-    Un file illeggibile potrebbe invalidare un endpoint precedente. Si scarta
-    l'inventario ambiguo senza stampare il testo della configurazione.
+    An unreadable file could invalidate a previous endpoint. Discard the
+    ambiguous inventory without printing the configuration text.
     """
     providers = {}
     allowed, denied = None, set()

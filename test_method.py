@@ -1,4 +1,4 @@
-"""Verifiche sul percorso e su un prompt reale letto dalla CLI contro un ambiente simulato."""
+"""Check the workflow and a real prompt read by the CLI in a simulated environment."""
 import io
 import json
 import os
@@ -29,19 +29,19 @@ class MethodTest(unittest.TestCase):
     def test_invalid_report(self):
         original = demo.REPORTS["I1"]
         for invalid in (
-            original.replace("## Antitesi","## Sintesi"),
-            original.replace("## Tesi","## Antitesi"),
-            "## Tesi\n" + original[original.index("## Antitesi"):],
+            original.replace("## Antithesis","## Synthesis"),
+            original.replace("## Thesis","## Antithesis"),
+            "## Thesis\n" + original[original.index("## Antithesis"):],
             "```md\n" + original + "\n```",
-            original.split("## Quadro conoscitivo")[0],
+            original.split("## Findings")[0],
         ):
             with self.assertRaises(ValueError):
                 method.validate("I1", invalid)
 
     def test_input(self):
-        self.assertEqual(smoa.resolve_brief({"brief":"precedente"}, "un altro prompt"), "un altro prompt")
-        with patch("sys.stdin",io.StringIO("su\ndue righe")):
-            self.assertEqual(smoa.resolve_brief({},prompt_file="-"), "su\ndue righe")
+        self.assertEqual(smoa.resolve_brief({"brief":"previous"}, "another prompt"), "another prompt")
+        with patch("sys.stdin",io.StringIO("on\ntwo lines")):
+            self.assertEqual(smoa.resolve_brief({},prompt_file="-"), "on\ntwo lines")
         with self.assertRaises(ValueError):
             smoa.resolve_brief({},prompt="  ")
 
@@ -67,8 +67,8 @@ class MethodTest(unittest.TestCase):
                     profile.update(opencode_bin=str(fake), opencode_model="stub/"+key)
                 settings = home/"mac.json"
                 settings.write_text(json.dumps(cfg))
-                task = home/"prompt personale.md"
-                task.write_text("Richiesta originale XYZ-019\nPreserva il valore 0.")
+                task = home/"personal prompt.md"
+                task.write_text("Original request XYZ-019\nPreserve the value 0.")
                 out = subprocess.run([sys.executable,"-B",str(smoa.ROOT/"smoa.py"),"run",str(settings),
                                       "--prompt-file",str(task),"--out",str(work)],
                                      stdin=subprocess.DEVNULL, capture_output=True, timeout=45, text=True)

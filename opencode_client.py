@@ -1,30 +1,30 @@
-"""Composizione del comando OpenCode V2 e lettura dei risultati, senza I/O."""
+"""Build OpenCode V2 commands and parse results without I/O."""
 
 import json
 import re
 
 
 def command(profile: dict, phase: str, prompt: str) -> list[str]:
-    """Costruisce argv per una sessione nuova, da eseguire senza shell."""
+    """Build argv for a new session to run without a shell."""
     match = re.fullmatch(r"(?:[12][_-]?)?([IPM])(?:[_-]?[12])?", phase.upper())
     if not match:
-        raise ValueError("Fase IPM non riconosciuta.")
+        raise ValueError("Unrecognized IPM phase.")
     agent = "build" if match.group(1) == "M" else "plan"
     model = profile.get("opencode_model")
     if not isinstance(model, str) or not re.fullmatch(r"[^\s/\x00-][^\s/\x00]*/[^\s/\x00][^\s\x00]*", model):
-        raise ValueError("Indicare il modello OpenCode nel formato provider/modello.")
+        raise ValueError("Specify the OpenCode model as provider/model.")
     binary = profile.get("opencode_bin", "opencode")
     if not isinstance(binary, str) or not binary.strip() or "\x00" in binary:
-        raise ValueError("Percorso di OpenCode non valido.")
+        raise ValueError("Invalid OpenCode path.")
     if not isinstance(prompt, str) or not prompt.strip() or "\x00" in prompt:
-        raise ValueError("Istruzioni mancanti o non valide.")
-    # Margine sotto il limite comune di 128 KiB per singolo argomento.
+        raise ValueError("Missing or invalid instructions.")
+    # Leave room below the common 128 KiB limit per argument.
     try:
         size = len(prompt.encode("utf-8"))
     except UnicodeError:
-        raise ValueError("Istruzioni non codificabili in UTF-8.") from None
+        raise ValueError("Instructions cannot be encoded as UTF-8.") from None
     if size > 96 * 1024:
-        raise ValueError("Istruzioni oltre 96 KiB. Ridurre il testo e citare i file.")
+        raise ValueError("Instructions exceed 96 KiB. Shorten the text and reference files.")
     return [
         binary, "run", "--standalone", "--agent", agent, "--model", model,
         "--title", f"SMoA-{phase}", "--format", "json", "--", prompt,
@@ -32,18 +32,18 @@ def command(profile: dict, phase: str, prompt: str) -> list[str]:
 
 
 def _invalid_constant(_: str) -> None:
-    raise ValueError("Costante JSON non valida.")
+    raise ValueError("Invalid JSON constant.")
 
 
 def parse(text: str) -> str:
-    """Legge solo stdout NDJSON. Il chiamante verifica exit code e artefatti."""
+    """Read NDJSON stdout only. The caller checks the exit code and artifacts."""
     chunks: list[str] = []
     session = None
-    # Usare LF, non splitlines, perché U+2028 è valido nel testo di un evento.
+    # Use LF, not splitlines, because U+2028 is valid in event text.
     for number, line in enumerate(text.split("\n"), 1):
         if not line.strip():
             continue
-        invalid = f"Evento OpenCode non valido alla riga {number}."
+        invalid = f"Invalid OpenCode event on line {number}."
         try:
             event = json.loads(line, parse_constant=_invalid_constant)
         except (ValueError, RecursionError):
@@ -58,12 +58,12 @@ def parse(text: str) -> str:
             if not isinstance(sid, str) or not sid.strip():
                 raise ValueError(invalid)
             if session is not None and session != sid:
-                raise ValueError("Più sessioni nello stesso risultato OpenCode.")
+                raise ValueError("Multiple sessions in one OpenCode result.")
             session = sid
         if kind in {"error", "session.error"} or (
             kind != "retry" and event.get("error") is not None
         ):
-            raise ValueError(f"OpenCode ha segnalato un errore alla riga {number}.")
+            raise ValueError(f"OpenCode reported an error on line {number}.")
         if kind == "text":
             part = event.get("part")
             if not isinstance(part, dict) or not isinstance(part.get("text"), str):
@@ -75,13 +75,13 @@ def parse(text: str) -> str:
             if not isinstance(state, dict) or state.get("status") not in {"completed", "error"}:
                 raise ValueError(invalid)
             if state["status"] == "error":
-                raise ValueError(f"Strumento OpenCode fallito alla riga {number}.")
-        # retry e background_wait sono notifiche, non un esito terminale.
+                raise ValueError(f"OpenCode tool failed on line {number}.")
+        # retry and background_wait are notifications, not a terminal result.
     result = "".join(chunks).strip()
     if not result:
-        raise ValueError("OpenCode non ha restituito testo.")
+        raise ValueError("OpenCode returned no text.")
     try:
         result.encode("utf-8")
     except UnicodeError:
-        raise ValueError("Testo OpenCode non codificabile in UTF-8.") from None
+        raise ValueError("OpenCode text cannot be encoded as UTF-8.") from None
     return result

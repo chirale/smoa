@@ -1,4 +1,4 @@
-"""Profilo Mac fittizio, senza accesso a servizi, pesi o history personali."""
+"""Synthetic local profile, without access to personal services, weights or history."""
 import argparse
 import contextlib
 import io
@@ -20,7 +20,7 @@ class DiscoveryTest(unittest.TestCase):
         home=self.home=Path(tree.name).resolve()
         appdir=home/"bin"
         appdir.mkdir()
-        self.repo=home/"progetto"
+        self.repo=home/"project"
         self.cfg=home/"mac.json"
         self.report=home/"mac.discovery.json"
         env=patch.dict(os.environ,{"HOME":str(home),"PATH":str(appdir)},clear=True)
@@ -28,31 +28,31 @@ class DiscoveryTest(unittest.TestCase):
         self.addCleanup(env.stop)
         (self.repo/".git").mkdir(parents=True)
         (self.repo/"tests").mkdir()
-        (self.repo/"tests/test_voci.py").touch()
+        (self.repo/"tests/test_entries.py").touch()
         for exe in discovery.BIN.values():
             binary=appdir/exe
             binary.write_text("#!/bin/sh\nexit 33\n")
             binary.chmod(0o700)
-        (home/"Modelli studio").mkdir()
+        (home/"Studio models").mkdir()
         (home/"DS4/gguf").mkdir(parents=True)
-        self.create_gguf("Modelli studio/Muse-Glimmer-1.5-Q4.gguf")
-        self.create_gguf("Modelli studio/Qwen3-Coder-Next.gguf")
+        self.create_gguf("Studio models/Muse-Glimmer-1.5-Q4.gguf")
+        self.create_gguf("Studio models/Qwen3-Coder-Next.gguf")
         self.create_gguf("DS4/gguf/Mistral-5-Nano-smallest.gguf")
         for model in ["Inkling-2-Mini-8bit","Gemma-4-4bit"]:
-            folder=home/"MLX locali"/model
+            folder=home/"Local MLX"/model
             folder.mkdir(parents=True)
             (folder/"config.json").write_text('{"model_type":"demo"}')
             (folder/"model.safetensors").write_bytes(b"fixture")
         (home/".zsh_history").write_text(
-            ': 1800000001:0;unsloth studio -p 8888 --api-key chiave-riservata\n'
-            'unsloth start opencode --model "$HOME/Modelli studio/Muse-Glimmer-1.5-Q4.gguf"\n'
-            'unsloth start opencode --model "$HOME/Modelli studio/Qwen3-Coder-Next.gguf"\n'
-            'omlx serve --model-dir "$HOME/MLX locali" --port=8122\n'
+            ': 1800000001:0;unsloth studio -p 8888 --api-key private-key\n'
+            'unsloth start opencode --model "$HOME/Studio models/Muse-Glimmer-1.5-Q4.gguf"\n'
+            'unsloth start opencode --model "$HOME/Studio models/Qwen3-Coder-Next.gguf"\n'
+            'omlx serve --model-dir "$HOME/Local MLX" --port=8122\n'
             'cd ~/DS4 && ./ds4-server -m gguf/Mistral-5-Nano-smallest.gguf --port 8118 --ctx 16384\n'
-            'opencode run --model omlx/Gemma-4-4bit "frase-riservata"\n'
-            'omlx serve --port=$(touch /tmp/mai-eseguito)\n')
+            'opencode run --model omlx/Gemma-4-4bit "private-phrase"\n'
+            'omlx serve --port=$(touch /tmp/never-executed)\n')
         def provider(port,*ids):
-            return {"settings":{"baseURL":f"http://127.0.0.1:{port}/v1","apiKey":"segreto-locale"},
+            return {"settings":{"baseURL":f"http://127.0.0.1:{port}/v1","apiKey":"local-secret"},
                     "models":{k:{} for k in ids}}
         self.providers={
             "unsloth":provider(8888,"Muse-Glimmer-1.5-Q4","Qwen3-Coder-Next"),
@@ -67,7 +67,7 @@ class DiscoveryTest(unittest.TestCase):
         (self.home/path).write_bytes(b"GGUF"+bytes(256))
 
     def update_config(self):
-        self.config.write_text("// configurazione locale\n"+json.dumps({"providers":self.providers}))
+        self.config.write_text("// local configuration\n"+json.dumps({"providers":self.providers}))
 
     def launch(self,*opts):
         p=argparse.ArgumentParser()
@@ -75,13 +75,13 @@ class DiscoveryTest(unittest.TestCase):
         if "--no-history" not in opts:
             opts=(*opts, "--with-history")
         args=p.parse_args(["discover","--repo",str(self.repo),"--out",str(self.cfg),*map(str,opts)])
-        with patch("subprocess.Popen",side_effect=AssertionError("Processo inatteso")), \
-                patch("socket.socket",side_effect=AssertionError("Rete inattesa")), \
+        with patch("subprocess.Popen",side_effect=AssertionError("Unexpected process")), \
+                patch("socket.socket",side_effect=AssertionError("Unexpected network access")), \
                 contextlib.redirect_stdout(io.StringIO()) as buff:
             discovery.main(args)
         return buff.getvalue()
 
-    def test_completa(self):
+    def test_complete(self):
         stdout=self.launch()
         data=json.loads(self.cfg.read_text())
         info=json.loads(self.report.read_text())
@@ -93,44 +93,44 @@ class DiscoveryTest(unittest.TestCase):
         self.assertEqual(data["profiles"]["X_G4"]["port"],8123)
         self.assertEqual(info["profiles"]["X_G4"]["history_port"],8122)
         self.assertEqual(data["profiles"]["D_M5N"]["start"][-1],"16384")
-        self.assertIn(str(self.home/"MLX locali"),data["profiles"]["X_I2M"]["start"])
-        for value in ("segreto-locale","chiave-riservata","frase-riservata","mai-eseguito","--api-key"):
+        self.assertIn(str(self.home/"Local MLX"),data["profiles"]["X_I2M"]["start"])
+        for value in ("local-secret","private-key","private-phrase","never-executed","--api-key"):
             self.assertNotIn(value,self.report.read_text()+self.cfg.read_text()+stdout)
 
-    def test_ambiguo_esplicito(self):
+    def test_explicit_ambiguity_resolution(self):
         self.providers["omlx"]["models"]={"Inkling-2-Mini-8bit":{},"Gemma-4":{}}
         self.update_config()
-        folder=self.home/"MLX locali/Gemma-4-8bit"
+        folder=self.home/"Local MLX/Gemma-4-8bit"
         folder.mkdir()
         (folder/"config.json").write_text("{}")
         (folder/"model.safetensors").write_bytes(b"demo")
         self.launch()
         self.assertFalse(json.loads(self.report.read_text())["configured"])
         self.assertIn("CHANGE_MLX_DIR_X_G4", self.cfg.read_text())
-        self.launch("--out",self.home/"altro.json","--select",f"X_G4={folder}")
-        self.assertTrue(json.loads((self.home/"altro.discovery.json").read_text())["configured"])
+        self.launch("--out",self.home/"other.json","--select",f"X_G4={folder}")
+        self.assertTrue(json.loads((self.home/"other.discovery.json").read_text())["configured"])
 
-    def test_pesi_cancellati(self):
+    def test_deleted_weights(self):
         (self.home/"DS4/gguf/Mistral-5-Nano-smallest.gguf").unlink()
         self.launch()
         self.assertFalse(json.loads(self.report.read_text())["configured"])
         self.assertIn("CHANGE_GGUF", self.cfg.read_text())
 
-    def test_ignora_cronologia(self):
+    def test_ignores_history(self):
         info=json.loads(self.launch("--no-history","--inventory-only"))
         self.assertFalse(self.cfg.exists() or self.report.exists())
         self.assertFalse(info["matches_by_service"])
         self.assertFalse(info["models"])
         self.assertFalse(info["configured"])
 
-    def test_non_sovrascrive(self):
-        self.cfg.write_text("mia versione")
+    def test_does_not_overwrite(self):
+        self.cfg.write_text("my version")
         with self.assertRaises(ValueError):
             self.launch()
-        self.assertEqual(self.cfg.read_text(),"mia versione")
+        self.assertEqual(self.cfg.read_text(),"my version")
         self.assertFalse(self.report.exists())
 
-    def test_porta_e_provider_v1(self):
+    def test_port_and_v1_provider(self):
         self.config.write_text(json.dumps({"provider":{"myserver":{
             "models":{"ink":{"id":"Inkling-2-Mini-8bit"}},
             "options":{"baseURL":"http://localhost:8122/v1"}}}}))

@@ -1,4 +1,4 @@
-"""Dal file generato alla seconda Build. Tutti i servizi e la CLI sono simulati."""
+"""From the generated file to the second Build. All services and the CLI are simulated."""
 
 import json
 import os
@@ -15,7 +15,7 @@ import smoa
 from test_smoa import FAKE
 
 
-# Le porte e i parametri reali di avvio devono arrivare dalla configurazione generata.
+# Actual ports and launch parameters must come from the generated configuration.
 SERVER = '''#!/usr/bin/env python3
 from pathlib import Path
 import sys
@@ -117,12 +117,12 @@ class IntegrationTest(unittest.TestCase):
                 self.assertTrue(report["configured"],report)
                 if installed:
                     self.assertEqual(report["history_files"],0)
-                    proc=sp.run([home/".local/bin/smoa","run","--prompt","Richiesta originale XYZ-019",
+                    proc=sp.run([home/".local/bin/smoa","run","--prompt","Original request XYZ-019",
                                  "--out",str(work)],cwd=home,timeout=45,stdin=sp.DEVNULL,
                                  text=True,capture_output=True)
                     self.assertEqual(proc.returncode,0,proc.stdout+proc.stderr)
                 else:
-                    invoke("run","mac.json","--prompt","Richiesta originale XYZ-019","--out",str(work))
+                    invoke("run","mac.json","--prompt","Original request XYZ-019","--out",str(work))
                 self.assertEqual(cfg.read_bytes(),before)
                 self.assertEqual((home/"simulated-index").read_text(),"6")
                 self.assertEqual((work/"M2.checks").read_text().count("OK "),6)

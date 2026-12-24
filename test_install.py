@@ -1,4 +1,4 @@
-"""Installazione in una home temporanea. Le connessioni ai motori sono sempre escluse."""
+"""Install in a temporary home. Connections to engines are always excluded."""
 from pathlib import Path
 import contextlib
 import io
@@ -18,8 +18,8 @@ import smoa
 class InstallTest(unittest.TestCase):
     def setUp(self):
         root=Path(self.enterContext(tempfile.TemporaryDirectory())).resolve()
-        self.home = root/"account di prova"
-        self.repo = root/"progetto locale"
+        self.home = root/"test account"
+        self.repo = root/"local project"
         self.home.mkdir()
         (self.repo/".git").mkdir(parents=True)
         self.enterContext(contextlib.chdir(root))
@@ -43,9 +43,9 @@ class InstallTest(unittest.TestCase):
     def test_enter_auto_and_reinstall(self):
         result=self.install("\n"+str(self.repo)+"\n")
         self.assertEqual(result.returncode,0,result.stderr)
-        self.assertIn("cronologia",result.stderr)
+        self.assertIn("history",result.stderr)
         self.assertEqual(json.loads(self.target.read_text())["repository"],str(self.repo))
-        self.assertEqual(json.loads(self.details.read_text())["history_mode"],"esclusa")
+        self.assertEqual(json.loads(self.details.read_text())["history_mode"],"excluded")
         self.assertTrue(os.access(self.launcher,os.X_OK))
         self.assertEqual(self.target.stat().st_mode & 0o777, 0o600)
         help_run=sp.run([self.launcher,"--help"],capture_output=True,timeout=5,text=True)
@@ -57,19 +57,19 @@ class InstallTest(unittest.TestCase):
         self.assertEqual(again.returncode,0,again.stderr)
         self.assertEqual(self.target.read_text(),'{"custom":true}')
         self.assertEqual(self.details.read_bytes(),before)
-        self.assertNotIn("Come vuoi",again.stderr)
+        self.assertNotIn("How should",again.stderr)
 
     def test_optin_and_no_future_permission(self):
         result=self.install("9\n2\n","--repo",self.repo)
         self.assertEqual(result.returncode,0,result.stderr)
-        self.assertIn("Scegli 1",result.stderr)
+        self.assertIn("Choose 1",result.stderr)
         info=json.loads(self.details.read_text())
         self.assertEqual(info["matches_by_service"],{"omlx":1})
         self.assertNotIn("NO_SECRETS",self.details.read_text()+self.target.read_text())
         inv=sp.run([self.launcher,"discover","--inventory-only"],stdin=sp.DEVNULL,
                    capture_output=True,text=True,timeout=5)
         self.assertEqual(inv.returncode,0,inv.stderr)
-        self.assertEqual(json.loads(inv.stdout)["history_mode"],"esclusa")
+        self.assertEqual(json.loads(inv.stdout)["history_mode"],"excluded")
 
     def test_cancel_before_scan(self):
         result=self.install("0\n")
@@ -84,17 +84,17 @@ class InstallTest(unittest.TestCase):
 
     def test_does_not_replace_other_program(self):
         self.launcher.parent.mkdir(parents=True)
-        self.launcher.write_text("altro comando")
+        self.launcher.write_text("another command")
         result=self.install("1\n")
         self.assertNotEqual(result.returncode,0)
-        self.assertEqual(self.launcher.read_text(),"altro comando")
+        self.assertEqual(self.launcher.read_text(),"another command")
         self.assertFalse(self.target.exists())
 
     def test_resolution_without_history(self):
-        # Due casi Mac in cui la configurazione sostituisce le indicazioni della history.
+        # Two macOS cases where configuration replaces history hints.
         ds=self.home/"Developer/ds4"
         (ds/"gguf").mkdir(parents=True)
-        (ds/"ds4-server").write_text("simulato")
+        (ds/"ds4-server").write_text("simulated")
         (ds/"ds4-server").chmod(0o700)
         (ds/"gguf/Mistral-5-Nano.gguf").write_bytes(b"GGUF"+bytes(80))
         bin_dir=self.home/".local/bin"

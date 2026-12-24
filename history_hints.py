@@ -1,4 +1,4 @@
-"""Indizi da file di cronologia indicati dal chiamante. Nessuna shell o ricerca in PATH."""
+"""Hints from history files supplied by the caller. No shell or PATH lookup."""
 
 from pathlib import Path
 import os
@@ -12,7 +12,7 @@ _ASSIGN = re.compile(r"[A-Za-z_][A-Za-z_0-9]*=")
 _MODEL_ID = re.compile(r"[A-Za-z0-9_][A-Za-z0-9_.:+-]*(?:/[A-Za-z0-9_][A-Za-z0-9_.:+-]*)*")
 _SECRET = re.compile(r"(?:^|/)(?:sk-|hf_|gh[pousr]_|github_pat_|xox[baprs]-|AKIA)", re.I)
 _MAX = 16384
-# Sottocomandi espliciti. Un nome citato in un altro comando non è un avvio.
+# Explicit subcommands. A name mentioned in another command is not a launch.
 _FORMS = {
     "unsloth": (("studio",), ("start", "opencode")),
     "omlx": (("serve",),),
@@ -25,7 +25,7 @@ _FIELDS = {
     "--ctx": "ctx", "--ctx-size": "ctx", "--context-length": "ctx",
     "--max-context-length": "ctx", "--max-seq-length": "ctx", "-c": "ctx",
 }
-# Saltare anche il valore. Potrebbe assomigliare a un'opzione.
+# Skip the value too. It may look like an option.
 _SKIP_VALUE = {
     "--host", "-H", "--api-key", "--token", "--password", "--key", "--auth",
     "--prompt", "--title", "--agent", "--session", "--variant", "--file", "-f",
@@ -34,7 +34,7 @@ _SKIP_VALUE = {
 
 
 def _unfinished(text):
-    """Evita che un frammento di prompt o script venga letto come nuovo comando."""
+    """Prevent a prompt or script fragment from being read as a new command."""
     first, _, _ = text.partition("\n")
     here = re.search(r"""<<-?\s*['"]?([A-Za-z_]\w*)['"]?\s*$""", first)
     if here:
@@ -52,7 +52,7 @@ def _unfinished(text):
 
 
 def _records(file: Path):
-    """Legge solo file regolari, escludendo link, dispositivi e pipe."""
+    """Read only regular files, excluding links, devices and pipes."""
     if not stat.S_ISREG(file.lstat().st_mode):
         return
     fd = os.open(file, os.O_RDONLY | os.O_NONBLOCK | os.O_NOFOLLOW)
@@ -81,7 +81,7 @@ def _records(file: Path):
 
 
 def _absolute(value, home, cwd=None):
-    """Espansione lessicale limitata. Non consultare ambiente, home reali o filesystem."""
+    """Limited lexical expansion. Do not consult the environment, real homes or filesystem."""
     if not value or value.startswith("-") or _SECRET.search(value):
         return None
     root, _, tail = value.partition("/")
@@ -101,7 +101,7 @@ def _options(args, engine):
     words = iter(args)
     for word in words:
         if word == "--" or not word.startswith("-"):
-            break  # Inizio degli argomenti liberi, incluso il testo di un prompt.
+            break  # Start of positional arguments, including prompt text.
         name, sep, value = word.partition("=")
         if name in _SKIP_VALUE:
             if not sep:
@@ -121,7 +121,7 @@ def _options(args, engine):
 def _hint(command, home):
     if not any(binary in command for binary in _FORMS):
         return None
-    # Evitare espressioni dinamiche e combinazioni di comandi anche se quotate.
+    # Reject dynamic expressions and compound commands, even when quoted.
     if re.search(r"[;|<>()\x60\x00-\x08\x0b-\x1f]", command):
         return None
     try:
@@ -186,9 +186,9 @@ def _hint(command, home):
 
 
 def collect(files: list[Path], home: Path) -> list[dict]:
-    """Ordine dei file ricevuti e, in ciascun file, delle righe dalla prima all'ultima."""
+    """Preserve input file order and line order within each file."""
     if not home.is_absolute():
-        raise ValueError("È richiesta una home assoluta")
+        raise ValueError("An absolute home directory is required")
     hints = []
     for file in files:
         try:

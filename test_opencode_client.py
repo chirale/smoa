@@ -11,6 +11,12 @@ def event(kind, **fields):
 
 
 class OpenCodeClientTest(unittest.TestCase):
+    def test_command_supports_later_cycles(self):
+        for phase, agent in (("I3", "plan"), ("P12", "plan"), ("M12", "build")):
+            argv = client.command({"opencode_model":"local/qwen"}, phase, "Inspect the fixture")
+            self.assertEqual(argv[argv.index("--agent") + 1], agent)
+            self.assertEqual(argv[argv.index("--title") + 1], "SMoA-" + phase)
+
     def test_command_utf8_limit(self):
         profile = {"opencode_model": "local/qwen"}
         self.assertEqual(client.MAX_PROMPT_BYTES, 96 * 1024)

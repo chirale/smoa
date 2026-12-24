@@ -9,6 +9,8 @@ from http.server import BaseHTTPRequestHandler, HTTPServer
 from pathlib import Path
 from urllib.parse import unquote, urlsplit
 
+import method
+
 
 INITIAL = '''"""Convert an event into fields to export."""
 
@@ -142,6 +144,7 @@ while null and a missing field produce `None`. The final check still needs to ru
 
 
 def agent(phase: str) -> None:
+    role, cycle = method.split_phase(phase)
     prompt = sys.stdin.read()
     if phase == "I2" and not all(s in prompt for s in ("FAIL CSV", "diff --git", "export_json")):
         raise SystemExit("I2 requires the diff and the CSV case that failed after M1.")
@@ -156,7 +159,22 @@ def agent(phase: str) -> None:
             path.write_text(code.replace(old, new, 1), encoding="utf-8")
         elif new not in code:
             raise SystemExit(f"Unexpected source for export_{kind}. No changes made.")
-    print(f"# {phase} · Simulation without an LLM\n\n{REPORTS[phase]}")
+    report = REPORTS.get(phase)
+    if cycle > 2:
+        # Additional cycles demonstrate validation, without repeating completed edits.
+        report = "\n\n".join("## " + heading + "\n\n" + text for heading, text in zip(
+            method.ROLES[role], {
+                "I": ("Both exporters may preserve zero now.",
+                      "A remaining zero/null/missing counterexample would disprove that claim.",
+                      f"Review the M{cycle - 1} diff and all six passing checks; both conditions preserve zero.",
+                      "No unresolved case appears in this fixed fixture."),
+                "P": ("The preceding checks cover both exporters and all three fixture cases.",
+                      "Validate the existing correction without changing the source.",
+                      "Repeat all six cases; every case must pass."),
+                "M": ("Left mapper.py unchanged; both corrections are already present.",
+                      "The supervisor must repeat the fixture checks."),
+            }[role]))
+    print(f"# {phase} · Simulation without an LLM\n\n{report}")
 
 
 def server(port: int, model_id: str, slot: Path, fault: str) -> None:
@@ -225,7 +243,7 @@ def main() -> int:
     service.add_argument("model_id")
     service.add_argument("slot", type=Path)
     service.add_argument("fault", choices=("ok", "never", "wrong"))
-    commands.add_parser("agent").add_argument("phase", choices=REPORTS)
+    commands.add_parser("agent").add_argument("phase")
     commands.add_parser("check")
     args = parser.parse_args()
     if args.command == "check":

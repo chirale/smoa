@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""SMoA 0.4. POSIX supervisor for two IPM cycles, without a controlling LLM."""
+"""SMoA 0.4. Supervisor for configurable IPM cycles, without a controlling LLM."""
 from __future__ import annotations
 
 import argparse
@@ -20,16 +20,19 @@ import time
 from urllib.parse import quote
 
 import demo
+import calibration
+import role_selection
 import discovery
 import installer
 import opencode_client
 import method
+import metal
 import runtime_profiles
 import supervision
 import thermal
 
-PHASES = ("I1", "P1", "M1", "I2", "P2", "M2")
-DEFAULT = dict(zip(PHASES, ("U_MG15", "D_M5N", "X_I2M", "X_G4", "U_MG15", "U_QCN")))
+PHASES = method.phases()
+DEFAULT = dict(zip(PHASES, ("U_MG15", "D_M5N", "X_I2M", "D_M5N", "U_MG15", "D_Q4")))
 ROOT = Path(__file__).resolve().parent
 DEMO = [sys.executable, str(ROOT / "demo.py")]
 
@@ -188,24 +191,26 @@ def snapshot(repo, base):
 
 
 def report_path(out, phase):
-    name = {"I":"investigation.md", "P":"plan.md", "M":"maker.md"}[phase[0]]
-    return out / ("cycle-" + phase[1]) / name
+    role, cycle = method.split_phase(phase)
+    name = {"I":"investigation.md", "P":"plan.md", "M":"maker.md"}[role]
+    return out / f"cycle-{cycle}" / name
 
 
 def request(out, phase, brief, window=None, reductions=0, retry=False):
+    role, cycle = method.split_phase(phase)
     sections = [method.instruction(phase), "Initial request\n" + brief]
     if retry:
         sections.append("This is a fresh attempt. Inspect the current repository and git diff first. "
                         "Preserve completed work and avoid repeating actions. Read only relevant lines, "
                         "limit tool output and return the required headings concisely.")
-    if phase in ("P2", "M2"):
+    if cycle >= 2:
         note = out / "cycle-2" / "decision.md"
         if note.is_file():
             sections.append("User clarification after the second investigation\n" + note.read_text())
-    attachments = [(name, report_path(out, name).read_text()) for name in method.NEEDS[phase]]
-    if phase == "I2":
+    attachments = [(name, report_path(out, name).read_text()) for name in method.needs(phase)]
+    if role == "I" and cycle > 1:
         for suffix in ["diff", "untracked", "checks"]:
-            name = "M1." + suffix
+            name = f"M{cycle - 1}." + suffix
             attachments.append((name, (out/name).read_text()))
     return supervision.fit_prompt(sections, attachments, window, reductions)
 
@@ -237,6 +242,73 @@ def resolve_brief(cfg, prompt=None, prompt_file=None):
     if not isinstance(text, str) or not text.strip() or "\x00" in text:
         raise ValueError("The initial prompt must contain valid text")
     return text
+
+
+def cycle_argument(value):
+    """Strict CLI parsing: do not silently truncate floats or accept signed counts."""
+    if not value.isascii() or not value.isdecimal():
+        raise argparse.ArgumentTypeError("cycles must be a positive integer")
+    try:
+        return method.cycle_count(int(value))
+    except ValueError as exc:
+        raise argparse.ArgumentTypeError(str(exc)) from None
+
+
+def choose_cycles(cfg, explicit=None, *, interactive=False):
+    if explicit is not None:
+        return method.cycle_count(explicit)
+    default = method.cycle_count(cfg.get("cycles", 2))
+    if not interactive:
+        return default
+    while True:
+        try:
+            answer = input(f"IPM cycles: 1, 2, or type for another number [Enter: {default}] > ").strip().lower()
+            if answer == "type":
+                answer = input("Number of IPM cycles > ").strip()
+            if answer in ("", "1", "2"):
+                return int(answer) if answer else default
+            return cycle_argument(answer)
+        except EOFError:
+            return default
+        except argparse.ArgumentTypeError:
+            print("Enter a positive integer, or type to enter a custom count.", file=sys.stderr)
+
+
+def cycle_config(cfg, *, require_complete=True):
+    """Resolve active phases without discarding the caller's reusable assignments."""
+    cycles = method.cycle_count(cfg.get("cycles", 2))
+    phases = method.phases(cycles)
+    sequence = cfg.get("sequence")
+    if not isinstance(sequence, dict):
+        raise ValueError("sequence must map IPM phases to profiles")
+    for phase in sequence:
+        method.split_phase(phase)
+    if any(not isinstance(alias, str) or alias not in cfg["profiles"] for alias in sequence.values()):
+        raise ValueError("Each phase must map to an existing profile")
+    resolved = {}
+    for phase in phases:
+        template = phase if int(phase[1:]) <= 2 else phase[0] + "2"
+        alias = sequence.get(phase, sequence.get(template))
+        if alias is None:
+            if require_complete:
+                raise ValueError(f"Missing model assignment for {phase}; specify {template} or {phase}")
+            continue
+        resolved[phase] = alias
+    fallbacks = cfg.get("fallbacks", {})
+    if not isinstance(fallbacks, dict) or any(
+            not isinstance(alias, str) or alias not in cfg["profiles"] for alias in fallbacks.values()):
+        raise ValueError("Each fallback must map an IPM phase to an existing profile")
+    for phase in fallbacks:
+        method.split_phase(phase)
+    active_fallbacks = {}
+    for phase in phases:
+        template = phase if int(phase[1:]) <= 2 else phase[0] + "2"
+        alias = fallbacks.get(phase, fallbacks.get(template))
+        if alias is not None:
+            active_fallbacks[phase] = alias
+    if cycles == 1 and cfg.get("review_second"):
+        raise ValueError("--review-second requires at least two cycles")
+    return dict(cfg, cycles=cycles, sequence=resolved, fallbacks=active_fallbacks)
 
 
 def provision(cfg, out, simulation):
@@ -276,8 +348,8 @@ def check_stage(cfg, repo, out, phase, base, emit):
     emit("checks", failed=failed, total=len(results))
     if before != snapshot(repo, base):
         raise RuntimeError("The tests modified the working files. Review required.")
-    if phase == "M2" and failed:
-        raise RuntimeError("Final checks failed. No third cycle.")
+    if phase == f"M{method.cycle_count(cfg.get('cycles', 2))}" and failed:
+        raise RuntimeError("Final checks failed. The configured cycle budget is exhausted.")
 
 
 def commit_result(repo, paths, emit):
@@ -296,23 +368,40 @@ def commit_result(repo, paths, emit):
         if not staged.issubset(set(paths)):
             raise RuntimeError("Index contains changes outside commit_paths")
         git(repo, "-c", "user.name=SMoA", "-c", "user.email=smoa@localhost",
-            "-c", "commit.gpgsign=false", "commit", "-qm", "SMoA · verified result of both cycles")
+            "-c", "commit.gpgsign=false", "commit", "-qm", "SMoA · verified result of configured cycles")
         emit("commit", commit=git(repo, "rev-parse", "HEAD").strip())
 
 
-def validate_run(cfg, mode):
-    supervision.validate(cfg, PHASES)
-    if set(cfg["sequence"]) != set(PHASES):
-        raise ValueError("All six phases are required: I1, P1, M1, I2, P2, M2")
+def validate_run(cfg, mode, *, all_profiles=False):
+    if all_profiles:
+        cfg = dict(cfg, cycles=method.cycle_count(cfg.get("cycles", 2)))
+        cfg.setdefault("sequence", {})
+        cfg.setdefault("fallbacks", {})
+        if not isinstance(cfg.get("profiles"), dict) or not cfg["profiles"]:
+            raise ValueError("Configure at least one benchmark candidate profile")
+        if not isinstance(cfg["sequence"], dict):
+            raise ValueError("sequence must map IPM phases to profiles")
+        for phase, alias in cfg["sequence"].items():
+            method.split_phase(phase)
+            if not isinstance(alias, str) or alias not in cfg["profiles"]:
+                raise ValueError("Each phase must map to an existing profile")
+    else:
+        cfg = cycle_config(cfg)
+    if mode != "demo" and cfg.get("backend", "metal") != "metal":
+        raise ValueError("Only backend='metal' is supported for real inference")
+    supervision.validate(cfg, method.phases(cfg["cycles"]))
 
     def valid_cmd(cmd):
         return isinstance(cmd,list) and cmd and all(isinstance(s,str) and s for s in cmd)
 
     if mode != "probe" and (not cfg["checks"] or not all(map(valid_cmd,cfg["checks"]))):
         raise ValueError("Specify at least one check command")
-    aliases = set(cfg["sequence"].values()) | set(cfg.get("fallbacks", {}).values())
+    aliases = set(cfg["profiles"]) if all_profiles else (
+        set(cfg["sequence"].values()) | set(cfg.get("fallbacks", {}).values()))
     for key in aliases:
         p = cfg["profiles"][key]
+        if mode != "demo":
+            metal.validate_profile(p)
         if p["engine"] not in ["unsloth","omlx","dwarfstar"] or not valid_cmd(p["start"]):
             raise ValueError("Invalid profile")
         supervision.context_window(p)
@@ -324,8 +413,43 @@ def validate_run(cfg, mode):
             p["omlx_check_residency"] = True
         if p.get("key_env") and not os.getenv(p["key_env"]):
             raise ValueError("Missing variable "+p["key_env"])
-        if mode == "run" and "/" not in p["opencode_model"]:
+        if (mode == "run" or all_profiles) and "/" not in p["opencode_model"]:
             raise ValueError("Specify provider/model for OpenCode")
+    # Unused profiles may still be draft entries or point to unrelated ports.
+    # Benchmarking explicitly validates all configured candidate profiles.
+    cfg["profiles"] = {key: cfg["profiles"][key] for key in cfg["profiles"] if key in aliases}
+    return cfg
+
+
+def calibration_candidates(cfg):
+    """Include configured candidates; keep unused placeholder drafts out of probes."""
+    cfg = cycle_config(dict(cfg, sequence=cfg.get("sequence", {})), require_complete=False)
+    required = set(cfg.get("sequence", {}).values()) | set(cfg.get("fallbacks", {}).values())
+    cfg["profiles"] = {key: value for key, value in cfg["profiles"].items()
+                       if key in required or "CHANGE_" not in json.dumps(value)}
+    return cfg
+
+
+def calibration_config(cfg):
+    return validate_run(calibration_candidates(cfg), "probe", all_profiles=True)
+
+
+def configure_roles(cfg, state, out, *, interactive=False):
+    if state.get("state") not in {"completed", "shared_reference"}:
+        return cfg
+    selected = role_selection.configure(cfg, state, out, interactive=interactive)
+    if selected is not cfg:
+        # Keep the original reusable configuration intact. A selected copy is
+        # directly usable for subsequent runs and remains private/local.
+        destination = Path(out) / "selected-config.json"
+        calibration._write(destination, selected)
+        proposal = calibration._read(Path(out) / "role-proposal.json")
+        if proposal.get("evidence_usable") is True:
+            remembered = dict(state, protocol=calibration.PROTOCOL,
+                              fingerprint=calibration.identity(selected))
+            calibration._write(calibration.state_path(destination), remembered)
+        print(f"Confirmed configuration: {destination}", flush=True)
+    return selected
 
 
 def assert_idle(cfg):
@@ -351,6 +475,10 @@ def service(cfg, alias, prefix, out, emit, mode):
                 if mode != "run":
                     raise
                 raise supervision.Retryable("startup_failed") from exc
+            if mode != "demo":
+                backend = metal.verify(p, out / (prefix+".server.log"),
+                                       strict=mode != "benchmark", api=api)
+                emit("backend", **backend)
             emit("ready", alias=alias)
             yield proc
         finally:
@@ -443,7 +571,7 @@ def run_phase(cfg, out, mode, repo, base, phase, emit):
 def run(cfg, out, mode):
     phase = None
     t0 = time.monotonic()
-    status = dict(mode=mode, state="running", completed=[], retries=0, checks={})
+    status = dict(mode=mode, state="running", cycles=cfg.get("cycles", 2), completed=[], retries=0, checks={})
 
     def emit(event, **kw):
         row = dict(seconds=round(time.monotonic()-t0,3),phase=phase,event=event,**kw)
@@ -480,7 +608,7 @@ def run(cfg, out, mode):
         print(f"{row['seconds']:7.2f}s  {phase or '--'}  {event}  {kw}", flush=True)
 
     try:
-        validate_run(cfg,mode)
+        cfg = validate_run(cfg,mode)
         assert_idle(cfg)
         repo = base = None
         if mode != "probe":
@@ -489,7 +617,7 @@ def run(cfg, out, mode):
             repo, base = provision(cfg, out, mode=="demo")
             save(out/"request.md", cfg["brief"])
             emit("baseline", commit=base)
-        for phase in PHASES:
+        for phase in method.phases(cfg["cycles"]):
             run_phase(cfg,out,mode,repo,base,phase,emit)
             if mode != "probe" and phase == "I2" and cfg.get("review_second") is True:
                 optional_review(out, emit)
@@ -535,9 +663,15 @@ def main():
     modes = parser.add_subparsers(dest="mode",required=True)
     installer.add_command(modes)
     discovery.add_command(modes)
-    for mode in ("demo","probe","run"):
+    roles = modes.add_parser("roles", help="Review benchmark evidence and confirm or change model roles")
+    roles.add_argument("config", type=Path, help="Configuration containing candidate profiles")
+    roles.add_argument("--report", type=Path, required=True, help="Local calibration.json to review")
+    roles.add_argument("--out", type=Path, help="New directory for recommendations and selected configuration")
+    roles.add_argument("--cycles", type=cycle_argument, help="Number of IPM cycles (default: 2)")
+    for mode in ("demo","probe","run","benchmark"):
         p=modes.add_parser(mode)
         p.add_argument("--out",type=Path,help="New directory outside the project")
+        p.add_argument("--cycles",type=cycle_argument,help="Number of IPM cycles (default: 2)")
         if mode=="demo":
             p.add_argument("--fault", choices=("ok","wrong","never"), default="ok")
         else:
@@ -548,28 +682,47 @@ def main():
             group.add_argument("--prompt",help="Initial request")
             group.add_argument("--prompt-file",help="UTF-8 file or - for standard input")
             p.add_argument("--review-second",action="store_true",help="Allow a note between I2 and P2")
+            p.add_argument("--skip-calibration",action="store_true",
+                           help="Skip and remember the initial calibration offer")
+        if mode=="benchmark":
+            p.add_argument("--yes",action="store_true",help="Authorize calibration without a prompt")
     args = parser.parse_args()
     os.umask(0o077)
     if args.mode=="install":
         return installer.main(args)
     if args.mode=="discover":
         return discovery.main(args)
-    if args.mode in ("run","probe") and not args.config.is_file():
+    if args.mode in ("run","probe","benchmark"):
+        metal.require_host()
+    if args.mode in ("run","probe","benchmark","roles") and not args.config.is_file():
         raise ValueError("Configuration missing. Run install or specify the path to mac.json")
+    cfg = None if args.mode == "demo" else json.loads(args.config.read_text())
     if args.out:
         out=args.out.resolve()
+        if args.mode == "run" and out.is_relative_to(Path(cfg["repository"]).resolve()):
+            raise ValueError("Choose a run directory outside the repository")
         out.mkdir(parents=True,exist_ok=False)
     else:
         out=Path(tempfile.mkdtemp(prefix="smoa-")).resolve()
+        if args.mode == "run" and out.is_relative_to(Path(cfg["repository"]).resolve()):
+            out.rmdir()  # This is the empty directory just created by mkdtemp.
+            raise ValueError("Choose a run directory outside the repository")
     print("Working directory",out,flush=True)
     if args.mode=="demo":
         cfg=demo_config(out,args.fault)
-    else:
-        raw=args.config.read_text()
-        cfg=json.loads(raw)
-        if "CHANGE_" in json.dumps(cfg["profiles"]) or (
-                args.mode=="run" and "CHANGE_" in cfg["repository"]):
-            raise ValueError("Example configuration incomplete")
+    cfg["cycles"] = choose_cycles(cfg, args.cycles, interactive=(
+        args.mode == "run" and args.prompt_file != "-" and sys.stdin.isatty()))
+    if args.mode == "roles":
+        configure_roles(calibration_candidates(cfg), {"state": "completed", "report": str(args.report.resolve())},
+                        out, interactive=sys.stdin.isatty())
+        return
+    if args.mode != "demo":
+        selected = calibration_candidates(cfg) if args.mode == "benchmark" else cycle_config(cfg)
+        aliases = set(selected["profiles"]) if args.mode == "benchmark" else (
+            set(selected["sequence"].values()) | set(selected["fallbacks"].values()))
+        if "CHANGE_" in json.dumps({key: cfg["profiles"][key] for key in aliases}) or (
+                args.mode == "run" and "CHANGE_" in cfg["repository"]):
+            raise ValueError("Selected configuration incomplete")
         if args.mode=="run":
             if args.review_second and (args.prompt_file=="-" or not sys.stdin.isatty()):
                 raise ValueError("For --review-second, use a terminal and provide the prompt as text or a file")
@@ -583,6 +736,29 @@ def main():
             fcntl.flock(lock,fcntl.LOCK_EX | fcntl.LOCK_NB)
         except BlockingIOError:
             raise RuntimeError("Another SMoA run is already active") from None
+        if args.mode in ("run", "benchmark"):
+            # Validate before offering costly work. Calibration uses its own
+            # synthetic checks and does not require a project for benchmarking.
+            if args.mode == "run":
+                validate_run(cfg, "run")
+            checked = calibration_config(cfg) if args.mode == "benchmark" else calibration_candidates(cfg)
+            state = calibration.offer(
+                checked, args.config, out, sys.modules[__name__],
+                decision=("yes" if args.mode == "benchmark" and args.yes else
+                          "skip" if args.mode == "run" and args.skip_calibration else None),
+                interactive=sys.stdin.isatty() and not (args.mode == "run" and args.prompt_file == "-"),
+                force=args.mode == "benchmark")
+            configured = configure_roles(checked, state, out, interactive=(
+                sys.stdin.isatty() and not (args.mode == "run" and args.prompt_file == "-")))
+            if configured is not checked:
+                cfg = configured
+            if args.mode == "benchmark":
+                print("Calibration:", state["state"], flush=True)
+                if state["state"] == "completed":
+                    print(f"Passed {state['passed']}/{state['total']} profiles. Report: {state['report']}", flush=True)
+                    if state["passed"] != state["total"]:
+                        raise RuntimeError("Calibration completed with unsuccessful profiles; inspect the report")
+                return
         run(cfg,out,args.mode)
 
 

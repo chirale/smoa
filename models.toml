@@ -1,0 +1,75 @@
+# Design examples, not verified compatibility or capability claims.
+# Discovery uses these names as optional hints; every discovered model is inventoried.
+# Users may bind any engine-supported model, including families absent from here.
+# Calibration records actual results; a catalog match does not establish support.
+schema_version = 1
+platform = "macos-apple-silicon"
+backend = "metal"
+
+[[models]]
+id = "muse-glimmer-1.5"
+name = "Muse Glimmer 1.5 30B"
+profile = "U_MG15"
+aliases = ["museglimmer15", "glimmer15", "mg15"]
+verification = "unverified"
+
+[[models]]
+id = "mistral-5-nano"
+name = "Mistral 5 Nano / NemoChonk 95B Preview"
+profile = "D_M5N"
+aliases = ["mistral5nano", "nemochonknano", "m5n"]
+verification = "unverified"
+
+[[models]]
+id = "inkling-2-mini"
+name = "Inkling 2 Mini"
+profile = "X_I2M"
+aliases = ["inkling2mini", "i2m"]
+verification = "unverified"
+
+[[models]]
+id = "gemma-4"
+name = "Gemma 4 family"
+profile = "X_G4"
+aliases = ["gemma4", "g4"]
+verification = "unverified"
+
+[[models]]
+id = "qwen4-35b-a3b"
+name = "Qwen4-35B-A3B"
+profile = "D_Q4"
+aliases = ["qwen435ba3b", "qwen4"]
+verification = "unverified"
+
+# Labels describe possible formats, not variants proven to exist for every family.
+# GGUF file_type is retained numerically by the probe; mixed quantization is not
+# reduced to a nominal bits-per-weight value or inferred from a filename.
+# Codes are LlamaFileType, NOT per-tensor GGMLQuantizationType:
+# https://github.com/ggml-org/llama.cpp/blob/master/gguf-py/gguf/constants.py
+[[quantizations]]
+id = "gguf-q4-k-m"
+label = "Q4_K_M"
+format = "gguf"
+gguf_file_type = 15
+verification = "unverified"
+
+[[quantizations]]
+id = "gguf-q8-0"
+label = "Q8_0"
+format = "gguf"
+gguf_file_type = 7
+verification = "unverified"
+
+[[quantizations]]
+id = "safetensors-4bit"
+label = "4-bit (method and group size must be read from config)"
+format = "safetensors"
+bits = 4
+verification = "unverified"
+
+[[quantizations]]
+id = "safetensors-8bit"
+label = "8-bit (method and group size must be read from config)"
+format = "safetensors"
+bits = 8
+verification = "unverified"

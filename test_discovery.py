@@ -36,7 +36,7 @@ class DiscoveryTest(unittest.TestCase):
         (home/"Studio models").mkdir()
         (home/"DS4/gguf").mkdir(parents=True)
         self.create_gguf("Studio models/Muse-Glimmer-1.5-Q4.gguf")
-        self.create_gguf("Studio models/Qwen3-Coder-Next.gguf")
+        self.create_gguf("DS4/gguf/Qwen4-35B-A3B-Q4_K-Routed-BF16.gguf")
         self.create_gguf("DS4/gguf/Mistral-5-Nano-smallest.gguf")
         for model in ["Inkling-2-Mini-8bit","Gemma-4-4bit"]:
             folder=home/"Local MLX"/model
@@ -46,7 +46,6 @@ class DiscoveryTest(unittest.TestCase):
         (home/".zsh_history").write_text(
             ': 1800000001:0;unsloth studio -p 8888 --api-key private-key\n'
             'unsloth start opencode --model "$HOME/Studio models/Muse-Glimmer-1.5-Q4.gguf"\n'
-            'unsloth start opencode --model "$HOME/Studio models/Qwen3-Coder-Next.gguf"\n'
             'omlx serve --model-dir "$HOME/Local MLX" --port=8122\n'
             'cd ~/DS4 && ./ds4-server -m gguf/Mistral-5-Nano-smallest.gguf --port 8118 --ctx 16384\n'
             'opencode run --model omlx/Gemma-4-4bit "private-phrase"\n'
@@ -55,8 +54,8 @@ class DiscoveryTest(unittest.TestCase):
             return {"settings":{"baseURL":f"http://127.0.0.1:{port}/v1","apiKey":"local-secret"},
                     "models":{k:{} for k in ids}}
         self.providers={
-            "unsloth":provider(8888,"Muse-Glimmer-1.5-Q4","Qwen3-Coder-Next"),
-            "ds4":provider(8118,"Mistral-5-Nano-smallest"),
+            "unsloth":provider(8888,"Muse-Glimmer-1.5-Q4"),
+            "ds4":provider(8118,"Mistral-5-Nano-smallest","Qwen4-35B-A3B-Q4_K-Routed-BF16"),
             "omlx":provider(8123,"Inkling-2-Mini-8bit","Gemma-4-4bit"),
         }
         f=self.config=home/".config/opencode/opencode.jsonc"
@@ -88,27 +87,94 @@ class DiscoveryTest(unittest.TestCase):
         self.assertTrue(info["configured"],info["profiles"])
         self.assertEqual(len(info["models"]),5)
         self.assertEqual(data["sequence"],smoa.DEFAULT)
+        self.assertEqual(data["cycles"],2)
+        self.assertEqual(data["platform"],"macos-apple-silicon")
+        self.assertEqual(data["backend"],"metal")
+        self.assertTrue(all(p["backend"] == "metal" for p in data["profiles"].values()))
+        self.assertFalse(info["backend_verified"])
         self.assertEqual(self.cfg.stat().st_mode & 0o777,0o600)
         self.assertNotIn("CHANGE_",self.cfg.read_text())
-        self.assertEqual(data["profiles"]["X_G4"]["port"],8123)
-        self.assertEqual(info["profiles"]["X_G4"]["history_port"],8122)
+        self.assertNotIn("X_G4",data["profiles"])
+        self.assertEqual(data["profiles"]["X_I2M"]["port"],8123)
+        self.assertEqual(info["profiles"]["X_I2M"]["history_port"],8122)
         self.assertEqual(data["profiles"]["D_M5N"]["start"][-1],"16384")
         self.assertIn(str(self.home/"Local MLX"),data["profiles"]["X_I2M"]["start"])
         for value in ("local-secret","private-key","private-phrase","never-executed","--api-key"):
             self.assertNotIn(value,self.report.read_text()+self.cfg.read_text()+stdout)
 
     def test_explicit_ambiguity_resolution(self):
-        self.providers["omlx"]["models"]={"Inkling-2-Mini-8bit":{},"Gemma-4":{}}
+        self.providers["omlx"]["models"]={"Inkling-2-Mini":{},"Gemma-4-4bit":{}}
         self.update_config()
-        folder=self.home/"Local MLX/Gemma-4-8bit"
+        folder=self.home/"Local MLX/Inkling-2-Mini-4bit"
         folder.mkdir()
         (folder/"config.json").write_text("{}")
         (folder/"model.safetensors").write_bytes(b"demo")
         self.launch()
         self.assertFalse(json.loads(self.report.read_text())["configured"])
-        self.assertIn("CHANGE_MLX_DIR_X_G4", self.cfg.read_text())
-        self.launch("--out",self.home/"other.json","--select",f"X_G4={folder}")
+        self.assertIn("CHANGE_MLX_DIR_X_I2M", self.cfg.read_text())
+        self.launch("--out",self.home/"other.json","--select",f"X_I2M={folder}")
         self.assertTrue(json.loads((self.home/"other.discovery.json").read_text())["configured"])
+
+    def test_explicit_non_catalog_model_binding(self):
+        weights=self.home/"DS4/gguf/Local-Coder-Q5.gguf"
+        self.create_gguf("DS4/gguf/Local-Coder-Q5.gguf")
+        self.providers["ds4"]["models"]["local-coder"]={"modelID":"custom-model-id"}
+        self.update_config()
+        self.launch("--select",f"D_Q4={weights}","--route","D_Q4=ds4/local-coder")
+        data=json.loads(self.cfg.read_text())
+        info=json.loads(self.report.read_text())
+        self.assertTrue(info["configured"],info)
+        self.assertEqual(info["profiles"]["D_Q4"]["match"],"manual")
+        self.assertEqual(data["profiles"]["D_Q4"]["model"],"custom-model-id")
+        self.assertIn(str(weights),data["profiles"]["D_Q4"]["start"])
+        self.assertTrue(any(row["path"] == str(weights) for row in info["models"]))
+
+    def test_custom_profiles_replace_all_example_requirements(self):
+        weights=self.home/"DS4/gguf/Local-Coder-Q5.gguf"
+        self.create_gguf("DS4/gguf/Local-Coder-Q5.gguf")
+        self.providers={"ds4":{"settings":{"baseURL":"http://127.0.0.1:8118/v1"},
+                               "models":{"my-model":{"modelID":"Local-Coder-Q5"}}}}
+        self.update_config()
+        template=self.home/"my-profiles.json"
+        template.write_text(json.dumps({
+            "profiles":{"local_candidate":{"engine":"dwarfstar"}},
+            "sequence":{phase:"local_candidate" for phase in smoa.DEFAULT},
+        }))
+        self.launch("--config",template,"--select",f"local_candidate={weights}",
+                    "--route","local_candidate=ds4/my-model")
+        data=json.loads(self.cfg.read_text())
+        info=json.loads(self.report.read_text())
+        self.assertTrue(info["configured"],info)
+        self.assertEqual(set(data["profiles"]),{"local_candidate"})
+        self.assertEqual(data["profiles"]["local_candidate"]["model"],"Local-Coder-Q5")
+        self.assertEqual(set(data["sequence"].values()),{"local_candidate"})
+        self.assertEqual(data["fallbacks"],{})
+        self.assertEqual(info["required_env"],[])
+
+    def test_custom_template_rejects_unknown_role_profile(self):
+        template=self.home/"invalid.json"
+        template.write_text(json.dumps({
+            "profiles":{"mine":{"engine":"dwarfstar"}},"sequence":{"I1":"D_M5N"}}))
+        with self.assertRaisesRegex(ValueError,"unknown profile"):
+            self.launch("--config",template)
+
+    def test_candidate_template_can_defer_role_selection_until_after_calibration(self):
+        weights=self.home/"DS4/gguf/Local-Coder-Q5.gguf"
+        self.create_gguf("DS4/gguf/Local-Coder-Q5.gguf")
+        self.providers["ds4"]["models"]["my-model"]={"modelID":"Local-Coder-Q5"}
+        self.update_config()
+        template=self.home/"candidates.json"
+        template.write_text(json.dumps({"profiles":{"local_candidate":{"engine":"dwarfstar"}}}))
+        self.launch("--config",template,"--select",f"local_candidate={weights}",
+                    "--route","local_candidate=ds4/my-model")
+        data=json.loads(self.cfg.read_text())
+        info=json.loads(self.report.read_text())
+        self.assertTrue(info["configured"],info)
+        self.assertFalse(info["roles_assigned"])
+        self.assertEqual(data["sequence"],{})
+        self.assertEqual(data["fallbacks"],{})
+        self.assertEqual(set(data["profiles"]),{"local_candidate"})
+        self.assertEqual(data["profiles"]["local_candidate"]["model"],"Local-Coder-Q5")
 
     def test_deleted_weights(self):
         (self.home/"DS4/gguf/Mistral-5-Nano-smallest.gguf").unlink()

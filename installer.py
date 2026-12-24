@@ -15,11 +15,16 @@ SOURCE = Path(__file__).resolve().parent
 FILES = (
     "smoa.py", "installer.py", "method.py", "demo.py", "opencode_client.py",
     "runtime_profiles.py", "discovery.py", "local_providers.py", "model_inventory.py",
-    "history_hints.py", "supervision.py", "thermal.py", "mac.example.json", "README.md", "LICENSE",
-    "docs/MODELS.md", "docs/ARCHITECTURE.md", "docs/metal-m4-joule-per-token.csv",
+    "history_hints.py", "supervision.py", "thermal.py", "metal.py", "calibration.py", "calibration_exchange.py", "role_selection.py",
+    "model_catalog.py", "models.toml", "mac.example.json", "README.md", "LICENSE",
+    "docs/MODELS.md", "docs/ROLE_GUIDE.md", "docs/ARCHITECTURE.md", "docs/CALIBRATION.md", "docs/metal-m4-joule-per-token.csv",
     "docs/quadrants.svg", "docs/ipm.svg", "docs/ipm-overlay.svg",
+    "docs/first-run.svg", "docs/after-calibration.svg",
     "docs/example/request.md", "docs/example/M1.checks", "docs/example/M1.diff",
     "docs/example/M2.checks", "docs/example/M2.diff",
+    "calibrations/README.md",
+    *(str(path.relative_to(SOURCE)).replace("\\", "/") for path in sorted((SOURCE/"calibrations").glob("*.json"))
+      if path.is_file() and not path.is_symlink()),
     *(f"docs/example/cycle-{cycle}/{phase}.md"
       for cycle in (1, 2) for phase in ("investigation", "plan", "maker")),
 )

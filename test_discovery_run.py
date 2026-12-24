@@ -12,7 +12,7 @@ from unittest.mock import patch
 
 import demo
 import smoa
-from test_smoa import FAKE
+from test_smoa import FAKE, simulated_command
 
 
 # Actual ports and launch parameters must come from the generated configuration.
@@ -27,10 +27,10 @@ a=sys.argv
 role=Path(a[0]).name
 state=home/"simulated-index"
 idx=int(state.read_text()) if state.exists() else 0
-expected=["unsloth","ds4-server","omlx","omlx","unsloth","unsloth"]
+expected=["unsloth","ds4-server","omlx","ds4-server","unsloth","ds4-server"]
 assert role==expected[idx]
 state.write_text(str(idx+1))
-alias=["U_MG15","D_M5N","X_I2M","X_G4","U_MG15","U_QCN"][idx]
+alias=["U_MG15","D_M5N","X_I2M","D_M5N","U_MG15","D_Q4"][idx]
 if role=="unsloth":
     assert a[1]=="studio" and a[a.index("-H")+1]=="127.0.0.1"
     port=int(a[a.index("-p")+1])
@@ -91,11 +91,11 @@ class IntegrationTest(unittest.TestCase):
                 (home/".config/opencode/opencode.json").write_text(json.dumps({"providers":providers}))
                 (home/".zsh_history").write_text(
                     "unsloth start opencode --model ~/weights/U_MG15.gguf\n"
-                    "unsloth start opencode --model ~/weights/U_QCN.gguf\n"
                     "cd ~/DS4 && ./ds4-server -m D_M5N.gguf --ctx 8192\n"
+                    "cd ~/DS4 && ./ds4-server -m D_Q4.gguf --ctx 8192\n"
                     "omlx serve --model-dir ~/MLX\n")
                 def invoke(*args):
-                    proc=sp.run([sys.executable,"-B",str(smoa.ROOT/"smoa.py"),*args],
+                    proc=sp.run(simulated_command(smoa.ROOT/"smoa.py",*args),
                                 cwd=home,timeout=45,stdin=sp.DEVNULL,text=True,capture_output=True)
                     self.assertEqual(proc.returncode,0,proc.stdout+proc.stderr)
                 if installed:
@@ -117,8 +117,9 @@ class IntegrationTest(unittest.TestCase):
                 self.assertTrue(report["configured"],report)
                 if installed:
                     self.assertEqual(report["history_files"],0)
-                    proc=sp.run([home/".local/bin/smoa","run","--prompt","Original request XYZ-019",
-                                 "--out",str(work)],cwd=home,timeout=45,stdin=sp.DEVNULL,
+                    installed_script=home/".local/share/smoa"/smoa.installer.VERSION/"smoa.py"
+                    proc=sp.run(simulated_command(installed_script,"run","--prompt","Original request XYZ-019",
+                                 "--out",work),cwd=home,timeout=45,stdin=sp.DEVNULL,
                                  text=True,capture_output=True)
                     self.assertEqual(proc.returncode,0,proc.stdout+proc.stderr)
                 else:

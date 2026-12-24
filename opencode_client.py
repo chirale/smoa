@@ -22,7 +22,7 @@ class EmptyReportError(ValueError):
 
 def command(profile: dict, phase: str, prompt: str) -> list[str]:
     """Build argv for a new session to run without a shell."""
-    match = re.fullmatch(r"(?:[12][_-]?)?([IPM])(?:[_-]?[12])?", phase.upper())
+    match = re.fullmatch(r"(?:[12][_-]?)?([IPM])(?:[_-]?[1-9][0-9]*)?", phase.upper())
     if not match:
         raise ValueError("Unrecognized IPM phase.")
     agent = "build" if match.group(1) == "M" else "plan"

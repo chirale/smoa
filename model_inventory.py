@@ -5,11 +5,157 @@ import os
 from pathlib import Path
 import re
 import stat
+import struct
+
+import model_catalog
 
 
 _PART = re.compile(r"(.+)-(\d{1,8})-of-(\d{1,8})\.(gguf|safetensors)", re.I)
 _SKIP = {".git", ".venv", "node_modules", ".locks", ".no_exist", "blobs", "refs"}
 _JSON_LIMIT = 8 * 1024 * 1024
+_METADATA_LIMIT = 8 * 1024 * 1024
+
+
+def _metadata(source):
+    return {"status": "unknown", "architecture": None, "quantization": None,
+            "source": str(source), "provenance": {}}
+
+
+def _gguf_metadata(path, catalog=None):
+    """Read bounded GGUF v2/v3 metadata only, without entering tensor data.
+
+    Keep the raw file_type code: mixed quantization is not an exact bit count.
+    Unsupported or oversized metadata stays unknown/partial, never a guess
+    based on the filename. A successful read does not validate any tensors.
+    """
+    result = _metadata(path)
+    wanted = {"general.architecture", "general.file_type", "general.quantization_version"}
+    observed = {}
+    try:
+        if not stat.S_ISREG(path.stat().st_mode):
+            return result
+        with path.open("rb") as stream:
+            used = 0
+            operations = 0
+
+            def read(size):
+                nonlocal used
+                if size < 0 or used + size > _METADATA_LIMIT:
+                    raise ValueError("GGUF metadata exceeds its read budget")
+                used += size
+                data = stream.read(size)
+                if len(data) != size:
+                    raise ValueError("Incomplete GGUF metadata")
+                return data
+
+            def number(code):
+                return struct.unpack("<" + code, read(struct.calcsize("<" + code)))[0]
+
+            def string(limit, capture=True):
+                length = number("Q")
+                if length > limit:
+                    raise ValueError("Oversized GGUF metadata string")
+                raw = read(length)
+                return raw.decode("utf-8") if capture else None
+
+            def value(kind, capture=False, in_array=False):
+                nonlocal operations
+                operations += 1
+                if operations > 100_000:
+                    raise ValueError("GGUF metadata exceeds its item budget")
+                scalar = {0: "B", 1: "b", 2: "H", 3: "h", 4: "I", 5: "i",
+                          6: "f", 7: "?", 10: "Q", 11: "q", 12: "d"}
+                if kind in scalar:
+                    item = number(scalar[kind])
+                    return item if capture else None
+                if kind == 8:
+                    return string(1024 * 1024, capture)
+                if kind == 9 and not in_array:
+                    subtype, count = number("I"), number("Q")
+                    if count > 1_000_000:
+                        raise ValueError("Oversized GGUF metadata array")
+                    if subtype in scalar:
+                        read(count * struct.calcsize("<" + scalar[subtype]))
+                    elif subtype == 8:
+                        for _ in range(count):
+                            value(subtype, in_array=True)
+                    else:
+                        raise ValueError("Unsupported GGUF metadata array type")
+                    return None
+                raise ValueError("Unsupported GGUF metadata value type")
+
+            if read(4) != b"GGUF" or number("I") not in (2, 3):
+                return result
+            number("Q")  # tensor count; tensor headers and bytes are never read
+            count = number("Q")
+            if count > 4096:
+                raise ValueError("Too many GGUF metadata fields")
+            for _ in range(count):
+                name = string(512)
+                if name in observed:
+                    raise ValueError("Duplicate GGUF identity metadata")
+                item = value(number("I"), name in wanted)
+                if name in wanted:
+                    observed[name] = item
+            result["status"] = "ok"
+    except (OSError, ValueError, UnicodeError, struct.error):
+        result["status"] = "partial" if observed else "unreadable"
+    architecture = observed.get("general.architecture")
+    if isinstance(architecture, str) and 0 < len(architecture) <= 256:
+        result["architecture"] = architecture
+        result["provenance"]["architecture"] = "general.architecture"
+    quantization = {}
+    for field, raw in (("file_type", "general.file_type"), ("version", "general.quantization_version")):
+        if type(observed.get(raw)) is int and 0 <= observed[raw] <= 2**32 - 1:
+            quantization[field] = observed[raw]
+            result["provenance"]["quantization." + field] = raw
+    if "file_type" in quantization:
+        quantization["label"] = model_catalog.gguf_label(quantization["file_type"], catalog)
+        if quantization["label"] is not None:
+            result["provenance"]["quantization.label"] = "models.toml:quantizations.gguf_file_type"
+    result["quantization"] = quantization or None
+    if result["status"] == "ok" and not (result["architecture"] or quantization):
+        result["status"] = "unknown"
+    return result
+
+
+def _config_metadata(path):
+    result = _metadata(path)
+    config = _json(path)
+    if config is None:
+        result["status"] = "unreadable"
+        return result
+    architecture = config.get("model_type")
+    source = "model_type"
+    if not isinstance(architecture, str) or not architecture:
+        architectures = config.get("architectures")
+        architecture = architectures[0] if isinstance(architectures, list) and len(architectures) == 1 else None
+        source = "architectures[0]"
+    if isinstance(architecture, str) and 0 < len(architecture) <= 256:
+        result["architecture"] = architecture
+        result["provenance"]["architecture"] = source
+    quantization = {}
+    # Prefer the Transformers-style block when both schemas are present.
+    for block in ("quantization_config", "quantization"):
+        raw = config.get(block)
+        if not isinstance(raw, dict):
+            continue
+        for field in ("bits", "group_size"):
+            bound = 64 if field == "bits" else 2**20
+            if type(raw.get(field)) is int and 0 < raw[field] <= bound:
+                quantization[field] = raw[field]
+                result["provenance"]["quantization." + field] = block + "." + field
+        for field in ("quant_method", "mode"):
+            if isinstance(raw.get(field), str) and 0 < len(raw[field]) <= 128:
+                quantization["method"] = raw[field]
+                result["provenance"]["quantization.method"] = block + "." + field
+                break
+        if quantization:
+            break
+    result["quantization"] = quantization or None
+    if result["architecture"] or quantization:
+        result["status"] = "ok"
+    return result
 
 
 def _text(path, limit=_JSON_LIMIT):
@@ -151,6 +297,7 @@ def scan(roots: list[Path]) -> list[dict]:
     """One row per GGUF file (or shard group) and safetensors directory. Weight bytes only."""
     found = {}
     seen = set()
+    catalog = model_catalog.load()
     for root in roots:
         root = Path(root).absolute()
         try:
@@ -201,11 +348,16 @@ def scan(roots: list[Path]) -> list[dict]:
                     ids.extend([folder.name, folder.relative_to(root).as_posix()])
                 name = repo if repo and fmt == "safetensors" else (
                     f"{repo} · {label}" if repo else label)
+                metadata_source = path if fmt == "gguf" else path / "config.json"
+                metadata = (_gguf_metadata(metadata_source, catalog) if fmt == "gguf" else _config_metadata(metadata_source)
+                            ) if allowed(metadata_source) else _metadata(metadata_source)
                 found.setdefault(str(path), {
                     "path": str(path), "name": name, "format": fmt,
                     "bytes": sum(n for n, _ in info),
                     "aliases": list(dict.fromkeys(v for v in ids if v)),
                     "complete": bool(ok and info and all(valid for _, valid in info)),
+                    "metadata": metadata,
+                    "catalog_matches": model_catalog.match([name, *ids], catalog),
                 })
 
             groups = {}

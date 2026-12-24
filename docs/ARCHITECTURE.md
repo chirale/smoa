@@ -1,6 +1,6 @@
 # Local inference on Apple Silicon
 
-SMoA runs [six OpenCode sessions](../README.md#six-opencode-sessions) in sequence. For each session, the Python supervisor starts a local service, loads the weights selected by the [model profile](MODELS.md#example-models-and-execution-environments), and stops the service when the session ends. Each phase can use a different inference engine and weight format.
+SMoA runs [six OpenCode sessions](../README.md#six-opencode-sessions) in sequence by default. `--cycles N` selects 3N sessions before retries. For each session, the Python supervisor starts a local service, loads the weights selected by the [model profile](MODELS.md#example-models-and-execution-environments), and stops the service when the session ends. Each phase can use a different inference engine and weight format. Real execution currently requires macOS Apple Silicon and recognized runtime Metal evidence.
 
 On a Mac mini M4, **MLX-LM with MLX 4-bit weights used about 20% less energy per generated token than Ollama with GGUF** across six dense models. The ranking changed for some models at long context and for other engines on a Mac Studio.
 
@@ -96,6 +96,8 @@ The MLX-LM dataset cards for [dense models][mlx] and [mixture-of-experts models]
 The CSV adapts Yuvraj Singh's *smolperfleaderboard* reports [¹][ollama] [²][llama] [³][mlx] [⁴][moe-llama] [⁵][moe-mlx] under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). The matching, filtering, energy conversions and index calculations are specific to this analysis.
 
 ## Applying the results to SMoA
+
+The opt-in [first-run calibration](CALIBRATION.md) measures local loading and basic functional checks. It does not reproduce these energy benchmarks or turn the measurements below into an engine ranking. Compare one, two or more cycles on identical project tasks, accounting for all selected phases and retries. The default remains two cycles.
 
 Compare candidate profiles using the prompt lengths and output sizes of the intended phase. For example, a second Investigation may receive diffs and test results that substantially lengthen its input. Record the engine version, weight variant, context and cache settings, decoding method and measurement scope alongside the result.
 

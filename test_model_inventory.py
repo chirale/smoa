@@ -4,6 +4,7 @@ import json
 import os
 from pathlib import Path
 import tempfile
+import struct
 import unittest
 from unittest.mock import patch
 
@@ -20,7 +21,7 @@ class InventoryTests(unittest.TestCase):
         self.home = Path(tmp.name).resolve()
         self.root = self.home / "models"
         self.root.mkdir()
-        env = patch.dict(os.environ, {"HOME": str(self.home)}, clear=True)
+        env = patch.dict(os.environ, {"HOME": str(self.home), "USERPROFILE": str(self.home)}, clear=True)
         env.start()
         self.addCleanup(env.stop)
 
@@ -60,13 +61,81 @@ class InventoryTests(unittest.TestCase):
         self.assertEqual(len(records), 4)
         self.assertEqual(records, json.loads(json.dumps(records)))
         by_name = {r["name"]: r for r in records}
-        self.assertEqual(set(by_name["model"]), {"path", "name", "bytes", "format", "aliases", "complete"})
+        self.assertEqual(set(by_name["model"]), {"path", "name", "bytes", "format", "aliases", "complete",
+                                                "metadata", "catalog_matches"})
         self.assertEqual(by_name["model"]["bytes"], 2 * len(GGUF))
         self.assertTrue(by_name["model"]["path"].endswith("00001-of-00002.gguf"))
         self.assertTrue(by_name["model"]["complete"])
         self.assertTrue(by_name["Normal"]["complete"])
         self.assertFalse(by_name["partial"]["complete"])
         self.assertFalse(by_name["bad"]["complete"])
+
+    @staticmethod
+    def gguf(entries):
+        def string(value):
+            raw = value.encode()
+            return struct.pack("<Q", len(raw)) + raw
+        data = b"GGUF" + struct.pack("<IQQ", 3, 0, len(entries))
+        for key, value in entries:
+            data += string(key)
+            data += struct.pack("<I", 8 if isinstance(value, str) else 4)
+            data += string(value) if isinstance(value, str) else struct.pack("<I", value)
+        return data
+
+    def test_metadata_and_nominal_catalog_matches(self):
+        path = self.root / "Gemma-4-Q4_K_M.gguf"
+        path.write_bytes(self.gguf([("general.architecture", "gemma"), ("general.file_type", 15),
+                                    ("general.quantization_version", 2)]))
+        row, = scan([path])
+        self.assertEqual(row["metadata"]["architecture"], "gemma")
+        self.assertEqual(row["metadata"]["quantization"], {"file_type": 15, "version": 2, "label": "Q4_K_M"})
+        self.assertEqual(row["metadata"]["provenance"]["quantization.file_type"], "general.file_type")
+        self.assertEqual(row["catalog_matches"][0]["id"], "gemma-4")
+        self.assertEqual(row["catalog_matches"][0]["verification"], "unverified")
+        self.assertNotIn("capabilities", row)
+        path.write_bytes(self.gguf([]))
+        row, = scan([path])
+        self.assertEqual(row["metadata"]["status"], "unknown")
+        self.assertIsNone(row["metadata"]["quantization"])
+        for code, label in ((7, "Q8_0"), (999, None)):
+            path.write_bytes(self.gguf([("general.file_type", code)]))
+            row, = scan([path])
+            self.assertEqual(row["metadata"]["quantization"], {"file_type": code, "label": label})
+
+    def test_gguf_metadata_read_budget(self):
+        from model_inventory import _gguf_metadata
+        path = self.root / "large.gguf"
+        path.write_bytes(b"GGUF" + struct.pack("<IQQQ", 3, 0, 1, 2**63))
+        self.assertEqual(_gguf_metadata(path)["status"], "unreadable")
+        # Metadata is complete before arbitrary tensor bytes; never inspect them.
+        good = self.gguf([("general.architecture", "example")])
+        path.write_bytes(good + b"tensor-data-must-not-be-read")
+        with patch("model_inventory._METADATA_LIMIT", len(good)):
+            self.assertEqual(_gguf_metadata(path)["architecture"], "example")
+        # Recover fields seen before an unsupported type; do not invent the rest.
+        data = bytearray(good)
+        struct.pack_into("<Q", data, 16, 2)
+        data.extend(struct.pack("<Q", 1) + b"x" + struct.pack("<I", 999))
+        path.write_bytes(data)
+        result = _gguf_metadata(path)
+        self.assertEqual(result["status"], "partial")
+        self.assertEqual(result["architecture"], "example")
+        self.assertIsNone(result["quantization"])
+
+    def test_config_metadata_preserves_quantization_details(self):
+        folder = self.root / "Gemma-4-4bit"
+        folder.mkdir()
+        (folder / "model.safetensors").write_bytes(b"fixture")
+        cfg = folder / "config.json"
+        cfg.write_text(json.dumps({"model_type": "gemma", "quantization": {
+            "bits": 4, "group_size": 64, "mode": "affine"}}))
+        row, = scan([folder])
+        self.assertEqual(row["metadata"]["quantization"], {"bits": 4, "group_size": 64, "method": "affine"})
+        self.assertEqual(row["metadata"]["provenance"]["quantization.bits"], "quantization.bits")
+        cfg.write_text(json.dumps({"quantization_config": {"bits": True, "group_size": -1}}))
+        row, = scan([folder])
+        self.assertIsNone(row["metadata"]["architecture"])
+        self.assertIsNone(row["metadata"]["quantization"])
 
     def test_selected_file_does_not_enumerate_directory(self):
         selected = self.home / "Only.gguf"

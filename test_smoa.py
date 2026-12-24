@@ -6,6 +6,7 @@ import json
 import os
 from pathlib import Path
 import socket
+import sys
 import tempfile
 import unittest
 from unittest.mock import DEFAULT, patch
@@ -13,6 +14,18 @@ from unittest.mock import DEFAULT, patch
 import demo
 import opencode_client
 import smoa
+
+
+def simulated_command(script, *args):
+    """Run the actual CLI with hardware checks replaced only inside this test child."""
+    code = (
+        "import sys, runpy; from pathlib import Path; "
+        "sys.path.insert(0,str(Path(sys.argv[1]).resolve().parent)); "
+        "import metal; metal.require_host=lambda: None; "
+        "metal.verify=lambda *a, **k: {'backend':'metal','verified':True,'source':'test'}; "
+        "sys.argv=sys.argv[1:]; runpy.run_path(sys.argv[0],run_name='__main__')"
+    )
+    return [sys.executable, "-B", "-c", code, str(script), *map(str, args)]
 
 
 FAKE = r'''#!/usr/bin/env python3
@@ -33,9 +46,9 @@ prompt = args[-1]
 assert "Original request XYZ-019" in prompt
 assert ("Test human note" in prompt) == (phase in ("P2", "M2"))
 if phase.startswith("P"):
-    assert f"Document-I{phase[1]}-Findings" in prompt
+    assert f"Document-I{phase[1:]}-Findings" in prompt
 if phase.startswith("M"):
-    assert f"Document-P{phase[1]}-Design synthesis" in prompt
+    assert f"Document-P{phase[1:]}-Design synthesis" in prompt
 if phase == "I2":
     assert "Document-P1-" not in prompt
     assert "M1.checks" in prompt and "FAIL CSV" in prompt
@@ -58,6 +71,9 @@ print(json.dumps({"sessionID": phase, "type":"step_finish"}))
 
 class SMoATest(unittest.TestCase):
     def setUp(self):
+        verified = patch("metal.verify", return_value={"backend":"metal","verified":True,"source":"test"})
+        verified.start()
+        self.addCleanup(verified.stop)
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
         self.root = Path(tmp.name).resolve()

@@ -1,0 +1,101 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="940" viewBox="0 0 1200 940" role="img" aria-labelledby="title description">
+  <title id="title">After setup: one task, checked changes</title>
+  <desc id="description">Provide a task and your chosen model configuration. SMoA works in a private Git clone. Cycle one investigates, plans and changes the code, followed by external checks. By default cycle two starts a fresh review from the request, diff and check results, then replans and corrects or validates the change, followed by external checks. One cycle or any larger positive cycle count can be selected. The outcome is a change with a test report, or a recorded blocker, for the user to review. There is no automatic merge or publication. The Git clone is not an operating-system sandbox.</desc>
+  <defs>
+    <style>
+      text{font-family:"Segoe UI","DejaVu Sans",sans-serif;fill:#162f40}
+      .title{font-size:38px;font-weight:700}.subtitle{font-size:23px;fill:#526b79}.heading{font-size:25px;font-weight:700}
+      .body{font-size:21px}.small{font-size:18px;fill:#526b79}.label{font-size:15px;font-weight:700;letter-spacing:1px}
+      .card{fill:white;stroke:#c9d6dc;stroke-width:1.5}.icon{fill:none;stroke-width:2.8;stroke-linecap:round;stroke-linejoin:round}
+      .arrow{fill:none;stroke:#526b79;stroke-width:2.6;stroke-linecap:round;stroke-linejoin:round}
+    </style>
+    <marker id="arrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M1 1L9 5L1 9Z" fill="#526b79"/></marker>
+  </defs>
+  <rect width="1200" height="940" fill="#fafbfa"/>
+  <text x="40" y="61" class="title">After setup: one task, checked changes</text>
+  <text x="40" y="102" class="subtitle">Your chosen models run one at a time, in fresh sessions.</text>
+
+  <g id="task-and-models">
+    <rect x="40" y="145" width="280" height="172" rx="18" class="card"/>
+    <circle cx="78" cy="185" r="22" fill="#edf0fa"/>
+    <g class="icon" stroke="#3855a8"><path d="M67 172H89V197H67ZM72 178H84M72 184H84M72 190H80"/></g>
+    <text x="112" y="192" class="heading">Your task</text>
+    <text x="62" y="238" font-size="20"><tspan x="62">Describe the result</tspan><tspan x="62" dy="27">you need.</tspan></text>
+    <text x="62" y="298" font-size="17" font-weight="700" style="fill:#3855a8">+ your chosen configuration</text>
+  </g>
+  <path d="M325 231H354" class="arrow" marker-end="url(#arrow)"/>
+  <g id="private-clone">
+    <rect x="364" y="145" width="796" height="172" rx="18" class="card"/>
+    <circle cx="410" cy="186" r="22" fill="#e9f4f0"/>
+    <g class="icon" stroke="#087362"><path d="M398 184V175H408L412 180H424V197H398ZM404 170H414L418 175H429V192"/></g>
+    <text x="448" y="193" class="heading">Work in a private Git clone</text>
+    <text x="388" y="240" class="body">SMoA reads and edits a separate copy of your project.</text>
+    <text x="388" y="278" class="small">Your original repository stays separate from the managed work.</text>
+  </g>
+  <path d="M710 318V345Q710 355 700 355H315Q305 355 305 365V387" class="arrow" marker-end="url(#arrow)"/>
+  <rect x="750" y="338" width="410" height="35" rx="9" fill="#edf0fa"/>
+  <text x="955" y="362" text-anchor="middle" font-size="18" font-weight="700" style="fill:#3855a8">2 cycles by default · choose 1 or any N</text>
+
+  <g id="cycle-one">
+    <rect x="40" y="398" width="530" height="232" rx="18" class="card"/>
+    <rect x="40" y="398" width="530" height="7" rx="3" fill="#087362"/>
+    <text x="64" y="438" class="label" style="fill:#087362">CYCLE 1</text>
+    <text x="64" y="474" class="heading">Understand → plan → change</text>
+    <rect x="64" y="499" width="140" height="51" rx="10" fill="#e9f4f0"/>
+    <text x="134" y="531" text-anchor="middle" font-size="20" font-weight="700" style="fill:#087362">Investigate</text>
+    <path d="M211 525H226" class="arrow" marker-end="url(#arrow)"/>
+    <rect x="234" y="499" width="140" height="51" rx="10" fill="#edf0fa"/>
+    <text x="304" y="531" text-anchor="middle" font-size="20" font-weight="700" style="fill:#3855a8">Plan</text>
+    <path d="M381 525H396" class="arrow" marker-end="url(#arrow)"/>
+    <rect x="404" y="499" width="140" height="51" rx="10" fill="#fbefe7"/>
+    <text x="474" y="531" text-anchor="middle" font-size="20" font-weight="700" style="fill:#a2491e">Make</text>
+    <path d="M474 551V568" class="arrow" marker-end="url(#arrow)"/>
+    <rect x="64" y="576" width="480" height="36" rx="8" fill="#f1f4f5"/>
+    <path d="M81 594L86 599L96 588" class="icon" stroke="#526b79"/>
+    <text x="111" y="601" font-size="18" font-weight="700">External checks + diff, saved for review</text>
+  </g>
+  <path d="M575 594H590Q600 594 600 584V535Q600 525 610 525H620" class="arrow" marker-end="url(#arrow)"/>
+  <g id="cycle-two">
+    <rect x="630" y="398" width="530" height="232" rx="18" class="card"/>
+    <rect x="630" y="398" width="530" height="7" rx="3" fill="#3855a8"/>
+    <text x="654" y="438" class="label" style="fill:#3855a8">CYCLE 2 · FRESH REVIEW</text>
+    <text x="654" y="474" class="heading">Review → replan → correct</text>
+    <rect x="654" y="499" width="140" height="51" rx="10" fill="#e9f4f0"/>
+    <text x="724" y="531" text-anchor="middle" font-size="20" font-weight="700" style="fill:#087362">Investigate</text>
+    <path d="M801 525H816" class="arrow" marker-end="url(#arrow)"/>
+    <rect x="824" y="499" width="140" height="51" rx="10" fill="#edf0fa"/>
+    <text x="894" y="531" text-anchor="middle" font-size="20" font-weight="700" style="fill:#3855a8">Plan</text>
+    <path d="M971 525H986" class="arrow" marker-end="url(#arrow)"/>
+    <rect x="994" y="499" width="140" height="51" rx="10" fill="#fbefe7"/>
+    <text x="1064" y="531" text-anchor="middle" font-size="20" font-weight="700" style="fill:#a2491e">Make</text>
+    <path d="M1064 551V568" class="arrow" marker-end="url(#arrow)"/>
+    <rect x="654" y="576" width="480" height="36" rx="8" fill="#f1f4f5"/>
+    <path d="M671 594L676 599L686 588" class="icon" stroke="#526b79"/>
+    <text x="701" y="601" font-size="18" font-weight="700">External checks after the change</text>
+  </g>
+  <text x="654" y="661" class="small">Fresh input: request, changed code, diff + checks.</text>
+  <text x="654" y="688" class="small">For 3+ cycles, repeat this review cycle.</text>
+  <path d="M305 631V737" class="arrow" stroke-dasharray="5 6" marker-end="url(#arrow)"/>
+  <text x="325" y="680" class="small">If you choose 1 cycle</text>
+  <path d="M1144 631V712Q1144 722 1134 722H580Q570 722 570 732V737" class="arrow" marker-end="url(#arrow)"/>
+
+  <g id="recorded-outcome">
+    <rect x="40" y="750" width="730" height="128" rx="18" class="card"/>
+    <rect x="40" y="750" width="7" height="128" rx="3" fill="#087362"/>
+    <text x="64" y="783" class="label" style="fill:#526b79">OUTCOME TO INSPECT</text>
+    <text x="64" y="820" class="heading" style="fill:#087362">Changes + test report</text>
+    <text x="64" y="855" class="small">Final checks passed.</text>
+    <path d="M410 797V859" stroke="#d8e1e4" stroke-width="1.5"/>
+    <text x="435" y="820" font-size="23" font-weight="700" style="fill:#a2491e">Or a recorded blocker</text>
+    <text x="435" y="855" font-size="17" style="fill:#526b79">Inspect the reason and saved work.</text>
+  </g>
+  <path d="M777 814H820" class="arrow" marker-end="url(#arrow)"/>
+  <g id="user-review">
+    <rect x="830" y="750" width="330" height="128" rx="18" fill="#e9f4f0" stroke="#b6d6c9" stroke-width="1.5"/>
+    <text x="854" y="790" class="heading">Your review</text>
+    <text x="854" y="824" font-size="20">Inspect the diff and tests.</text>
+    <text x="854" y="853" font-size="20">Decide what to integrate.</text>
+  </g>
+  <text x="40" y="910" class="small">No automatic merge or publication. A Git clone is not an operating-system sandbox.</text>
+  <text x="40" y="936" font-size="17" style="fill:#526b79">A later cycle may validate a correct change without making another edit.</text>
+</svg>

@@ -26,7 +26,7 @@ if scenario == "recover":
     if phase == "P1" and option("--model") == "stub/D_M5N":
         fail("APIError", "Request failed with status 503", statusCode=503, isRetryable=True)
     if phase == "M2" and "# partial M2 work" not in path.read_text():
-        assert option("--model") == "stub/U_QCN"
+        assert option("--model") == "stub/D_Q4"
         path.write_text(path.read_text() + "\n# partial M2 work\n")
         fail("ContextOverflowError", "Maximum context length exceeded")
 elif scenario == "write" and phase == "I1":
@@ -47,6 +47,9 @@ elif scenario == "idle" and phase == "I1":
 @unittest.skipUnless(os.name == "posix", "Requires POSIX process groups")
 class RecoveryTest(unittest.TestCase):
     def setUp(self):
+        verified = patch("metal.verify", return_value={"backend":"metal","verified":True,"source":"test"})
+        verified.start()
+        self.addCleanup(verified.stop)
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
         root = Path(tmp.name).resolve()
@@ -92,8 +95,8 @@ class RecoveryTest(unittest.TestCase):
         starts, retries = self.exercise("recover")
         self.assertEqual(retries, [("P1", "request_error"), ("M2", "context_limit")])
         self.assertEqual(starts, [("I1", "U_MG15"), ("P1", "D_M5N"), ("P1", "U_MG15"),
-                                  ("M1", "X_I2M"), ("I2", "X_G4"), ("P2", "U_MG15"),
-                                  ("M2", "U_QCN"), ("M2", "U_QCN")])
+                                  ("M1", "X_I2M"), ("I2", "D_M5N"), ("P2", "U_MG15"),
+                                  ("M2", "D_Q4"), ("M2", "D_Q4")])
         result = smoa.git(self.out / "repo", "show", "HEAD:mapper.py")
         self.assertEqual(result.count("# partial M2 work"), 1)
         self.assertEqual(result.count("if duration is not None else"), 2)

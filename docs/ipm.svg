@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="1360" height="814" viewBox="0 0 1360 814" role="img" aria-labelledby="ipm-title ipm-desc">
-  <title id="ipm-title">SMoA · I-P-M model assignments on the method axes</title>
-  <desc id="ipm-desc">Model assignments aligned with the method diagram on a 1360 by 814 canvas, with the axes crossing at 680, 419. Investigation occupies the lower-left area, moving toward the upper-left findings handoff. Plan occupies the upper-right area. Make occupies the lower-right area. Each model card lists cycle one and cycle two. The dashed review loop returns from the first Make to the second Investigation; the workflow finishes after the second Make.</desc>
+  <title id="ipm-title">SMoA · Example role assignments, chosen by the user after benchmarking</title>
+  <desc id="ipm-desc">Replaceable examples illustrate model-to-role logic, not a required model list. Benchmark any supported local model, including uncatalogued models, then confirm or change the proposed roles. This example shows two cycles, the default. Investigation occupies the lower-left area, moving toward the upper-left findings handoff. Plan occupies the upper-right area. Make occupies the lower-right area. Cycle two independently reviews the preceding changes and tests. The axes cross at 680, 419 on a 1360 by 814 canvas.</desc>
   <defs>
     <pattern id="grid" width="24" height="24" patternUnits="userSpaceOnUse"><circle cx="2" cy="2" r="1.15" fill="#dbe1e6"/></pattern>
     <style>
@@ -28,8 +28,7 @@
   <rect width="1360" height="814" fill="#fafbfa"/>
   <rect x="36" y="106" width="1288" height="615" fill="url(#grid)"/>
   <text x="54" y="66" font-size="35" font-weight="bold">SMoA</text>
-  <text x="210" y="66" font-size="30">The arc of each cycle</text>
-  <text x="1306" y="64" class="k" text-anchor="end">2 IPM CYCLES</text>
+  <text x="210" y="66" font-size="30">Models serve roles</text>
   <path d="M54 94H1306 M54 734H1306" stroke="#bfcbd1" stroke-width="1.5"/>
   <path d="M680 663V150M60 419H1300" stroke="#8da1aa" stroke-width="2"/>
   <path d="M673 156L680 142L687 156M1292 412L1306 419L1292 426" fill="#8da1aa"/>
@@ -54,9 +53,12 @@
   <text x="60" y="257" class="d">Bring the evidence together</text>
   <text x="60" y="286" class="d">and review it critically.</text>
   <text x="60" y="327" class="mono i">investigation.md</text>
-  <text x="54" y="783" class="k i">M1 TO I2</text>
-  <text x="229" y="783" class="d">The second cycle starts from the original request, the changes, and the test results.</text>
   <g id="ipm-model-layer">
+    <rect x="790" y="37" width="520" height="43" rx="10" fill="#eef3f6"/>
+    <text x="1050" y="64" text-anchor="middle" class="ipm-note">EXAMPLE ASSIGNMENTS · 2 CYCLES</text>
+    <rect x="44" y="746" width="1272" height="55" fill="#fafbfa"/>
+    <text x="60" y="768" class="ipm-note">BENCHMARK AVAILABLE MODELS → SUGGEST ROLES → USER CONFIRMS OR CHANGES</text>
+    <text x="60" y="791" class="ipm-engine">Use any supported local model, including models outside the catalog. These names illustrate the role logic.</text>
     <!-- Cover the left edge of the original Plan labels without covering the arc. -->
     <rect x="925" y="154" width="65" height="145" fill="#fafbfa"/>
     <g id="ipm-investigation-card">
@@ -67,8 +69,8 @@
       <text x="363" y="587" class="ipm-engine">Unsloth Studio</text>
       <path d="M363 596H637" stroke="#e1e9e5"/>
       <text x="363" y="616" class="ipm-cycle">CYCLE 2 · REVIEW</text>
-      <text x="363" y="639" class="ipm-model">Google Gemma 4</text>
-      <text x="363" y="660" class="ipm-engine">oMLX</text>
+      <text x="363" y="639" class="ipm-model">Mistral 5 Nano Preview</text>
+      <text x="363" y="660" class="ipm-engine">DwarfStar · independent review</text>
     </g>
     <g id="ipm-plan-card">
       <rect x="990" y="154" width="310" height="218" rx="14" class="ipm-card" stroke="#3855a8"/>
@@ -90,8 +92,8 @@
       <text x="723" y="587" class="ipm-engine">oMLX</text>
       <path d="M723 596H1037" stroke="#eee3dd"/>
       <text x="723" y="616" class="ipm-cycle">CYCLE 2</text>
-      <text x="723" y="639" class="ipm-model">Qwen3-Coder-Next</text>
-      <text x="723" y="660" class="ipm-engine">Unsloth Studio</text>
+      <text x="723" y="639" class="ipm-model">Qwen4-35B-A3B</text>
+      <text x="723" y="660" class="ipm-engine">DwarfStar · fast Maker candidate</text>
     </g>
     <path d="M1122 630V690Q1122 718 1094 718H266Q238 718 238 690V630" fill="none" stroke="#087362" stroke-width="2.5" stroke-dasharray="8 7" stroke-linecap="round" marker-end="url(#ipm-review-arrow)"/>
     <rect x="538" y="705" width="284" height="26" rx="13" fill="#fafbfa"/>

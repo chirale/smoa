@@ -13,16 +13,11 @@ import sys
 
 import history_hints
 import local_providers
+import model_catalog
 import model_inventory
 
 BIN = {"unsloth":"unsloth", "omlx":"omlx", "dwarfstar":"ds4-server", "opencode":"opencode"}
-FAMILIES = {
-    "U_MG15": ("museglimmer15", "glimmer15", "mg15"),
-    "D_M5N": ("mistral5nano", "nemochonknano", "m5n"),
-    "X_I2M": ("inkling2mini", "i2m"),
-    "X_G4": ("gemma4", "g4"),
-    "U_QCN": ("qwen3codernext", "qwencodernext", "qcn"),
-}
+FAMILIES = model_catalog.families()
 
 
 def add_command(modes):
@@ -34,6 +29,7 @@ def add_command(modes):
 
 def add_sources(p):
     p.add_argument("--repo", type=Path, help="Git repository directory")
+    p.add_argument("--config", type=Path, help="Candidate profile template; sequence is optional and examples are replaced")
     g = p.add_mutually_exclusive_group()
     g.add_argument("--history", action="append", type=Path, help="Authorize only the specified file; repeatable")
     g.add_argument("--with-history", action="store_true", help="Authorize local history for this invocation")
@@ -173,7 +169,7 @@ def key(text):
 def belongs(alias, names):
     for text in names:
         slug = key(text)
-        for tag in FAMILIES[alias]:
+        for tag in FAMILIES.get(alias, ()):
             if slug == tag or slug == key(alias) or (len(tag)>4 and tag in slug):
                 return True
     return False
@@ -222,7 +218,7 @@ def choose(alias, engine, weights, routes, hints, chosen, binding):
     if m and r:
         if chosen and binding:
             return m,r,pool,available,"manual"
-        naked = {key(t) for t in (*FAMILIES[alias],alias)}
+        naked = {key(t) for t in (*FAMILIES.get(alias, ()),alias)}
         if any(key(s.rsplit("/",1)[-1]) in naked for s in [r["server_id"]]):
             return m,r,pool,available,"family"
         # A plausible but unverified pair requires --select and --route.
@@ -260,11 +256,54 @@ def allowed_root(d, home):
         return False
 
 
+def config_template(path=None):
+    """Use catalog examples only when no user profile template was supplied."""
+    cfg = json.loads(Path(__file__).with_name("mac.example.json").read_text(encoding="utf-8"))
+    if path is None:
+        return cfg
+    source = abs_path(path)
+    if not regular(source) or source.stat().st_size > 1024 * 1024:
+        raise ValueError("Profile template is missing, invalid or exceeds the size limit")
+    custom = json.loads(source.read_text(encoding="utf-8-sig"))
+    if not isinstance(custom, dict):
+        raise ValueError("Profile template must be an object")
+    profiles = custom.get("profiles")
+    sequence = custom.get("sequence", {})
+    fallbacks = custom.get("fallbacks", {})
+    if not isinstance(profiles, dict) or not profiles:
+        raise ValueError("Profile template requires at least one profile")
+    if not isinstance(sequence, dict):
+        raise ValueError("Profile template sequence must be an object")
+    if not isinstance(fallbacks, dict):
+        raise ValueError("Profile template fallbacks must be an object")
+    for assignments in (sequence, fallbacks):
+        if any(not isinstance(alias, str) or alias not in profiles for alias in assignments.values()):
+            raise ValueError("Profile template sequence/fallbacks reference an unknown profile")
+    engine_defaults = {p["engine"]: p for p in cfg["profiles"].values()}
+    resolved = {}
+    for alias, profile in profiles.items():
+        if (not isinstance(alias, str) or not alias.strip() or "=" in alias
+                or not isinstance(profile, dict) or not isinstance(profile.get("engine"), str)
+                or profile["engine"] not in engine_defaults):
+            raise ValueError("Profile template requires named profiles with a supported engine")
+        resolved[alias] = {**engine_defaults[profile["engine"]], **profile}
+        if (resolved[alias].get("backend") != "metal"
+                or type(resolved[alias].get("port")) is not int
+                or not 1024 <= resolved[alias]["port"] <= 65535):
+            raise ValueError("Profile template requires Metal profiles with unprivileged ports")
+    cfg.update(custom)
+    cfg.update(profiles=resolved, sequence=sequence, fallbacks=fallbacks)
+    if cfg.get("platform") != "macos-apple-silicon" or cfg.get("backend") != "metal":
+        raise ValueError("Profile template currently supports only Apple Silicon / Metal")
+    return cfg
+
+
 def discover(args):
     home = Path.home()
     repo = repo_root(args.repo or Path.cwd())
-    chosen = pairs(args.select,FAMILIES)
-    bindings = pairs(args.route,FAMILIES)
+    cfg = config_template(getattr(args, "config", None))
+    chosen = pairs(args.select,cfg["profiles"])
+    bindings = pairs(args.route,cfg["profiles"])
     overrides = pairs(args.bin,BIN)
     bins = {engine:binary(engine,home,overrides) for engine in BIN}
     hist, hints = history_sources(args, home)
@@ -300,9 +339,9 @@ def discover(args):
     weights=model_inventory.scan(roots)
     observed={h["model_id"] for h in hints if h.get("model_id")}
     used_routes=sorted({oc_key(r) for r in routes if oc_key(r) in observed or r["server_id"] in observed})
-    cfg=json.loads(Path(__file__).with_name("mac.example.json").read_text())
     cfg.update(repository=str(repo),checks=discover_checks(repo,args.check))
-    report={"history_mode":"explicit" if args.history else ("included" if args.with_history else "excluded"),
+    report={"platform":cfg["platform"],"backend":cfg["backend"],"backend_verified":False,
+            "history_mode":"explicit" if args.history else ("included" if args.with_history else "excluded"),
             "history_files":len(hist),"matches_by_service":dict(Counter(h["engine"] for h in hints)),
             "binaries":bins,"binary_hints":{},"roots":[str(r) for r in roots],
             "models":weights,"local_providers":routes,"routes_seen_in_history":used_routes,"profiles":{},"missing":[]}
@@ -372,6 +411,7 @@ def discover(args):
     report["required_env"] = sorted({p["key_env"] for p in cfg["profiles"].values() if p.get("key_env")})
     report["env_missing"] = [k for k in report["required_env"] if not os.getenv(k)]
     report["configured"] = (not report["missing"] and all(not row["missing"] for row in report["profiles"].values()))
+    report["roles_assigned"] = bool(cfg.get("sequence"))
     return cfg,report
 
 
@@ -415,5 +455,7 @@ def publish(target,details,cfg,report):
     print("Inventory and diagnostics",details)
     if report["configured"]:
         print("No services started. Verify the profiles with probe.")
+        if not report.get("roles_assigned", True):
+            print("Calibrate these candidates and choose their roles before running a task.")
     else:
         print("No services started. Complete the listed items before probing.")

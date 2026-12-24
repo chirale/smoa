@@ -1,4 +1,7 @@
 {
+  "cycles": 2,
+  "platform": "macos-apple-silicon",
+  "backend": "metal",
   "repository": "/CHANGE_REPOSITORY",
   "checks": [
     [
@@ -24,13 +27,14 @@
     "I1": "U_MG15",
     "P1": "D_M5N",
     "M1": "X_I2M",
-    "I2": "X_G4",
+    "I2": "D_M5N",
     "P2": "U_MG15",
-    "M2": "U_QCN"
+    "M2": "D_Q4"
   },
   "profiles": {
     "U_MG15": {
       "engine": "unsloth",
+      "backend": "metal",
       "port": 8888,
       "model": "CHANGE_ID_U_MG15",
       "opencode_model": "unsloth/CHANGE_ID_U_MG15",
@@ -47,6 +51,7 @@
     },
     "D_M5N": {
       "engine": "dwarfstar",
+      "backend": "metal",
       "port": 8100,
       "model": "CHANGE_ID_D_M5N",
       "opencode_model": "dwarfstar/CHANGE_ID_D_M5N",
@@ -65,6 +70,7 @@
     },
     "X_I2M": {
       "engine": "omlx",
+      "backend": "metal",
       "port": 8000,
       "model": "CHANGE_ID_X_I2M",
       "opencode_model": "omlx/CHANGE_ID_X_I2M",
@@ -81,39 +87,24 @@
         "/CHANGE_MLX_DIR"
       ]
     },
-    "X_G4": {
-      "engine": "omlx",
-      "port": 8000,
-      "model": "CHANGE_ID_X_G4",
-      "opencode_model": "omlx/CHANGE_ID_X_G4",
-      "key_env": "OMLX_API_KEY",
+    "D_Q4": {
+      "engine": "dwarfstar",
+      "backend": "metal",
+      "port": 8100,
+      "model": "CHANGE_ID_D_Q4",
+      "opencode_model": "dwarfstar/CHANGE_ID_D_Q4",
+      "cwd": "/CHANGE_DS4_DIR",
       "start": [
-        "omlx",
-        "serve",
-        "--headless",
+        "./ds4-server",
+        "-m",
+        "/CHANGE_QWEN4_GGUF",
         "--host",
         "127.0.0.1",
         "--port",
-        "8000",
-        "--model-dir",
-        "/CHANGE_MLX_DIR"
+        "8100",
+        "--ctx",
+        "8192"
       ]
-    },
-    "U_QCN": {
-      "engine": "unsloth",
-      "port": 8888,
-      "model": "CHANGE_ID_U_QCN",
-      "opencode_model": "unsloth/CHANGE_ID_U_QCN",
-      "key_env": "UNSLOTH_API_KEY",
-      "start": [
-        "unsloth",
-        "studio",
-        "-H",
-        "127.0.0.1",
-        "-p",
-        "8888"
-      ],
-      "studio_model_path": "/CHANGE_FILE_U_QCN"
     }
   }
 }

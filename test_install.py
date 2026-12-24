@@ -48,7 +48,8 @@ class InstallTest(unittest.TestCase):
         self.assertEqual(json.loads(self.details.read_text())["history_mode"],"excluded")
         self.assertTrue(os.access(self.launcher,os.X_OK))
         for doc in ("docs/MODELS.md", "docs/ARCHITECTURE.md", "docs/quadrants.svg",
-                    "docs/metal-m4-joule-per-token.csv", "docs/example/cycle-2/plan.md"):
+                    "docs/metal-m4-joule-per-token.csv", "docs/example/cycle-2/plan.md",
+                    "calibration_exchange.py", "calibrations/README.md"):
             self.assertEqual((self.dest/doc).read_bytes(),(smoa.ROOT/doc).read_bytes())
         self.assertEqual(self.target.stat().st_mode & 0o777, 0o600)
         help_run=sp.run([self.launcher,"--help"],capture_output=True,timeout=5,text=True)

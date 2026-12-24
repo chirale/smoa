@@ -12,7 +12,7 @@ from unittest.mock import patch
 import demo
 import method
 import smoa
-from test_smoa import FAKE
+from test_smoa import FAKE, simulated_command
 
 
 class MethodTest(unittest.TestCase):
@@ -69,8 +69,8 @@ class MethodTest(unittest.TestCase):
                 settings.write_text(json.dumps(cfg))
                 task = home/"personal prompt.md"
                 task.write_text("Original request XYZ-019\nPreserve the value 0.")
-                out = subprocess.run([sys.executable,"-B",str(smoa.ROOT/"smoa.py"),"run",str(settings),
-                                      "--prompt-file",str(task),"--out",str(work)],
+                out = subprocess.run(simulated_command(smoa.ROOT/"smoa.py","run",settings,
+                                      "--prompt-file",task,"--out",work),
                                      stdin=subprocess.DEVNULL, capture_output=True, timeout=45, text=True)
                 self.assertEqual(out.returncode,0,out.stdout+out.stderr)
                 self.assertEqual((work/"request.md").read_text(),task.read_text())

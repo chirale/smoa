@@ -2,15 +2,33 @@
 
 Released under the [MIT license](LICENSE).
 
-**Give SMoA a task once and come back to a checked result or a recorded blocker.** It runs two cycles of Investigation, Plan, and Make in a private Git clone. The second cycle reviews the first change and its test results automatically. No operator is needed between phases unless you request a review.
+**Give SMoA a task once and come back to a checked result or a recorded blocker.** It runs a configurable number of Investigation, Plan, and Make cycles in a private Git clone, with **two cycles by default**. Each cycle after the first reviews the preceding change and test results automatically. No operator is needed between phases unless you request a review.
 
 The Python supervisor runs one managed model at a time. It watches OpenCode for progress, limits the context passed between sessions, monitors thermal pressure on macOS and recovers from common inference failures. Its goal is to finish the task at a sustainable speed without leaving a stalled client holding the machine indefinitely.
 
 See the [model and environment guide](docs/MODELS.md) for example assignments and the [inference architecture guide](docs/ARCHITECTURE.md) for energy and power measurements across engines and weight formats on Apple Silicon.
 
+## See how it works
+
+### First time: find your models, then choose their jobs
+
+![First setup: find installed models, complete their configuration, choose whether to benchmark, and confirm or change the suggested roles.](docs/first-run.svg)
+
+Installation finds local models and settings without loading them. Once their configuration is ready, you can authorize a short benchmark. SMoA suggests which model could investigate, plan, make changes or review them; **you confirm or change every assignment**. Models outside the example catalog are welcome when a supported engine can run them. With an existing complete setup, calibration can be postponed or skipped.
+
+### After setup: one request, a change you can inspect
+
+![After setup: give a task, work in a separate Git clone, understand, plan and edit, review in a fresh second cycle, then return changes with test results or a recorded blocker.](docs/after-calibration.svg)
+
+Your chosen models work one at a time. The default second cycle takes a fresh look at the changes and test results, then makes any justified corrections. The final checks determine whether SMoA returns a completed run or a blocker to investigate. You receive the working clone, the diff and the evidence to review; applying the result to your project is your decision. Choose one cycle or a different count when that suits the task.
+
+Use the saved `selected-config.json` to reuse your chosen assignments. Interactive runs let you review those choices again before work starts; the [calibration guide](docs/CALIBRATION.md#models-outside-the-catalog) shows the command.
+
+**Want to see it before setting up models?** [Try the self-contained demo](#quick-demo): it uses simulated services and a small bug that needs a second look. Real model inference currently runs on Apple Silicon Macs with Metal.
+
 ## Guided installation
 
-On macOS or Linux, open a terminal in the extracted `smoa` directory. Python 3.11 or later and Git are required. To get started, run:
+Real inference currently targets **macOS on Apple Silicon with a verified Metal backend**. Python 3.11 or later and Git are required. Static discovery and the simulated demo do not require Metal; the demo and process tests also run on POSIX test systems. To get started, open a terminal in the extracted `smoa` directory and run:
 
 ```bash
 python3 smoa.py install
@@ -41,7 +59,12 @@ If no Git project is found in the starting directory, the program asks for the p
 | `~/.config/smoa/mac.json` | Configuration used by probe and run |
 | `~/.config/smoa/mac.discovery.json` | Inventory results and any missing entries |
 
-Installation applies only to your user account and leaves shell configuration files unchanged. If a profile already exists, it is preserved and discovery is not repeated. Another executable named `smoa` at the destination blocks installation and is not replaced.
+Installation applies only to your user account and leaves shell configuration files unchanged. If a profile already exists, it is preserved and discovery is not repeated. Another executable named `smoa` at the destination blocks installation and is not replaced. Installation does not start inference. The first interactive `run` offers a separate calibration after confirmation; see [calibration and inventory](docs/CALIBRATION.md).
+
+After calibration, SMoA prints a GitHub contribution prompt containing the complete
+portable JSON report. It can be copied or photographed for use on another system.
+Reviewed reports in `calibrations/` can supply matching shared references on future
+runs; no upload or download happens automatically. See [sharing and reuse](docs/CALIBRATION.md#sharing-a-result-through-github).
 
 With a complete configuration, you can use the installed command from another directory. If `~/.local/bin` is in PATH, you can call `smoa` directly.
 
@@ -84,10 +107,10 @@ Discovery runs locally and starts neither OpenCode nor inference engines. It doe
 
 ### The two generated files
 
-- **mac.json** follows the two-cycle IPM schema. The [bundled example](docs/MODELS.md#example-models-and-execution-environments) reuses five profiles across six sessions. The `commit_paths` field remains empty.
-- **mac.discovery.json** contains the complete inventory, including unassigned variants, weight paths, formats, byte counts, structural checks, OpenCode matches, required environment variables, and issues for each profile. The `matches_by_service` and `routes_seen_in_history` fields help distinguish declared configurations from observed commands.
+- **mac.json** sets `cycles` to 2. The [bundled example](docs/MODELS.md#example-models-and-execution-environments) reuses four profiles across the default six sessions. The names illustrate model/role logic and can all be replaced. The `commit_paths` field remains empty.
+- **mac.discovery.json** contains the complete inventory, including unassigned variants, weight paths, formats, byte counts, structural checks, architecture and quantization metadata when readable, nominal catalog matches, OpenCode matches, required environment variables, and issues for each profile. The `matches_by_service` and `routes_seen_in_history` fields help distinguish declared configurations from observed commands. `backend_verified: false` records that static discovery has not proved Metal use.
 
-Both files are created with private permissions. The program refuses to overwrite them. For another run, use an option such as `--out mac-2.json`. The configuration is a **draft** if any entries need clarification. The report's `configured` field indicates whether model mappings and project settings are complete. Required but missing variables appear in `env_missing`. Actual model loading is tested separately.
+Both files are created with private permissions. The program refuses to overwrite them. For another run, use an option such as `--out mac-2.json`. The configuration is a **draft** if any entries need clarification. The report's `configured` field indicates whether candidate bindings and project settings are complete. `roles_assigned` separately indicates a nonempty sequence; execution validates every active phase. Required but missing variables appear in `env_missing`. Actual model loading is tested separately.
 
 ### Resolving ambiguities
 
@@ -97,13 +120,14 @@ Use only the options you need. This example includes an external drive, a manual
 python3 smoa.py discover --repo "$HOME/Developer/my-project" \
   --models "/Volumes/Models/LLM" \
   --bin "dwarfstar=$HOME/Developer/ds4/ds4-server" \
-  --select "X_G4=/Volumes/Models/LLM/Gemma-4-4bit" \
-  --route "X_G4=omlx/Gemma-4-4bit" \
+  --select "D_Q4=/Volumes/Models/LLM/Qwen4-35B-A3B-Q4_K-Routed-BF16.gguf" \
+  --route "D_Q4=dwarfstar/Qwen4-35B-A3B" \
   --check "python3 -m pytest -q" \
   --out mac-2.json
 ```
 
 - `--select` chooses a safetensors model directory or a GGUF file; for a split GGUF, choose the first part. `--route` chooses an existing local OpenCode entry. If the model names on disk and in the provider differ, use both options. Repeat them to change other profiles.
+- `--config candidates.json` replaces the example profiles with your own, including models absent from the catalog. A template containing only `{"profiles":{"local_model":{"engine":"dwarfstar"}}}` defers role assignment until after benchmarking. Bind its weights with `--select local_model=…` and its existing provider route with `--route local_model=…`. See the [complete workflow](docs/CALIBRATION.md#models-outside-the-catalog) and [role selection guide](docs/ROLE_GUIDE.md).
 - `--models` adds a specific directory to search. Avoid your entire home directory or the root of a volume. Automatic discovery includes oMLX, Hugging Face, Unsloth Studio, and LM Studio directories, `~/Models`, directories inferred from launch commands, and DwarfStar weights when identifiable. Incomplete models are excluded from assignment. Uncertain entries remain visible in the report.
 - `--bin` accepts the names `unsloth`, `omlx`, `dwarfstar`, and `opencode`. If an executable appears only as an absolute path in history, check `binary_hints`. Relative paths require an explicit base, such as a `cd … && ./ds4-server …` command on the same line.
 - `--history` replaces the default history sources, including macOS session histories, with one or more regular files. `--no-history` skips this source. Lines from sessions that are still open may not have been written to disk. Shell aliases, complex scripts, and command substitutions are not interpreted.
@@ -112,7 +136,7 @@ python3 smoa.py discover --repo "$HOME/Developer/my-project" \
 
 If a model has several quantizations, the program first looks for an exact match with the server ID. If two variants remain equally suitable, it stops at the list of candidates. A single model-family match is marked `family` in the report. The program does not infer model quality from usage frequency.
 
-Once the configuration is complete, test one service at a time with `python3 smoa.py probe mac.json`, then use `python3 smoa.py run mac.json --prompt-file request.md`. The probe loads weights and stops services. Unlike discovery, it requires the actual engines to be installed.
+Once the role mapping is complete, test one service at a time with `python3 smoa.py probe mac.json`, then use `python3 smoa.py run mac.json --prompt-file request.md`. The probe loads weights and stops services. Unlike discovery, it requires the actual engines to be installed and runtime evidence of Metal use. For candidates with no mapping or a partial mapping, begin with `python3 smoa.py benchmark mac.json`: after confirmation it measures the role cases and coding task, then offers assignments for the user to confirm or change. Only the confirmed `selected-config.json` is ready to supply the chosen mapping to `run`.
 
 ## Quick demo
 
@@ -125,6 +149,8 @@ python3 -B -m unittest -v
 
 The demo uses a fixed example and simulated local HTTP services. The processes, shutdown and startup sequence, files, checks, and commit in the clone are real. In the example, two exporters drop zero values. After the first change, five of six checks pass. The second investigation finds the remaining CSV case, and the second change brings the total to six of six. The [example directory](docs/example/) contains the reports from a completed demo run.
 
+This fixture deliberately needs two cycles: `demo --cycles 1` ends blocked on its remaining failed check. Extra demo cycles validate the corrected code without further edits.
+
 To use your own models, configure the machine once. For each task, run the following command from the program directory.
 
 ```bash
@@ -132,6 +158,20 @@ python3 smoa.py run mac.json --prompt-file request.md
 ```
 
 Alternatively, write the prompt in the shell with `--prompt "Fix the loss of zero-duration events"`, or pass a multiline prompt through standard input with `--prompt-file -`. In a terminal, with no prompt options and no `brief` field in the configuration, the program asks for the initial request once. Explicit prompts take precedence over the legacy `brief` field. Each run prints its output directory. Use `--out` to choose a new directory outside the project.
+
+### Choosing the number of cycles
+
+```bash
+smoa run --cycles 1 --prompt-file request.md
+smoa run --cycles 2 --prompt-file request.md
+smoa run --cycles 3 --prompt-file request.md
+```
+
+`--cycles N` overrides the configuration's `cycles` integer; the default is 2. Without `--cycles`, interactive `run` offers `1`, `2`, or `type` to enter another positive integer; Enter uses the configured count, or 2 if absent. Non-interactive runs and prompts supplied through standard input use the configured count without opening the menu. Assignments for later cycles remain available when a run selects fewer cycles. `demo` and `probe` also accept `--cycles`.
+
+One cycle performs I1, P1 and M1, then requires its checks to pass. Two cycles add the independent review I2, P2 and M2. Additional cycles repeat the review against the preceding Maker's cumulative diff, untracked-file list and checks. Each Investigator receives the original request but no previous plan as an initial attachment. Every configured cycle runs, even if earlier checks pass. The last Maker's checks must pass before completion or an authorized local commit.
+
+Existing six-phase `sequence` configurations remain valid. Later cycles inherit I2/P2/M2 profiles and their fallbacks, with explicit phase overrides allowed. For one cycle, only I1/P1/M1 assignments are required. `--review-second` still refers specifically to I2 and requires at least two cycles.
 
 ## Unattended runs
 
@@ -148,7 +188,7 @@ The command runs in the foreground. Leave it running until it exits. A scheduler
 | `running` | SMoA is preparing the clone, starting an engine, running a session or checking its work. |
 | `cooling` | The next engine launch is on hold while macOS reports elevated thermal pressure. |
 | `retrying` | The previous attempt ended. SMoA records the reason and the profile for the next attempt. |
-| `completed` | Both cycles finished and the final checks passed. Inspect `cycle-2/maker.md`, `M2.checks`, `M2.diff` and the clone in `repo/`. |
+| `completed` | All configured cycles finished and the final checks passed. For N cycles, inspect `cycle-N/maker.md`, `MN.checks`, `MN.diff` and the clone in `repo/`. |
 | `blocked` | A failure requires review or the retry budget ran out. The command exits unsuccessfully and leaves the clone and logs available. |
 
 ### Recovery policy
@@ -203,7 +243,7 @@ The thesis and antithesis are two reasoned positions in the same document. The c
 
 ### Six OpenCode sessions
 
-OpenCode runs one session per phase in each cycle. The model profile assigned to a session can be changed in `sequence`. [MODELS.md](docs/MODELS.md) maps the diagram's areas and the six sessions to illustrative model families and local engines.
+The default two cycles use six OpenCode sessions; N cycles use 3N sessions before retries. OpenCode runs one session per phase in each cycle. The model profile assigned to a session can be changed in `sequence`. [MODELS.md](docs/MODELS.md) maps the diagram's areas and the default six sessions to illustrative model families and local engines.
 
 | Phase | OpenCode agent | Added to the original prompt |
 | --- | --- | --- |
@@ -216,23 +256,23 @@ OpenCode runs one session per phase in each cycle. The model profile assigned to
 
 **I2 is the review.** The first solution becomes a hypothesis to test. I2 can read the updated repository. It sees the changes and results directly, without inheriting the discussion that produced the first plan. If everything works, P2 can prescribe validation alone, and M2 can finish without changing a line. The second cycle still runs to completion.
 
-By default, both Investigation-to-Plan transitions are delegated to the agents. To intervene only after I2, add `--review-second` in a terminal. With the service stopped, you can write a clarification or press Enter to delegate. Only P2 and M2 receive any note you provide.
+By default, Investigation-to-Plan transitions are delegated to the agents. To intervene only after I2, add `--review-second` in a terminal. With the service stopped, you can write a clarification or press Enter to delegate. P2 and M2 receive the note; any later configured cycles retain it as user guidance.
 
 ### What happens when no model is loaded
 
-The sequence `I1 → P1 → M1 → I2 → P2 → M2` is defined in Python. Agents do not select the next phase and are not tasked with replacing the service that is running them.
+The supervisor constructs `I1 → P1 → M1 → … → IN → PN → MN` from the configured number of cycles. Agents do not select the next phase and are not tasked with replacing the service that is running them.
 
 1. The supervisor acquires a per-user lock for the entire run. Before each launch, it checks the configured ports. If a port is occupied, it stops without terminating unrelated processes.
 2. It starts the service in the foreground in a dedicated process group. It loads weights through the engine's own mechanism and checks the available status information. If loading fails or the model's identity remains ambiguous, it interrupts the transition.
 3. It starts a new OpenCode session with an explicit agent and model. It saves the deliverable in the cycle directory.
 4. It shuts down the service's process group and waits for it to disappear. It checks the ports again before proceeding. After a timeout, it can force termination of only the process group it started.
-5. With the service stopped, after each Maker, it calculates the diff and runs the test commands. Failed checks after M1 inform I2. After M2, they cause the run to fail, with no automatic commit or third cycle.
+5. With the service stopped, after each Maker, it calculates the diff and runs the test commands. Intermediate failures inform the next Investigator. Failures after the last configured Maker block the run and any automatic commit. The supervisor never adds an unrequested cycle.
 
-With no retries, the example runs six startups and six shutdowns. The supervisor also restarts oMLX between M1 and I2, and Unsloth between P2 and M2. This prevents reuse of process memory and caches between those phases. Startup and shutdown times can be measured from the log.
+With no retries, the default two cycles run six startups and six shutdowns. Every transition uses a fresh service and agent session, including consecutive assignments to the same engine or model. Startup and shutdown times can be measured from the log.
 
 ### Limiting token use
 
-The supervisor uses management APIs only and sends no warm-up prompt. Each role receives the original request and the directly relevant deliverable. Only I2 receives the raw M1 diff, untracked-file list and checks. SMoA shortens long attachments from the middle, labels excerpts and keeps complete files in the run directory.
+During ordinary phase startup and `probe`, the supervisor uses management APIs only and sends no warm-up prompt. The separately authorized calibration generates test responses. Each role receives the original request and the directly relevant deliverable. Each Investigator after I1 receives the preceding Maker's raw diff, untracked-file list and checks. SMoA shortens long attachments from the middle, labels excerpts and keeps complete files in the run directory.
 
 Set `context_tokens` on a profile when you know its effective context limit. For DwarfStar, SMoA also reads `--ctx` from the launch command and uses the smaller limit. The initial prompt budget is two UTF-8 bytes per context token, or 24 KiB when the window is unknown, with an absolute 96 KiB cap. This heuristic leaves room for tools and replies. Actual tokenization varies. If the required instructions, request and any review note cannot fit, SMoA tries a configured fallback when allowed or blocks the phase.
 
@@ -266,15 +306,15 @@ Weight variants and context length matter as much as the model name when assessi
 python3 smoa.py probe mac.json --out engine-check
 ```
 
-`probe` goes through the same six configurations and shuts down each service without invoking OpenCode, generating text, or modifying a repository. It is optional. With `run`, loading happens at every phase regardless. A successful `probe` verifies service control. OpenCode's behavior must then be tested with a real task.
+`probe` goes through the configured phases (six by default) and shuts down each service without invoking OpenCode, generating text, or modifying a repository. It is optional. With `run`, loading happens at every phase regardless. A successful `probe` verifies service control and recognized Metal evidence. Use the separate calibration to exercise generation and OpenCode on synthetic data.
 
 ## Reading a run's output
 
-`request.md` stores the initial request. `cycle-1/` and `cycle-2/` contain each cycle's three deliverables. `events.jsonl` records phases, profiles, timings, and outcomes. `M1.checks` and `M2.checks` contain individual check results. The log's `failed` field counts failed commands. `M1.diff` and `M2.diff` are cumulative relative to the initial revision. New, untracked files are listed in the corresponding `.untracked` files.
+`request.md` stores the initial request. `cycle-1/` through `cycle-N/` contain each cycle's three deliverables. `events.jsonl` records phases, profiles, timings, and outcomes; `status.json` also records the selected number of cycles. `M1.checks` through `MN.checks` contain individual check results. The log's `failed` field counts failed commands. Maker diffs are cumulative relative to the initial revision. New, untracked files are listed in the corresponding `.untracked` files.
 
 Use trusted configurations and repositories. The clone separates task files but does not isolate processes from the operating system. Limit OpenCode permissions to the project, avoid remote providers, and keep secrets out of prompts, which are passed to the client as process arguments. Retry logs use names such as `P1.attempt-2.client.log`. Recovery runs inside the active supervisor. If the supervisor itself is killed or the machine loses power, inspect the saved clone and logs before starting another run.
 
-**Prototype status.** The menus and installation have been tested in a simulated terminal on Linux. Offline tests used synthetic home directories, histories, and weight files, including a complete two-cycle run with simulated CLIs and services using the generated configuration without changes. Real engines, installed profiles, and actual memory release still need to be tested.
+**Prototype status.** Offline tests use synthetic home directories, histories and weights, including configurable-cycle runs and discovery-to-run integration with simulated CLIs and services. Tests also cover calibration consent, cache invalidation, metadata parsing, backend evidence and external code assertions. They do not validate real engines, model quality or actual memory release. Those still need testing on the intended Mac. Engine versions that do not expose recognized Metal runtime evidence are blocked, including oMLX versions without suitable device metadata.
 
 ## References for checking versions
 

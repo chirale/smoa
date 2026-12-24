@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="1360" height="814" viewBox="0 0 1360 814" role="img" aria-labelledby="ipm-overlay-title ipm-overlay-desc">
-  <title id="ipm-overlay-title">SMoA · Transparent I-P-M model overlay</title>
-  <desc id="ipm-overlay-desc">Place this transparent layer directly over quadrants.svg at the same size and origin. Model assignments aligned with the method diagram on a 1360 by 814 canvas, with the axes crossing at 680, 419. Investigation occupies the lower-left area, moving toward the upper-left findings handoff. Plan occupies the upper-right area. Make occupies the lower-right area. Each model card lists cycle one and cycle two. The dashed review loop returns from the first Make to the second Investigation; the workflow finishes after the second Make.</desc>
+  <title id="ipm-overlay-title">SMoA · Example role assignments overlay, confirmed by the user after benchmarking</title>
+  <desc id="ipm-overlay-desc">Place this layer directly over quadrants.svg at the same size and origin. Replaceable examples illustrate model-to-role logic, not a required model list. Benchmark any supported local model, including uncatalogued models, then confirm or change the proposed roles. This example shows two cycles, the default. Cycle two independently reviews the preceding changes and tests. The axes cross at 680, 419 on a 1360 by 814 canvas.</desc>
   <defs>
     <style>
       #ipm-model-layer text{font-family:"DejaVu Sans",sans-serif;fill:#162f40}
@@ -16,6 +16,11 @@
     <marker id="ipm-finish-arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10Z" fill="#a2491e"/></marker>
   </defs>
   <g id="ipm-model-layer">
+    <rect x="790" y="37" width="520" height="43" rx="10" fill="#eef3f6"/>
+    <text x="1050" y="64" text-anchor="middle" class="ipm-note">EXAMPLE ASSIGNMENTS · 2 CYCLES</text>
+    <rect x="44" y="746" width="1272" height="55" fill="#fafbfa"/>
+    <text x="60" y="768" class="ipm-note">BENCHMARK AVAILABLE MODELS → SUGGEST ROLES → USER CONFIRMS OR CHANGES</text>
+    <text x="60" y="791" class="ipm-engine">Use any supported local model, including models outside the catalog. These names illustrate the role logic.</text>
     <!-- Cover the left edge of the original Plan labels without covering the arc. -->
     <rect x="925" y="154" width="65" height="145" fill="#fafbfa"/>
     <g id="ipm-investigation-card">
@@ -26,8 +31,8 @@
       <text x="363" y="587" class="ipm-engine">Unsloth Studio</text>
       <path d="M363 596H637" stroke="#e1e9e5"/>
       <text x="363" y="616" class="ipm-cycle">CYCLE 2 · REVIEW</text>
-      <text x="363" y="639" class="ipm-model">Google Gemma 4</text>
-      <text x="363" y="660" class="ipm-engine">oMLX</text>
+      <text x="363" y="639" class="ipm-model">Mistral 5 Nano Preview</text>
+      <text x="363" y="660" class="ipm-engine">DwarfStar · independent review</text>
     </g>
     <g id="ipm-plan-card">
       <rect x="990" y="154" width="310" height="218" rx="14" class="ipm-card" stroke="#3855a8"/>
@@ -49,8 +54,8 @@
       <text x="723" y="587" class="ipm-engine">oMLX</text>
       <path d="M723 596H1037" stroke="#eee3dd"/>
       <text x="723" y="616" class="ipm-cycle">CYCLE 2</text>
-      <text x="723" y="639" class="ipm-model">Qwen3-Coder-Next</text>
-      <text x="723" y="660" class="ipm-engine">Unsloth Studio</text>
+      <text x="723" y="639" class="ipm-model">Qwen4-35B-A3B</text>
+      <text x="723" y="660" class="ipm-engine">DwarfStar · fast Maker candidate</text>
     </g>
     <path d="M1122 630V690Q1122 718 1094 718H266Q238 718 238 690V630" fill="none" stroke="#087362" stroke-width="2.5" stroke-dasharray="8 7" stroke-linecap="round" marker-end="url(#ipm-review-arrow)"/>
     <rect x="538" y="705" width="284" height="26" rx="13" fill="#fafbfa"/>

@@ -225,5 +225,14 @@ __marimo__/
 # SMoA local files
 mac.json
 *.discovery.json
+*.calibration.json
+calibration.json
+calibration-reference.json
+calibration-share.json
+calibration-github-prompt.md
+role-results.md
+role-proposal.json
+role-selection.json
+selected-config.json
 prova-ipm/
 ipm-demo/

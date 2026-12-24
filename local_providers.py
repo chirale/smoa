@@ -1,4 +1,4 @@
-"""Static OpenCode provider inventory. No commands, networking or expansion."""
+"""Local OpenCode inventory and on-demand credentials. No commands or networking."""
 from __future__ import annotations
 
 import ipaddress
@@ -126,7 +126,7 @@ def _identifier(value):
             and not re.search(r"(?:^|/)(?:sk-|hf_|gh[pousr]_|github_pat_|xox[baprs]-)", value, re.I))
 
 
-def _entry(raw, version, compatible_only=False):
+def _entry(raw, version, compatible_only=False, credential_path=None):
     """Immediately reduce each source to the fields needed for matching."""
     if not isinstance(raw, dict):
         return {"disabled": True}
@@ -139,11 +139,14 @@ def _entry(raw, version, compatible_only=False):
         result["port"] = None
     elif "baseURL" in options:
         result["port"] = _port(options["baseURL"], compatible_only)
+    if credential_path is not None and isinstance(options, dict) and "apiKey" in options:
+        # Private, short-lived data only. Public inventory never includes it.
+        result["_credential"] = (options["apiKey"], credential_path)
     return result
 
 
-def read(files: list[Path], compatible_only=False) -> list[dict]:
-    """Return candidates, never credentials or launch settings.
+def _read(files: list[Path], compatible_only=False, credentials=False) -> list[dict]:
+    """Merge bounded config data; credentials remain private to this module.
 
     An unreadable file could invalidate a previous endpoint. Discard the
     ambiguous inventory without printing the configuration text.
@@ -177,11 +180,13 @@ def read(files: list[Path], compatible_only=False) -> list[dict]:
                 if providers.get(name, {}).get("version") != version:
                     providers[name] = {"version": version, "models": {}, "engine": _engine(name, None)}
                 current = providers[name]
-                current.update(_entry(raw, version, compatible_only))
+                credential_path = path if credentials else None
+                current.update(_entry(raw, version, compatible_only, credential_path))
                 if "name" in raw:
                     current["engine"] = _engine(name, raw["name"])
                 for model, spec in raw.get("models", {}).items():
-                    current["models"].setdefault(model, {}).update(_entry(spec, version, compatible_only))
+                    current["models"].setdefault(model, {}).update(
+                        _entry(spec, version, compatible_only, credential_path))
 
     result = []
     for name, provider in providers.items():
@@ -197,6 +202,93 @@ def read(files: list[Path], compatible_only=False) -> list[dict]:
                 continue
             port = spec.get("port", provider["port"])
             if port:
-                result.append(dict(provider=name, port=port, model=model,
-                                   server_id=server_id, engine=provider["engine"]))
+                row = dict(provider=name, port=port, model=model,
+                           server_id=server_id, engine=provider["engine"])
+                if credentials:
+                    row["_credential"] = spec.get("_credential", provider.get("_credential"))
+                result.append(row)
     return sorted(result, key=lambda row: (row["provider"], row["model"]))
+
+
+def read(files: list[Path], compatible_only=False) -> list[dict]:
+    """Return candidates only, without expanding or exposing credentials."""
+    return _read(files, compatible_only)
+
+
+_SUBSTITUTION = re.compile(r"\{(env|file):([^{}]+)\}")
+_CREDENTIAL_LIMIT = 8192
+
+
+def _supported_credential(value):
+    if (not isinstance(value, str) or not value.strip() or len(value) > _CREDENTIAL_LIMIT
+            or re.search(r"[\x00-\x1f\x7f]", value)):
+        return False
+    for match in _SUBSTITUTION.finditer(value):
+        kind, target = match.groups()
+        if kind == "env" and not re.fullmatch(r"[A-Za-z_][A-Za-z_0-9]*", target):
+            return False
+        if kind == "file" and not target.strip():
+            return False
+    return not re.search(r"[{}]", _SUBSTITUTION.sub("", value))
+
+
+def _credential_row(files, route):
+    return next((row for row in _read(files, compatible_only=True, credentials=True)
+                 if all(row.get(key) == route.get(key) for key in ("provider", "model", "port"))), None)
+
+
+def credential_reference(files: list[Path], route: dict) -> dict | None:
+    """Persist only where to reread a key, never the key or its expression."""
+    paths = [Path(path).absolute() for path in files]
+    row = _credential_row(paths, route)
+    if row is None or row.get("_credential") is None:
+        return None
+    value, _ = row["_credential"]
+    if not _supported_credential(value):
+        return None
+    return dict(files=[str(path) for path in paths], provider=row["provider"],
+                model=row["model"], port=row["port"])
+
+
+def resolve_credential(reference: dict) -> str:
+    """Resolve in memory after confirming that the saved route is still local."""
+    if (not isinstance(reference, dict) or not _identifier(reference.get("provider"))
+            or "/" in reference["provider"] or not _identifier(reference.get("model"))
+            or type(reference.get("port")) is not int or not 1024 <= reference["port"] <= 65535
+            or not isinstance(reference.get("files"), list) or not reference["files"]
+            or len(reference["files"]) > 128
+            or not all(isinstance(path, str) and Path(path).is_absolute() for path in reference["files"])):
+        raise ValueError("Invalid OpenCode credential reference")
+    row = _credential_row([Path(path) for path in reference["files"]], reference)
+    if row is None or row.get("_credential") is None:
+        raise ValueError("OpenCode credential or matching local route is unavailable; repeat discovery")
+    value, source = row["_credential"]
+    if not _supported_credential(value):
+        raise ValueError("OpenCode apiKey is empty or uses an unsupported value")
+
+    def substitute(match):
+        kind, target = match.groups()
+        if kind == "env":
+            result = os.environ.get(target, "")
+            if not result:
+                raise ValueError("Missing environment variable referenced by OpenCode: " + target)
+            return result
+        try:
+            path = Path(target).expanduser()
+            if not path.is_absolute():
+                path = source.parent / path
+            if not path.is_file():
+                raise ValueError("Missing credential file")
+            with path.open("rb") as stream:
+                raw = stream.read(_CREDENTIAL_LIMIT + 1)
+            if len(raw) > _CREDENTIAL_LIMIT:
+                raise ValueError("Oversized credential file")
+            return raw.decode("utf-8").strip()
+        except (OSError, ValueError, RuntimeError):
+            raise ValueError("OpenCode credential file is unavailable or invalid") from None
+
+    result = _SUBSTITUTION.sub(substitute, value)
+    if (not result.strip() or len(result) > _CREDENTIAL_LIMIT or not result.isascii()
+            or re.search(r"[\x00-\x1f\x7f]", result)):
+        raise ValueError("OpenCode apiKey is empty or invalid")
+    return result

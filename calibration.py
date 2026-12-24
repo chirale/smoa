@@ -157,7 +157,8 @@ def identity(cfg):
                 info = Path(binary).stat()
                 files.append([str(Path(binary).resolve()), info.st_size, info.st_mtime_ns])
         # Exclude transient information added by runtime adapters.
-        settings = {k: v for k, v in profile.items() if not k.startswith("_") and k != "omlx_check_residency"}
+        settings = {k: v for k, v in profile.items()
+                    if not k.startswith("_") and k not in {"omlx_check_residency", "opencode_auth"}}
         items.append({"alias": alias, "profile": settings, "files": files})
     payload = {"protocol": PROTOCOL, "machine": machine(), "profiles": items,
                "settings": cfg.get("calibration", {})}

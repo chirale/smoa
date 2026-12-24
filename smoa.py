@@ -23,6 +23,7 @@ import demo
 import calibration
 import role_selection
 import discovery
+import local_providers
 import installer
 import opencode_client
 import method
@@ -97,10 +98,29 @@ def job(argv, repo, timeout, log, stdin=None, *, monitor=None):
                         proc.stdin.close()
 
 
+def profile_key(p):
+    """Resolve credentials in memory; never add a secret to a saved profile."""
+    if p.get("opencode_auth"):
+        reference = p["opencode_auth"]
+        if (not isinstance(reference, dict) or reference.get("port") != p["port"]
+                or f'{reference.get("provider")}/{reference.get("model")}' != p.get("opencode_model")):
+            raise ValueError("OpenCode credential reference does not match the profile; repeat discovery")
+        return local_providers.resolve_credential(reference)
+    if p.get("key_env"):
+        key = os.getenv(p["key_env"])
+        if not key:
+            raise ValueError("Missing variable " + p["key_env"] + "; configure apiKey in OpenCode or set this variable")
+        if not key.strip() or not key.isascii() or any(ord(char) < 32 or ord(char) == 127 for char in key):
+            raise ValueError("Invalid API key in environment variable " + p["key_env"])
+        return key
+    return None
+
+
 def api(p, path, timeout, data=None):
     headers = {"Accept":"application/json"}
-    if p.get("key_env"):
-        headers["Authorization"] = "Bearer " + os.environ[p["key_env"]]
+    key = profile_key(p)
+    if key:
+        headers["Authorization"] = "Bearer " + key
     con = http.client.HTTPConnection("127.0.0.1", p["port"], timeout=max(.1, timeout))
     try:
         body = None
@@ -411,8 +431,17 @@ def validate_run(cfg, mode, *, all_profiles=False):
             raise ValueError("Specify studio_model_path for loading before OpenCode")
         if p["engine"] == "omlx":
             p["omlx_check_residency"] = True
-        if p.get("key_env") and not os.getenv(p["key_env"]):
-            raise ValueError("Missing variable "+p["key_env"])
+        if p.get("key_env") and not p.get("opencode_auth") and not os.getenv(p["key_env"]):
+            # Existing mac.json / selected-config.json files can reuse OpenCode
+            # without forcing the user through discovery and calibration again.
+            files = local_providers.config_files(Path.home(), Path(cfg.get("repository", Path.cwd())))
+            provider, sep, model = p.get("opencode_model", "").partition("/")
+            if sep:
+                reference = local_providers.credential_reference(
+                    files, {"provider": provider, "model": model, "port": p["port"]})
+                if reference:
+                    p["opencode_auth"] = reference
+        profile_key(p)
         if (mode == "run" or all_profiles) and "/" not in p["opencode_model"]:
             raise ValueError("Specify provider/model for OpenCode")
     # Unused profiles may still be draft entries or point to unrelated ports.
@@ -464,9 +493,13 @@ def service(cfg, alias, prefix, out, emit, mode):
     if mode != "demo":
         thermal.wait_until_cool(cfg.get("thermal_timeout", 300), emit)
     assert_idle(cfg)
+    environment = None
+    if p.get("opencode_auth") and p.get("key_env"):
+        environment = dict(os.environ)
+        environment[p["key_env"]] = profile_key(p)
     with (out / (prefix+".server.log")).open("wb") as stream:
         proc = sp.Popen(p["start"], stdin=sp.DEVNULL, stdout=stream, stderr=sp.STDOUT,
-                        cwd=p.get("cwd",str(out)), start_new_session=True)
+                        cwd=p.get("cwd",str(out)), start_new_session=True, env=environment)
         try:
             emit("start", alias=alias, engine=p["engine"], pid=proc.pid)
             try:

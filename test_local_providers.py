@@ -6,7 +6,7 @@ import tempfile
 import unittest
 from unittest.mock import patch
 
-from local_providers import config_files, read
+from local_providers import config_files, credential_reference, read, resolve_credential
 
 
 def provider(url, **models):
@@ -96,6 +96,95 @@ class LocalProvidersTest(unittest.TestCase):
         self.config({"providers":{"omlx":provider("http://localhost:8000/v1", b={})}})
         self.config('{"providers": /*')
         self.assertEqual(read(self.files), [])
+
+    def test_credentials_are_referenced_and_reread_without_inventory_leaks(self):
+        path = self.config({"provider": {"omlx": {
+            "options": {"baseURL": "http://localhost:8123/v1", "apiKey": "first-private-key"},
+            "models": {"coder": {}}}}})
+        route = read(self.files, compatible_only=True)[0]
+        reference = credential_reference(self.files, route)
+        self.assertEqual(reference, dict(files=[str(path.absolute())], provider="omlx", model="coder", port=8123))
+        self.assertNotIn("first-private-key", json.dumps([reference, route]))
+        self.assertEqual(resolve_credential(reference), "first-private-key")
+        path.write_text(path.read_text().replace("first-private-key", "rotated-private-key"))
+        self.assertEqual(resolve_credential(reference), "rotated-private-key")
+
+    def test_credentials_follow_provider_and_model_overrides(self):
+        self.config({"providers": {"omlx": {
+            "settings": {"baseURL": "http://localhost:8123/v1", "apiKey": "provider-private"},
+            "models": {"coder": {"settings": {"apiKey": "model-private"}}, "review": {}}}}})
+        self.config({"providers": {"omlx": {"settings": {"apiKey": "overridden-private"}}}})
+        routes = read(self.files, compatible_only=True)
+        keys = {route["model"]: resolve_credential(credential_reference(self.files, route)) for route in routes}
+        self.assertEqual(keys, {"coder": "model-private", "review": "overridden-private"})
+        self.assertNotIn("private", json.dumps(routes))
+
+    def test_env_reference_requires_only_the_declared_variable(self):
+        self.config({"provider": {"omlx": {
+            "options": {"baseURL": "http://localhost:8123/v1", "apiKey": "{env:LOCAL_MODEL_KEY}"},
+            "models": {"coder": {}}}}})
+        reference = credential_reference(self.files, read(self.files)[0])
+        with patch.dict(os.environ, {}, clear=True):
+            with self.assertRaisesRegex(ValueError, "LOCAL_MODEL_KEY"):
+                resolve_credential(reference)
+            os.environ["LOCAL_MODEL_KEY"] = "environment-private"
+            self.assertEqual(resolve_credential(reference), "environment-private")
+            self.assertNotIn("environment-private", json.dumps(reference))
+
+    def test_file_reference_resolves_against_defining_config(self):
+        folder = self.home / "nested"
+        folder.mkdir()
+        (folder / "key.txt").write_text("file-private\n")
+        self.config({"providers": {"omlx": {
+            "settings": {"baseURL": "http://localhost:8123/v1", "apiKey": "{file:./key.txt}"},
+            "models": {"coder": {}}}}}, "nested/opencode.json")
+        self.config({"providers": {"omlx": {"models": {"coder": {"name": "Friendly"}}}}})
+        reference = credential_reference(self.files, read(self.files)[0])
+        self.assertEqual(resolve_credential(reference), "file-private")
+        (folder / "key.txt").unlink()
+        with self.assertRaisesRegex(ValueError, "credential file is unavailable"):
+            resolve_credential(reference)
+
+    def test_credentials_are_not_used_after_route_changes_or_disabling(self):
+        original = {"provider": {"omlx": {
+            "options": {"baseURL": "http://localhost:8123/v1", "apiKey": "never-echo-private"},
+            "models": {"coder": {}}}}}
+        path = self.config(original)
+        reference = credential_reference(self.files, read(self.files)[0])
+        for endpoint in ("http://localhost:8124/v1", "https://cloud.example:443/v1"):
+            modified = json.loads(json.dumps(original))
+            modified["provider"]["omlx"]["options"]["baseURL"] = endpoint
+            path.write_text(json.dumps(modified))
+            with self.assertRaisesRegex(ValueError, "matching local route") as error:
+                resolve_credential(reference)
+            self.assertNotIn("never-echo-private", str(error.exception))
+        original["disabled_providers"] = ["omlx"]
+        path.write_text(json.dumps(original))
+        with self.assertRaisesRegex(ValueError, "matching local route"):
+            resolve_credential(reference)
+
+    def test_invalid_missing_and_header_unsafe_credentials(self):
+        raw = {"provider": {"omlx": {"options": {"baseURL": "http://localhost:8123/v1"},
+                                      "models": {"coder": {}}}}}
+        path = self.config(raw)
+        route = read(self.files)[0]
+        self.assertIsNone(credential_reference(self.files, route))
+        for key in (None, {}, "", "{unsupported:private}", "private\nheader"):
+            raw["provider"]["omlx"]["options"]["apiKey"] = key
+            path.write_text(json.dumps(raw))
+            self.assertIsNone(credential_reference(self.files, route))
+        raw["provider"]["omlx"]["options"]["apiKey"] = "{env:LOCAL_MODEL_KEY}"
+        path.write_text(json.dumps(raw))
+        reference = credential_reference(self.files, route)
+        for key in ("private\nheader", "private\u2603"):
+            with patch.dict(os.environ, {"LOCAL_MODEL_KEY": key}):
+                with self.assertRaisesRegex(ValueError, "empty or invalid") as error:
+                    resolve_credential(reference)
+                self.assertNotIn(key, str(error.exception))
+        path.write_text('{"provider": "never-echo-private')
+        with self.assertRaisesRegex(ValueError, "matching local route") as error:
+            resolve_credential(reference)
+        self.assertNotIn("never-echo-private", str(error.exception))
 
 
 if __name__ == "__main__":

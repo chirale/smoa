@@ -258,6 +258,67 @@ def choose(alias, engine, weights, routes, hints, chosen, binding):
     return m,r,pool,available,"incomplete"
 
 
+def _candidate_menu(title, rows, label):
+    print(f"\n{title}", file=sys.stderr)
+    for index, row in enumerate(rows, 1):
+        print(f"  {index}  {label(row)}", file=sys.stderr)
+    print("  0  Leave this profile incomplete [Enter]", file=sys.stderr)
+    while True:
+        print("Choice [0] > ", end="", file=sys.stderr, flush=True)
+        try:
+            answer = input().strip()
+        except EOFError:
+            return None
+        if answer in ("", "0"):
+            return None
+        if re.fullmatch(r"[0-9]+", answer) and 1 <= int(answer) <= len(rows):
+            return rows[int(answer) - 1]
+        print(f"Choose a number from 0 to {len(rows)}.", file=sys.stderr)
+
+
+def choose_interactive(alias, engine, weights, routes, hints, chosen, binding):
+    """Resolve ambiguous candidates only through explicit terminal choices."""
+    result = choose(alias, engine, weights, routes, hints, chosen, binding)
+    model, route, pool, available, match = result
+    if model is not None and route is not None:
+        return result
+    if model is None and len(pool) > 1 and not chosen:
+        def weight_label(row):
+            detail = row.get("format", "unknown format")
+            size = row.get("bytes")
+            if isinstance(size, int) and size >= 0:
+                detail += f", {size / 1024**3:.2f} GiB"
+            return f'{row["path"]} ({detail})'
+        selected = _candidate_menu(f"Multiple model weights for {alias}. Select the variant to use:",
+                                   pool, weight_label)
+        if selected is None:
+            return result
+        chosen = selected["path"]
+        result = choose(alias, engine, weights, routes, hints, chosen, binding)
+        model, route, pool, available, match = result
+    if route is None and len(available) > 1 and not binding:
+        selected = _candidate_menu(f"Multiple OpenCode routes for {alias}. Select the route to use:",
+                                   available, lambda row: f'{oc_key(row)} (model {row["server_id"]}, port {row["port"]})')
+        if selected is None:
+            return result
+        binding = oc_key(selected)
+        result = choose(alias, engine, weights, routes, hints, chosen, binding)
+        model, route, pool, available, match = result
+    if match == "needs confirmation" and model is not None and len(available) == 1:
+        candidate = available[0]
+        print(f'\nWeights: {model["path"]}\nOpenCode: {oc_key(candidate)} '
+              f'(model {candidate["server_id"]}, port {candidate["port"]})\n'
+              "The identifiers differ. Confirm that these refer to the same model variant.\n"
+              "Use this pair? [y/N] > ", end="", file=sys.stderr, flush=True)
+        try:
+            answer = input().strip().casefold()
+        except EOFError:
+            return result
+        if answer in ("y", "yes"):
+            return choose(alias, engine, weights, routes, hints, model["path"], oc_key(candidate))
+    return result
+
+
 def discover_checks(repo, options):
     if options:
         cmds = [shlex.split(s) for s in options]
@@ -392,7 +453,10 @@ def discover(args):
 
     for alias,p in cfg["profiles"].items():
         engine = p["engine"]
-        m,r,models,possible,match = choose(alias,engine,weights,routes,hints,chosen.get(alias),bindings.get(alias))
+        # A new selection must not inherit credentials for an old route.
+        p.pop("opencode_auth", None)
+        chooser = choose_interactive if sys.stdin.isatty() and not getattr(args, "inventory_only", False) else choose
+        m,r,models,possible,match = chooser(alias,engine,weights,routes,hints,chosen.get(alias),bindings.get(alias))
         info=report["profiles"][alias]={
             "match":match,"candidates":[x["path"] for x in models],
             "routes":[oc_key(x) for x in possible],"missing":[]}
@@ -415,6 +479,9 @@ def discover(args):
         p["port"]=port
         if r:
             p.update(model=r["server_id"],opencode_model=oc_key(r))
+            credential = local_providers.credential_reference(configs, r)
+            if credential:
+                p["opencode_auth"] = credential
         else:
             p["model"]=p["opencode_model"]="CHANGE_ROUTE_"+alias
         p["opencode_bin"]=bins["opencode"] or "CHANGE_OPENCODE_BIN"
@@ -439,9 +506,18 @@ def discover(args):
             if bins[engine]:
                 p["cwd"]=str(Path(exe).resolve().parent)
             p["start"]=[exe,"-m",m["path"] if m else "CHANGE_GGUF",*common,"--ctx",str(context)]
-    report["required_env"] = sorted({p["key_env"] for p in cfg["profiles"].values() if p.get("key_env")})
+    report["required_env"] = sorted({p["key_env"] for p in cfg["profiles"].values()
+                                     if p.get("key_env") and not p.get("opencode_auth")})
     report["env_missing"] = [k for k in report["required_env"] if not os.getenv(k)]
-    report["configured"] = (not report["missing"] and all(not row["missing"] for row in report["profiles"].values()))
+    report["auth_missing"] = {}
+    for alias, p in cfg["profiles"].items():
+        if p.get("opencode_auth"):
+            try:
+                local_providers.resolve_credential(p["opencode_auth"])
+            except ValueError as exc:
+                report["auth_missing"][alias] = str(exc)
+    report["configured"] = (not report["missing"] and not report["auth_missing"]
+                            and all(not row["missing"] for row in report["profiles"].values()))
     report["roles_assigned"] = bool(cfg.get("sequence"))
     return cfg,report
 
@@ -490,6 +566,8 @@ def publish(target,details,cfg,report):
         print(f"Multiple executables for {engine}; choose --bin {engine}=PATH:", ", ".join(paths))
     if report["env_missing"]:
         print("Environment variables to set before probing", ", ".join(report["env_missing"]))
+    for alias, problem in report.get("auth_missing", {}).items():
+        print(f"OpenCode credentials for {alias}: {problem}")
     print("Configuration generated" if report["configured"] else "Incomplete draft",target)
     print("Inventory and diagnostics",details)
     if report["configured"]:

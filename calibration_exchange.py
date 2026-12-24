@@ -20,7 +20,7 @@ PROJECT = "https://github.com/chirale/smoa"
 _VERSION = r"v?[0-9]+(?:\.[0-9]+){0,3}(?:[-+][A-Za-z0-9][A-Za-z0-9.-]{0,40})?"
 _REPOSITORY = r"[A-Za-z0-9][A-Za-z0-9_.-]{0,95}/[A-Za-z0-9][A-Za-z0-9_.-]{0,159}"
 _PROFILE_FIELDS = {
-    "engine", "backend", "port", "model", "opencode_model", "key_env", "start", "cwd",
+    "engine", "backend", "port", "model", "opencode_model", "key_env", "opencode_auth", "start", "cwd",
     "studio_model_path", "model_path", "omlx_check_residency", "context_tokens", "opencode_bin",
     "model_repository", "model_revision", "engine_version", "opencode_version",
 }

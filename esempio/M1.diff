@@ -1,0 +1,13 @@
+diff --git a/mapper.py b/mapper.py
+index 1eb2ff3..5cc6f2a 100644
+--- a/mapper.py
++++ b/mapper.py
+@@ -3,7 +3,7 @@
+ 
+ def export_json(event):
+     duration = event.get("duration")
+-    return {"duration": duration} if duration else {}
++    return {"duration": duration} if duration is not None else {}
+ 
+ 
+ def export_csv(event):

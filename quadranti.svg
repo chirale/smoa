@@ -1,0 +1,68 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1360" height="814" viewBox="0 0 1360 814" role="img" aria-labelledby="tit desc">
+  <title id="tit">SMoA · Una parabola per ogni ciclo IPM</title>
+  <desc id="desc">Asse X dal descrittivo al prescrittivo, asse Y dall'analitico al sintetico. L'Investigator passa dal III al II quadrante. Il Planner rilegge l'indagine nel II e formula il piano nel I. Il Maker passa al IV in una nuova chat Build. Il secondo ciclo parte dal risultato del primo.</desc>
+  <defs>
+    <pattern id="grid" width="24" height="24" patternUnits="userSpaceOnUse"><circle cx="2" cy="2" r="1.15" fill="#dbe1e6"/></pattern>
+    <style>
+      text {font-family:"DejaVu Sans",sans-serif;fill:#162f40}
+      .k{font-weight:bold;font-size:17px;letter-spacing:1.75px}
+      .axis{font-size:18px;font-weight:bold;letter-spacing:2px;fill:#596c77}
+      .h{font-weight:bold;font-size:25px}
+      .d{font-size:20px;fill:#334d5e}
+      .mono{font-size:19px;font-family:"DejaVu Sans Mono",monospace}
+      .i{fill:#087362}.p{fill:#3855a8}.m{fill:#a2491e}
+      .q{fill:#fff;font-size:23px;font-weight:bold;text-anchor:middle}
+      .path{stroke-width:6;fill:none;stroke-linecap:round}
+    </style>
+  </defs>
+  <rect width="1360" height="814" fill="#fafbfa"/>
+  <rect x="36" y="106" width="1288" height="615" fill="url(#grid)"/>
+  <text x="54" y="66" font-size="35" font-weight="bold">SMoA</text>
+  <text x="210" y="66" font-size="30">La parabola di ciascun ciclo</text>
+  <text x="1306" y="64" class="k" text-anchor="end">OPENCODE   /   2 CICLI IPM</text>
+  <path d="M54 94H1306 M54 734H1306" stroke="#bfcbd1" stroke-width="1.5"/>
+  <path d="M680 663V150M60 419H1300" stroke="#8da1aa" stroke-width="2"/>
+  <path d="M673 156L680 142L687 156M1292 412L1306 419L1292 426" fill="#8da1aa"/>
+  <text x="680" y="132" class="axis" text-anchor="middle">SINTETICO</text>
+  <text x="680" y="695" class="axis" text-anchor="middle">ANALITICO</text>
+  <text x="60" y="401" class="axis">DESCRITTIVO</text>
+  <text x="1300" y="401" class="axis" text-anchor="end">PRESCRITTIVO</text>
+  <path class="path" stroke="#087362" d="M238 615 Q359.55 372.45 481.1 263.3025"/>
+  <path class="path" stroke="#3855a8" d="M481.1 263.3025 Q680 84.6975 878.9 263.3025"/>
+  <path class="path" stroke="#a2491e" d="M878.9 263.3025 Q1000.45 372.45 1122 615"/>
+  <g fill="#087362" transform="translate(321 465) rotate(-58.3)"><path d="M15 0 L-12 -11 L-7 0 L-12 11Z"/></g>
+  <g fill="#3855a8" transform="translate(728 179.2) rotate(12)"><path d="M15 0 L-12 -11 L-7 0 L-12 11Z"/></g>
+  <g fill="#a2491e" transform="translate(1039 465) rotate(58.3)"><path d="M15 0 L-12 -11 L-7 0 L-12 11Z"/></g>
+  <g stroke="#fafbfa" stroke-width="5">
+    <circle cx="238" cy="615" r="32" fill="#087362"/>
+    <circle cx="481.1" cy="263.3" r="32" fill="#3855a8"/>
+    <circle cx="878.9" cy="263.3" r="32" fill="#3855a8"/>
+    <circle cx="1122" cy="615" r="32" fill="#a2491e"/>
+  </g>
+  <g class="q">
+    <text class="q" x="238" y="623">III</text>
+    <text class="q" x="481.1" y="271.3">II</text>
+    <text class="q" x="878.9" y="271.3">I</text>
+    <text class="q" x="1122" y="623">IV</text>
+  </g>
+  <text x="60" y="185" class="k p">INVESTIGATOR → PLANNER</text>
+  <text x="60" y="224" class="h">Quadro conoscitivo</text>
+  <text x="60" y="257" class="d">Ricomporre le evidenze</text>
+  <text x="60" y="286" class="d">e riesaminarle criticamente.</text>
+  <text x="60" y="327" class="mono i">investigation.md</text>
+  <text x="939" y="185" class="k p">PLANNER</text>
+  <text x="939" y="224" class="h">Sintesi progettuale</text>
+  <text x="939" y="257" class="d">Decidere cosa realizzare</text>
+  <text x="939" y="286" class="d">e come verificarlo.</text>
+  <text x="1015" y="327" class="mono p">plan.md</text>
+  <text x="347" y="516" class="k i">INVESTIGATOR</text>
+  <text x="347" y="555" class="h">Tesi e antitesi</text>
+  <text x="347" y="588" class="d">Scomporre il problema</text>
+  <text x="347" y="617" class="d">in domande verificabili.</text>
+  <text x="724" y="516" class="k m">MAKER · NUOVA CHAT BUILD</text>
+  <text x="724" y="555" class="h">Attuazione e prova</text>
+  <text x="724" y="588" class="d">Scomporre il piano in azioni</text>
+  <text x="724" y="617" class="d">e misurarne gli effetti.</text>
+  <text x="54" y="783" class="k i">DA M1 A I2</text>
+  <text x="229" y="783" class="d">Il secondo ciclo riparte dalla richiesta originale, dalle modifiche e dagli esiti dei test.</text>
+</svg>

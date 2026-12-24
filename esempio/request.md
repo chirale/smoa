@@ -1,0 +1,1 @@
+Conservare duration=0 nei due esportatori. Omettere null e campo assente.

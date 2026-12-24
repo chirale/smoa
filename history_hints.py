@@ -1,0 +1,201 @@
+"""Indizi da file di cronologia indicati dal chiamante. Nessuna shell o ricerca in PATH."""
+
+from pathlib import Path
+import os
+import re
+import shlex
+import stat
+
+
+_ZSH = re.compile(r"^:\s*\d+:\d+;\s*")
+_ASSIGN = re.compile(r"[A-Za-z_][A-Za-z_0-9]*=")
+_MODEL_ID = re.compile(r"[A-Za-z0-9_][A-Za-z0-9_.:+-]*(?:/[A-Za-z0-9_][A-Za-z0-9_.:+-]*)*")
+_SECRET = re.compile(r"(?:^|/)(?:sk-|hf_|gh[pousr]_|github_pat_|xox[baprs]-|AKIA)", re.I)
+_MAX = 16384
+# Sottocomandi espliciti. Un nome citato in un altro comando non è un avvio.
+_FORMS = {
+    "unsloth": (("studio",), ("start", "opencode")),
+    "omlx": (("serve",),),
+    "ds4-server": ((),),
+    "opencode": (("run",), ()),
+}
+_FIELDS = {
+    "--port": "port", "-p": "port",
+    "--model-dir": "model_dir", "--model": "model", "-m": "model",
+    "--ctx": "ctx", "--ctx-size": "ctx", "--context-length": "ctx",
+    "--max-context-length": "ctx", "--max-seq-length": "ctx", "-c": "ctx",
+}
+# Saltare anche il valore. Potrebbe assomigliare a un'opzione.
+_SKIP_VALUE = {
+    "--host", "-H", "--api-key", "--token", "--password", "--key", "--auth",
+    "--prompt", "--title", "--agent", "--session", "--variant", "--file", "-f",
+    "--log-level", "--format", "--config", "--threads", "-t",
+}
+
+
+def _unfinished(text):
+    """Evita che un frammento di prompt o script venga letto come nuovo comando."""
+    first, _, _ = text.partition("\n")
+    here = re.search(r"""<<-?\s*['"]?([A-Za-z_]\w*)['"]?\s*$""", first)
+    if here:
+        return text.rsplit("\n", 1)[-1].strip() != here[1]
+    if text.rstrip().endswith(("|", "&&")) or text.count("\x60") % 2:
+        return True
+    if text.count("(") > text.count(")"):
+        return True
+    if "'" in text or '"' in text:
+        try:
+            shlex.split(text, comments=True)
+        except ValueError:
+            return True
+    return False
+
+
+def _records(file: Path):
+    """Legge solo file regolari, escludendo link, dispositivi e pipe."""
+    if not stat.S_ISREG(file.lstat().st_mode):
+        return
+    fd = os.open(file, os.O_RDONLY | os.O_NONBLOCK | os.O_NOFOLLOW)
+    with os.fdopen(fd, encoding="utf-8", errors="replace") as stream:
+        if not stat.S_ISREG(os.fstat(fd).st_mode):
+            return
+        pending = ""
+        for line in stream:
+            line = line.rstrip("\n")
+            if _ZSH.match(line) or re.fullmatch(r"#\d+", line):
+                pending = ""
+                line = _ZSH.sub("", line, count=1)
+            if not pending and line.lstrip().startswith("#"):
+                continue
+            continued = line.endswith("\\")
+            if len(pending) <= _MAX:
+                pending += line[:-1] if continued else line
+            if continued:
+                continue
+            if len(pending) <= _MAX and _unfinished(pending):
+                pending += "\n"
+                continue
+            if len(pending) <= _MAX and "\ufffd" not in pending and "\n" not in pending:
+                yield pending
+            pending = ""
+
+
+def _absolute(value, home, cwd=None):
+    """Espansione lessicale limitata. Non consultare ambiente, home reali o filesystem."""
+    if not value or value.startswith("-") or _SECRET.search(value):
+        return None
+    root, _, tail = value.partition("/")
+    if root in {"~", "$HOME", "${HOME}"}:
+        value = str(home / tail.lstrip("/"))
+    if value.startswith("~") or re.search(r"[\x00-\x1f$*?{}\[\]<>|;&\x60]|://", value):
+        return None
+    path = Path(value)
+    if not path.is_absolute():
+        if not cwd:
+            return None
+        path = Path(cwd) / path
+    return os.path.normpath(path)
+
+
+def _options(args, engine):
+    words = iter(args)
+    for word in words:
+        if word == "--" or not word.startswith("-"):
+            break  # Inizio degli argomenti liberi, incluso il testo di un prompt.
+        name, sep, value = word.partition("=")
+        if name in _SKIP_VALUE:
+            if not sep:
+                next(words, None)
+            continue
+        key = _FIELDS.get(name)
+        if not key:
+            continue
+        if engine == "opencode" and key != "model":
+            continue
+        if not sep:
+            value = next(words, "")
+        if value and not value.startswith("-"):
+            yield key, value
+
+
+def _hint(command, home):
+    if not any(binary in command for binary in _FORMS):
+        return None
+    # Evitare espressioni dinamiche e combinazioni di comandi anche se quotate.
+    if re.search(r"[;|<>()\x60\x00-\x08\x0b-\x1f]", command):
+        return None
+    try:
+        lexer = shlex.shlex(command, posix=True, punctuation_chars="&")
+        lexer.whitespace_split = True
+        words = list(lexer)
+    except ValueError:
+        return None
+    cwd = None
+    if len(words) >= 4 and words[0] == "cd" and words[2] == "&&":
+        cwd = _absolute(words[1], home)
+        if not cwd:
+            return None
+        words = words[3:]
+    if any("&" in word for word in words):
+        return None
+    index = 0
+    while index < len(words) and _ASSIGN.match(words[index]):
+        if words[index].startswith("HOME="):
+            return None
+        index += 1
+    if index == len(words):
+        return None
+    exe, *args = words[index:]
+    name = Path(exe).name
+    if name not in _FORMS:
+        return None
+    for prefix in _FORMS[name]:
+        if args[:len(prefix)] == list(prefix):
+            args = args[len(prefix):]
+            break
+    else:
+        return None
+    if args and not args[0].startswith("-"):
+        return None
+    engine = "dwarfstar" if name == "ds4-server" else name
+    hint = {"engine": engine, "exe": _absolute(exe, home, cwd) if "/" in exe else name}
+    if not hint["exe"]:
+        hint["exe"] = name
+    if cwd:
+        hint["cwd"] = cwd
+    for key, value in _options(args, engine):
+        if key in {"port", "ctx"}:
+            limit = 65535 if key == "port" else 2**31 - 1
+            if re.fullmatch(r"[0-9]{1,10}", value) and 0 < int(value) <= limit:
+                hint[key] = int(value)
+        elif key == "model_dir" and engine == "omlx":
+            path = _absolute(value, home, cwd)
+            if path:
+                hint[key] = path
+        elif key == "model" and not _SECRET.search(value):
+            hint.pop("model_id", None)
+            hint.pop("model_path", None)
+            if (engine == "dwarfstar" or value.startswith(("/", "~", "$", "./", "../"))
+                    or (engine != "opencode" and value.lower().endswith((".gguf", ".safetensors")))):
+                path = _absolute(value, home, cwd)
+                if path and engine != "opencode":
+                    hint["model_path"] = path
+            elif _MODEL_ID.fullmatch(value):
+                hint["model_id"] = value
+    return hint
+
+
+def collect(files: list[Path], home: Path) -> list[dict]:
+    """Ordine dei file ricevuti e, in ciascun file, delle righe dalla prima all'ultima."""
+    if not home.is_absolute():
+        raise ValueError("È richiesta una home assoluta")
+    hints = []
+    for file in files:
+        try:
+            for record in _records(file):
+                hint = _hint(record, home)
+                if hint:
+                    hints.append(hint)
+        except OSError:
+            continue
+    return hints

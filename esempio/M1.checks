@@ -1,0 +1,8 @@
+Verifica 1, exit 1
+OK JSON · zero
+OK JSON · null
+OK JSON · assente
+KO CSV · zero (atteso {'duration': 0}, ottenuto {})
+OK CSV · null
+OK CSV · assente
+

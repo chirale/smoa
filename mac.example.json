@@ -1,0 +1,112 @@
+{
+  "repository": "/CHANGE_REPOSITORY",
+  "checks": [
+    [
+      "python3",
+      "-m",
+      "pytest",
+      "-q"
+    ]
+  ],
+  "commit_paths": [],
+  "load_timeout": 600,
+  "stop_timeout": 30,
+  "agent_timeout": 1800,
+  "test_timeout": 300,
+  "sequence": {
+    "I1": "U_MG15",
+    "P1": "D_M5N",
+    "M1": "X_I2M",
+    "I2": "X_G4",
+    "P2": "U_MG15",
+    "M2": "U_QCN"
+  },
+  "profiles": {
+    "U_MG15": {
+      "engine": "unsloth",
+      "port": 8888,
+      "model": "CHANGE_ID_U_MG15",
+      "opencode_model": "unsloth/CHANGE_ID_U_MG15",
+      "key_env": "UNSLOTH_API_KEY",
+      "start": [
+        "unsloth",
+        "studio",
+        "-H",
+        "127.0.0.1",
+        "-p",
+        "8888"
+      ],
+      "studio_model_path": "/CHANGE_FILE_U_MG15"
+    },
+    "D_M5N": {
+      "engine": "dwarfstar",
+      "port": 8100,
+      "model": "CHANGE_ID_D_M5N",
+      "opencode_model": "dwarfstar/CHANGE_ID_D_M5N",
+      "cwd": "/CHANGE_DS4_DIR",
+      "start": [
+        "./ds4-server",
+        "-m",
+        "/CHANGE_NANO_GGUF",
+        "--host",
+        "127.0.0.1",
+        "--port",
+        "8100",
+        "--ctx",
+        "8192"
+      ]
+    },
+    "X_I2M": {
+      "engine": "omlx",
+      "port": 8000,
+      "model": "CHANGE_ID_X_I2M",
+      "opencode_model": "omlx/CHANGE_ID_X_I2M",
+      "key_env": "OMLX_API_KEY",
+      "start": [
+        "omlx",
+        "serve",
+        "--headless",
+        "--host",
+        "127.0.0.1",
+        "--port",
+        "8000",
+        "--model-dir",
+        "/CHANGE_MLX_DIR"
+      ]
+    },
+    "X_G4": {
+      "engine": "omlx",
+      "port": 8000,
+      "model": "CHANGE_ID_X_G4",
+      "opencode_model": "omlx/CHANGE_ID_X_G4",
+      "key_env": "OMLX_API_KEY",
+      "start": [
+        "omlx",
+        "serve",
+        "--headless",
+        "--host",
+        "127.0.0.1",
+        "--port",
+        "8000",
+        "--model-dir",
+        "/CHANGE_MLX_DIR"
+      ]
+    },
+    "U_QCN": {
+      "engine": "unsloth",
+      "port": 8888,
+      "model": "CHANGE_ID_U_QCN",
+      "opencode_model": "unsloth/CHANGE_ID_U_QCN",
+      "key_env": "UNSLOTH_API_KEY",
+      "start": [
+        "unsloth",
+        "studio",
+        "-H",
+        "127.0.0.1",
+        "-p",
+        "8888"
+      ],
+      "studio_model_path": "/CHANGE_FILE_U_QCN"
+    }
+  }
+}

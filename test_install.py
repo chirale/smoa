@@ -1,0 +1,127 @@
+"""Installazione in una home temporanea. Le connessioni ai motori sono sempre escluse."""
+from pathlib import Path
+import contextlib
+import io
+import json
+import os
+import pty
+import subprocess as sp
+import sys
+import tempfile
+import unittest
+from unittest.mock import patch
+
+import installer
+import smoa
+
+
+class InstallTest(unittest.TestCase):
+    def setUp(self):
+        root=Path(self.enterContext(tempfile.TemporaryDirectory())).resolve()
+        self.home = root/"account di prova"
+        self.repo = root/"progetto locale"
+        self.home.mkdir()
+        (self.repo/".git").mkdir(parents=True)
+        self.enterContext(contextlib.chdir(root))
+        self.enterContext(patch.dict(os.environ, {"HOME":str(self.home),"PATH":"/usr/bin:/bin",
+                                                 "PYTHONDONTWRITEBYTECODE":"1"}, clear=True))
+        self.addCleanup(os.umask,os.umask(0o077))
+        (self.home/".zsh_history").write_text("omlx serve --port 8894 --api-key NO_SECRETS\n")
+        self.target=installer.config_path()
+        self.details=self.target.with_name("mac.discovery.json")
+        self.dest,self.launcher=installer.locations()
+
+    def install(self,keys,*options):
+        with contextlib.ExitStack() as stack:
+            master,slave=pty.openpty()
+            stack.callback(os.close,master)
+            stack.callback(os.close,slave)
+            os.write(master,keys.encode())
+            return sp.run([sys.executable,"-B",str(smoa.ROOT/"smoa.py"),"install",*options],
+                          stdin=slave, capture_output=True,text=True,timeout=10)
+
+    def test_enter_auto_and_reinstall(self):
+        result=self.install("\n"+str(self.repo)+"\n")
+        self.assertEqual(result.returncode,0,result.stderr)
+        self.assertIn("cronologia",result.stderr)
+        self.assertEqual(json.loads(self.target.read_text())["repository"],str(self.repo))
+        self.assertEqual(json.loads(self.details.read_text())["history_mode"],"esclusa")
+        self.assertTrue(os.access(self.launcher,os.X_OK))
+        self.assertEqual(self.target.stat().st_mode & 0o777, 0o600)
+        help_run=sp.run([self.launcher,"--help"],capture_output=True,timeout=5,text=True)
+        self.assertEqual(help_run.returncode,0,help_run.stderr)
+        self.assertIn("discover",help_run.stdout)
+        before=self.details.read_bytes()
+        self.target.write_text('{"custom":true}')
+        again=self.install("2\n")
+        self.assertEqual(again.returncode,0,again.stderr)
+        self.assertEqual(self.target.read_text(),'{"custom":true}')
+        self.assertEqual(self.details.read_bytes(),before)
+        self.assertNotIn("Come vuoi",again.stderr)
+
+    def test_optin_and_no_future_permission(self):
+        result=self.install("9\n2\n","--repo",self.repo)
+        self.assertEqual(result.returncode,0,result.stderr)
+        self.assertIn("Scegli 1",result.stderr)
+        info=json.loads(self.details.read_text())
+        self.assertEqual(info["matches_by_service"],{"omlx":1})
+        self.assertNotIn("NO_SECRETS",self.details.read_text()+self.target.read_text())
+        inv=sp.run([self.launcher,"discover","--inventory-only"],stdin=sp.DEVNULL,
+                   capture_output=True,text=True,timeout=5)
+        self.assertEqual(inv.returncode,0,inv.stderr)
+        self.assertEqual(json.loads(inv.stdout)["history_mode"],"esclusa")
+
+    def test_cancel_before_scan(self):
+        result=self.install("0\n")
+        self.assertEqual(result.returncode,0)
+        self.assertFalse(any(p.exists() for p in (self.target,self.details,self.launcher,self.dest)))
+
+    def test_non_interactive_optout(self):
+        proc=sp.run([sys.executable,"-B",str(smoa.ROOT/"smoa.py"),"install","--repo",str(self.repo)],
+                    input="2\n",capture_output=True,text=True,timeout=10)
+        self.assertEqual(proc.returncode,0,proc.stderr)
+        self.assertEqual(json.loads(self.details.read_text())["history_files"],0)
+
+    def test_does_not_replace_other_program(self):
+        self.launcher.parent.mkdir(parents=True)
+        self.launcher.write_text("altro comando")
+        result=self.install("1\n")
+        self.assertNotEqual(result.returncode,0)
+        self.assertEqual(self.launcher.read_text(),"altro comando")
+        self.assertFalse(self.target.exists())
+
+    def test_resolution_without_history(self):
+        # Due casi Mac in cui la configurazione sostituisce le indicazioni della history.
+        ds=self.home/"Developer/ds4"
+        (ds/"gguf").mkdir(parents=True)
+        (ds/"ds4-server").write_text("simulato")
+        (ds/"ds4-server").chmod(0o700)
+        (ds/"gguf/Mistral-5-Nano.gguf").write_bytes(b"GGUF"+bytes(80))
+        bin_dir=self.home/".local/bin"
+        bin_dir.mkdir(parents=True)
+        (bin_dir/"ds4-server").symlink_to(ds/"ds4-server")
+        root=self.home/"custom-mlx"
+        model=root/"mlx-community/Inkling-2-Mini"
+        model.mkdir(parents=True)
+        (model/"config.json").write_text("{}")
+        (model/"model.safetensors").write_bytes(b"test")
+        os.environ["OMLX_MODEL_DIR"]=str(root)
+        file=self.home/".config/opencode/opencode.json"
+        file.parent.mkdir(parents=True)
+        file.write_text(json.dumps({"providers":{"omlx":{"settings":{"baseURL":"http://localhost:8210/v1"},
+            "models":{"ink":{"modelID":"mlx-community/Inkling-2-Mini"}}}}}))
+        with patch("discovery.default_history",side_effect=AssertionError), \
+             patch("history_hints.collect",side_effect=AssertionError), \
+             patch("socket.socket",side_effect=AssertionError), \
+             patch("subprocess.Popen",side_effect=AssertionError), \
+             patch("sys.argv",["smoa.py","install","--repo",str(self.repo),"--no-history"]), \
+             contextlib.redirect_stderr(io.StringIO()),contextlib.redirect_stdout(io.StringIO()):
+            smoa.main()
+        conf=json.loads(self.target.read_text())["profiles"]
+        self.assertEqual(conf["D_M5N"]["cwd"],str(ds))
+        self.assertIn(str(ds/"gguf/Mistral-5-Nano.gguf"),conf["D_M5N"]["start"])
+        self.assertEqual(conf["X_I2M"]["start"][-1],str(root))
+
+
+if __name__=="__main__":
+    unittest.main()

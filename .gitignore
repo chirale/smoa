@@ -221,3 +221,8 @@ __marimo__/
 
 # Streamlit
 .streamlit/secrets.toml
+
+# SMoA local files
+mac.json
+*.discovery.json
+prova-ipm/

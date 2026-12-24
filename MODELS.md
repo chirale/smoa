@@ -32,10 +32,10 @@ The horizontal axis runs from **descriptive** to **prescriptive**; the vertical 
 
 | Area in the diagram | Work and phase | Cycle 1 models and environments | Cycle 2 models and environments |
 | --- | --- | --- | --- |
-| Lower-left · descriptive and analytical | **Investigation** breaks the request into testable questions, a thesis, and an antithesis. | [Muse Glimmer 1.5 30B][muse-glimmer] · Unsloth Studio | [Google Gemma 4][gemma-4] · oMLX |
-| Upper-left · descriptive and synthetic | **Investigation → Plan**: the Investigator brings the findings together; the Planner critically reviews them before making a design decision. | [Muse Glimmer 1.5 30B][muse-glimmer] · Unsloth Studio → [Mistral 5 Nano – NemoChonk 95B (Preview)][mistral-5-nano] · DwarfStar | [Google Gemma 4][gemma-4] · oMLX → [Muse Glimmer 1.5 30B][muse-glimmer] · Unsloth Studio |
-| Upper-right · prescriptive and synthetic | **Plan** develops a design synthesis with constraints, intended changes, and acceptance checks. | [Mistral 5 Nano – NemoChonk 95B (Preview)][mistral-5-nano] · DwarfStar | [Muse Glimmer 1.5 30B][muse-glimmer] · Unsloth Studio |
-| Lower-right · prescriptive and analytical | **Make** breaks the plan into actions, implements them, and records the result. The supervisor runs its checks after the session ends. | [Inkling 2 Mini][inkling-2-mini] · oMLX | [Qwen3-Coder-Next][qwen3-coder-next] · Unsloth Studio |
+| Lower-left · descriptive and analytical | **Investigation** breaks the request into testable questions, a thesis, and an antithesis. | [Muse Glimmer 1.5 30B][muse-glimmer] · [Unsloth Studio][unsloth-studio] | [Google Gemma 4][gemma-4] · [oMLX][omlx] |
+| Upper-left · descriptive and synthetic | **Investigation → Plan**: the Investigator brings the findings together; the Planner critically reviews them before making a design decision. | [Muse Glimmer 1.5 30B][muse-glimmer] · [Unsloth Studio][unsloth-studio] → [Mistral 5 Nano – NemoChonk 95B (Preview)][mistral-5-nano] · [DwarfStar][dwarfstar] | [Google Gemma 4][gemma-4] · [oMLX][omlx] → [Muse Glimmer 1.5 30B][muse-glimmer] · [Unsloth Studio][unsloth-studio] |
+| Upper-right · prescriptive and synthetic | **Plan** develops a design synthesis with constraints, intended changes, and acceptance checks. | [Mistral 5 Nano – NemoChonk 95B (Preview)][mistral-5-nano] · [DwarfStar][dwarfstar] | [Muse Glimmer 1.5 30B][muse-glimmer] · [Unsloth Studio][unsloth-studio] |
+| Lower-right · prescriptive and analytical | **Make** breaks the plan into actions, implements them, and records the result. The supervisor runs its checks after the session ends. | [Inkling 2 Mini][inkling-2-mini] · [oMLX][omlx] | [Qwen3-Coder-Next][qwen3-coder-next] · [Unsloth Studio][unsloth-studio] |
 
 Investigation produces `investigation.md`, Plan produces `plan.md`, and Make produces `maker.md`. The supervisor also records diffs and check results. The second cycle reviews the first cycle's observable result against the original request.
 
@@ -45,16 +45,28 @@ The example reuses five model configurations across six sessions. The `sequence`
 
 | Session | Phase | Model | Local engine | OpenCode agent |
 | --- | --- | --- | --- | --- |
-| I1 | Investigation | [Muse Glimmer 1.5 30B][muse-glimmer] | Unsloth Studio | `plan` |
-| P1 | Plan | [Mistral 5 Nano – NemoChonk 95B (Preview)][mistral-5-nano] | DwarfStar | `plan` |
-| M1 | Make | [Inkling 2 Mini][inkling-2-mini] | oMLX | `build` |
-| I2 | Investigation and review | [Google Gemma 4][gemma-4] | oMLX | `plan` |
-| P2 | Plan | [Muse Glimmer 1.5 30B][muse-glimmer] | Unsloth Studio | `plan` |
-| M2 | Make | [Qwen3-Coder-Next][qwen3-coder-next] | Unsloth Studio | `build` |
+| I1 | Investigation | [Muse Glimmer 1.5 30B][muse-glimmer] | [Unsloth Studio][unsloth-studio] | `plan` |
+| P1 | Plan | [Mistral 5 Nano – NemoChonk 95B (Preview)][mistral-5-nano] | [DwarfStar][dwarfstar] | `plan` |
+| M1 | Make | [Inkling 2 Mini][inkling-2-mini] | [oMLX][omlx] | `build` |
+| I2 | Investigation and review | [Google Gemma 4][gemma-4] | [oMLX][omlx] | `plan` |
+| P2 | Plan | [Muse Glimmer 1.5 30B][muse-glimmer] | [Unsloth Studio][unsloth-studio] | `plan` |
+| M2 | Make | [Qwen3-Coder-Next][qwen3-coder-next] | [Unsloth Studio][unsloth-studio] | `build` |
 
 OpenCode executes each agent session using the selected local provider and model. The Python supervisor controls the sequence and the engine's startup, loading, and shutdown. An engine is the local service running the weights; OpenCode is the agent client. See the [README](README.md#local-engine-configuration) for engine control and configuration details.
 
 The reuse of Muse Glimmer 1.5 30B in the first Investigation and second Plan illustrates that a model configuration can serve more than one phase. Changing a session's entry in `sequence` selects a configured profile; the I-P-M order remains fixed.
+
+### Choosing an execution environment
+
+These projects serve different needs. The platform column describes the engines; SMoA itself currently targets macOS and Linux.
+
+| Project | Platforms and hardware | What it provides | When it is useful and what to consider |
+| --- | --- | --- | --- |
+| [oMLX][omlx] | Local inference server for macOS on Apple Silicon. | MLX-based inference optimized for the Mac GPU, continuous batching, and a persistent KV cache spanning RAM and SSD. Includes model management and an API server. | Useful for fast local inference with MLX models and repeated prompts that benefit from cached context. Throughput and latency depend on the model, quantization, context, and workload; MLX alone does not establish a universal speed advantage. |
+| [Unsloth Studio][unsloth-studio] | macOS, Windows, and Linux; available backends depend on the hardware. | A local web UI for finding, downloading, running, training, and exporting models. Supports GGUF inference and MLX models on Apple Silicon, with API access for agent clients. | Useful when you want model management and inference in one interface, with optional fine-tuning workflows. SMoA uses the inference service; training is separate from its I-P-M cycles. See the [Studio documentation][unsloth-studio-docs] for setup and backend choices. |
+| [DwarfStar][dwarfstar] | Metal on Apple Silicon, CUDA on NVIDIA GPUs, and ROCm on supported AMD systems. | A native inference engine for selected model architectures and GGUF variants, with [SSD streaming][dwarfstar-streaming] for supported models and backends. | Particularly useful when a supported model is larger than available GPU or unified memory: it caches routed experts and loads missing experts from SSD. This trades speed for capacity; the remaining weights, context cache, and buffers still need memory. Check the [supported models and formats][dwarfstar-models]. |
+
+On Apple Silicon, CPU and GPU share unified memory, so a separate VRAM figure is not the relevant limit. Choose the model variant and context length together, and measure performance with the intended workload. SMoA deliberately runs one managed model at a time even when an engine offers concurrent or multi-model serving.
 
 ## Choosing actual local variants
 
@@ -82,3 +94,9 @@ The bundled tests use synthetic weights, configuration fixtures, and simulated s
 [inkling-2-mini]: https://huggingface.co/thinkingmachines/Inkling-2-Mini
 [gemma-4]: https://huggingface.co/collections/google/gemma-4
 [qwen3-coder-next]: https://unsloth.ai/docs/models/qwen3-coder-next
+[omlx]: https://github.com/jundot/omlx
+[unsloth-studio]: https://github.com/unslothai/unsloth#unsloth-studio-web-ui
+[unsloth-studio-docs]: https://unsloth.ai/docs/new/studio
+[dwarfstar]: https://github.com/antirez/ds4
+[dwarfstar-streaming]: https://github.com/antirez/ds4/blob/main/docs/SSD_STREAMING.md
+[dwarfstar-models]: https://github.com/antirez/ds4/blob/main/docs/MODELS.md

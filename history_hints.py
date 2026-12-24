@@ -16,6 +16,7 @@ _MAX = 16384
 _FORMS = {
     "unsloth": (("studio",), ("start", "opencode")),
     "omlx": (("serve",),),
+    "ds4": ((),),
     "ds4-server": ((),),
     "opencode": (("run",), ()),
 }
@@ -38,6 +39,16 @@ _UV_FLAGS = {
     "--no-python-downloads", "--no-cache", "-q", "--quiet", "-v", "--verbose",
 }
 _UV_VALUES = {"--directory", "--project", "--python", "-p", "--from", "--with"}
+
+
+def is_dwarfstar_name(name):
+    """Filename candidates only; callers must still validate the executable."""
+    return (isinstance(name, str)
+            and re.fullmatch(r"ds4(?:[-_.][A-Za-z0-9][A-Za-z0-9._-]*)?", name) is not None
+            and Path(name).suffix.lower() not in {
+                ".c", ".cc", ".cpp", ".h", ".hpp", ".o", ".a", ".so", ".dylib",
+                ".gguf", ".safetensors", ".json", ".jsonc", ".toml", ".yaml", ".yml",
+                ".txt", ".md", ".log", ".pyc"})
 
 
 def _unfinished(text):
@@ -102,6 +113,19 @@ def _absolute(value, home, cwd=None):
             return None
         path = Path(cwd) / path
     return os.path.normpath(path)
+
+
+def _relative(value):
+    """Keep a lexical relative hint, never a guessed working directory.
+
+    The discovery resolver must check the joined path against its boundary,
+    including any parent components or symlinks, before using this hint.
+    """
+    if (not value or value.startswith(("-", "~")) or _SECRET.search(value)
+            or re.search(r"[\x00-\x1f$*?{}\[\]<>|;&\x60]|://", value)
+            or Path(value).is_absolute()):
+        return None
+    return value
 
 
 def _options(args, engine):
@@ -212,6 +236,11 @@ def _hint(command, home):
     if index == len(words):
         return None
     words = words[index:]
+    if words[0] == "exec":
+        # Only the plain shell builtin form; do not interpret exec options.
+        words = words[1:]
+        if not words or words[0].startswith("-"):
+            return None
     context = {}
     if Path(words[0]).name in {"uv", "uvx"}:
         unwrapped = _uv_command(words, home, cwd)
@@ -220,9 +249,10 @@ def _hint(command, home):
         words, cwd, context = unwrapped
     exe, *args = words
     name = Path(exe).name
-    if name not in _FORMS:
+    dwarfstar = is_dwarfstar_name(name)
+    if name not in _FORMS and not dwarfstar:
         return None
-    for prefix in _FORMS[name]:
+    for prefix in _FORMS.get(name, ((),)):
         if args[:len(prefix)] == list(prefix):
             args = args[len(prefix):]
             break
@@ -230,10 +260,13 @@ def _hint(command, home):
         return None
     if args and not args[0].startswith("-"):
         return None
-    engine = "dwarfstar" if name == "ds4-server" else name
+    engine = "dwarfstar" if dwarfstar else name
     hint = {"engine": engine, "exe": _absolute(exe, home, cwd) if "/" in exe else name}
     if not hint["exe"]:
         hint["exe"] = name
+        relative = _relative(exe)
+        if relative:
+            hint["relative_exe"] = relative
     if cwd:
         hint["cwd"] = cwd
     hint.update(context)
@@ -243,19 +276,31 @@ def _hint(command, home):
             if re.fullmatch(r"[0-9]{1,10}", value) and 0 < int(value) <= limit:
                 hint[key] = int(value)
         elif key == "model_dir" and engine == "omlx":
+            hint.pop("model_dir", None)
+            hint.pop("relative_model_dir", None)
             path = _absolute(value, home, cwd)
             if path:
                 hint[key] = path
+            elif relative := _relative(value):
+                hint["relative_model_dir"] = relative
         elif key == "model" and not _SECRET.search(value):
             hint.pop("model_id", None)
             hint.pop("model_path", None)
+            hint.pop("relative_model_path", None)
             if (engine == "dwarfstar" or value.startswith(("/", "~", "$", "./", "../"))
                     or (engine != "opencode" and value.lower().endswith((".gguf", ".safetensors")))):
                 path = _absolute(value, home, cwd)
                 if path and engine != "opencode":
                     hint["model_path"] = path
+                elif engine != "opencode" and (relative := _relative(value)):
+                    hint["relative_model_path"] = relative
             elif _MODEL_ID.fullmatch(value):
                 hint["model_id"] = value
+    # A name prefix alone does not establish that a helper is an inference
+    # server. Variants need recognized launch options as additional evidence.
+    if dwarfstar and name not in {"ds4", "ds4-server"} and not any(
+            field in hint for field in ("port", "model_path", "relative_model_path")):
+        return None
     return hint
 
 

@@ -6,7 +6,7 @@ import tempfile
 import unittest
 from unittest.mock import patch
 
-from history_hints import collect
+from history_hints import collect, is_dwarfstar_name
 
 
 class HistoryHintsTest(unittest.TestCase):
@@ -48,7 +48,8 @@ class HistoryHintsTest(unittest.TestCase):
             {"engine": "dwarfstar", "exe": "/Users/Test User/Dwarf Star/ds4-server",
              "cwd": "/Users/Test User/Dwarf Star", "port": 8100, "ctx": 8192,
              "model_path": "/Users/Test User/Dwarf Star/weights/Model Q4.gguf"},
-            {"engine": "dwarfstar", "exe": "ds4-server", "port": 8899},
+            {"engine": "dwarfstar", "exe": "ds4-server", "port": 8899,
+             "relative_exe": "./ds4-server", "relative_model_path": "relative.gguf"},
         ])
 
     def test_unsloth_names_and_files(self):
@@ -91,7 +92,61 @@ class HistoryHintsTest(unittest.TestCase):
             {"engine": "omlx", "exe": "omlx", "runner": "uv-run",
              "cwd": "/Users/Test User/Working", "project": "/Users/Test User/Project",
              "model_dir": "/Users/Test User/Working/models"},
-            {"engine": "omlx", "exe": "omlx", "runner": "uv-run", "project": "/Users/Test User/Project"},
+            {"engine": "omlx", "exe": "omlx", "runner": "uv-run", "project": "/Users/Test User/Project",
+             "relative_model_dir": "./unknown"},
+        ])
+
+    def test_ds4_relative_launch_and_plain_exec_wrapper(self):
+        self.assertEqual(self.hints(
+            './ds4 -m "gguf/Local Coder.gguf" --port 8118 --ctx 16384\n'
+            'exec ./ds4 --model=weights/Other.gguf --port=8120\n'
+            'cd ~/DwarfStar && exec ./ds4 -m weights/Other.gguf\n'
+        ), [
+            {"engine": "dwarfstar", "exe": "ds4", "relative_exe": "./ds4",
+             "relative_model_path": "gguf/Local Coder.gguf", "port": 8118, "ctx": 16384},
+            {"engine": "dwarfstar", "exe": "ds4", "relative_exe": "./ds4",
+             "relative_model_path": "weights/Other.gguf", "port": 8120},
+            {"engine": "dwarfstar", "exe": "/Users/Test User/DwarfStar/ds4",
+             "cwd": "/Users/Test User/DwarfStar",
+             "model_path": "/Users/Test User/DwarfStar/weights/Other.gguf"},
+        ])
+
+    def test_ds4_variants_need_launch_evidence_and_exclude_data_names(self):
+        self.assertEqual(self.hints(
+            './ds4-metal -m weights/model.gguf --port 8100\n'
+            './ds4-helper --help\n'
+            './ds4-source.cpp -m weights/model.gguf\n'
+            './ds4-weights.gguf --port 8100\n'
+            'echo ./ds4 --port 8100\n'
+            'exec -a ds4 ./other --port 8100\n'
+        ), [{"engine": "dwarfstar", "exe": "ds4-metal", "relative_exe": "./ds4-metal",
+             "relative_model_path": "weights/model.gguf", "port": 8100}])
+        for name in ("ds4", "ds4-server", "ds4-metal", "ds4_server"):
+            self.assertTrue(is_dwarfstar_name(name))
+        for name in ("ds40", "other-ds4", "ds4-x.gguf", "ds4-x.c", "ds4-x.log", "../ds4"):
+            self.assertFalse(is_dwarfstar_name(name))
+
+    def test_relative_hints_never_inherit_cd_from_other_records_or_sessions(self):
+        self.assertEqual(self.hints(
+            'cd ~/Unrelated\n./ds4 -m ../weights/model.gguf\n',
+            './ds4 -m models/model.gguf\n'
+        ), [
+            {"engine": "dwarfstar", "exe": "ds4", "relative_exe": "./ds4",
+             "relative_model_path": "../weights/model.gguf"},
+            {"engine": "dwarfstar", "exe": "ds4", "relative_exe": "./ds4",
+             "relative_model_path": "models/model.gguf"},
+        ])
+
+    def test_relative_hints_keep_only_safe_last_options(self):
+        self.assertEqual(self.hints(
+            './ds4 -m old.gguf --model ~/Models/new.gguf\n'
+            './ds4 -m "$SECRET/model.gguf" --api-key private\n'
+            'omlx serve --model-dir ./old --model-dir "$SECRET"\n'
+        ), [
+            {"engine": "dwarfstar", "exe": "ds4", "relative_exe": "./ds4",
+             "model_path": "/Users/Test User/Models/new.gguf"},
+            {"engine": "dwarfstar", "exe": "ds4", "relative_exe": "./ds4"},
+            {"engine": "omlx", "exe": "omlx"},
         ])
 
     def test_uv_tool_and_uvx(self):

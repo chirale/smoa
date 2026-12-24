@@ -13,6 +13,7 @@ import sys
 
 import history_hints
 import diagnostics
+import executable_inventory
 import local_providers
 import model_catalog
 import model_inventory
@@ -263,17 +264,80 @@ def binary(engine, home, overrides, hints=()):
         if not regular(candidate) or not os.access(candidate,os.X_OK):
             raise ValueError(f"--bin {engine} requires an executable file")
         return str(candidate)
+    # Prefer the dedicated OpenCode install over same-name PATH wrappers. The
+    # explicit --bin override above remains authoritative; no shell alias runs.
+    if engine == "opencode":
+        candidate = home / ".opencode/bin/opencode"
+        if regular(candidate) and os.access(candidate, os.X_OK):
+            return str(candidate)
     # Keep the caller's activated environment ahead of fallback locations.
     places = [Path(p) for p in os.get_exec_path() if Path(p).is_absolute()]
     places += [Path("/opt/homebrew/bin"),Path("/usr/local/bin"),home/".local/bin",home/".opencode/bin"]
     for folder in places:
-        p = folder/name
-        if regular(p) and os.access(p,os.X_OK):
-            return str(p)
+        for candidate_name in ((name, "ds4") if engine == "dwarfstar" else (name,)):
+            p = folder/candidate_name
+            if regular(p) and os.access(p,os.X_OK):
+                return str(p)
     # Authorized history may locate a virtualenv or an absolute executable not
     # on PATH. Multiple surviving candidates require an explicit --bin choice.
     candidates = binary_candidates(engine, hints)
+    if engine == "dwarfstar" and len(candidates) == 1 and Path(candidates[0]).name not in {"ds4", "ds4-server"}:
+        return None  # A ds4-* helper needs confirmation before use as a server.
     return candidates[0] if len(candidates) == 1 else None
+
+
+def find_dwarfstar(home, hints, *, interactive=False):
+    """Use a bounded metadata inventory, with confirmation for uncertain names."""
+    inventory = executable_inventory.scan_dwarfstar(home)
+    names = {Path(h.get("relative_exe", h.get("exe", ""))).name
+             for h in hints if h["engine"] == "dwarfstar"}
+    available = sorted(set(inventory["candidates"]) | set(binary_candidates("dwarfstar", hints)))
+    preferred = [path for path in available if Path(path).name in names]
+    candidates = preferred or available
+    selected = None
+    if len(candidates) == 1 and not inventory["truncated"] and Path(candidates[0]).name in {"ds4", "ds4-server"}:
+        selected = candidates[0]
+    elif candidates and interactive:
+        title = "DwarfStar executable candidates. Select the inference server:"
+        if inventory["truncated"]:
+            title += "\nSearch limit reached; this list may be incomplete."
+        selected = _candidate_menu(title, candidates, str)
+    return selected, inventory
+
+
+def resolve_relative_history(hints, bins, home):
+    """Resolve ./ds4 model paths only against the chosen existing executable.
+
+    Do not infer a working directory from separate, possibly merged history
+    records. The executable suffix must match its recorded relative path.
+    """
+    result = []
+    for original in hints:
+        hint = dict(original)
+        relative = hint.get("relative_exe")
+        selected = bins.get(hint["engine"])
+        if hint["engine"] == "dwarfstar" and relative and selected:
+            suffix = Path(relative)
+            executable = Path(selected)
+            if (not suffix.is_absolute() and ".." not in suffix.parts
+                    and suffix.parts and executable.is_absolute()
+                    and executable.parts[-len(suffix.parts):] == suffix.parts):
+                base = executable
+                for _ in suffix.parts:
+                    base = base.parent
+                try:
+                    if base.resolve().is_relative_to(home.resolve()):
+                        hint.update(exe=str(executable), cwd=str(base), path_resolution="selected_executable")
+                        for field in ("model_path", "model_dir"):
+                            value = hint.get("relative_" + field)
+                            if value:
+                                target = (base / value).resolve()
+                                if target.is_relative_to(home.resolve()) and allowed_root(target, home) and target.exists():
+                                    hint[field] = str(target)
+                except (OSError, RuntimeError):
+                    pass  # An unreadable path or symlink loop remains unresolved.
+        result.append(hint)
+    return result
 
 
 def key(text):
@@ -482,6 +546,11 @@ def discover(args):
     overrides = pairs(args.bin,BIN)
     hist, hints = history_sources(args, home)
     bins = {engine:binary(engine,home,overrides,hints) for engine in BIN}
+    executable_search = {}
+    if not bins["dwarfstar"] and any(p["engine"] == "dwarfstar" for p in cfg["profiles"].values()):
+        bins["dwarfstar"], executable_search["dwarfstar"] = find_dwarfstar(
+            home, hints, interactive=sys.stdin.isatty() and not getattr(args, "inventory_only", False))
+    hints = resolve_relative_history(hints, bins, home)
     configs = ([abs_path(f) for f in args.opencode_config] if args.opencode_config
                else local_providers.config_files(home,repo))
     if args.opencode_config and any(not regular(f) for f in configs):
@@ -508,7 +577,7 @@ def discover(args):
             if allowed_root(base,home) and base.is_dir():
                 ds_roots.add(base)
     for base in sorted(ds_roots):
-        roots.extend([base/"models",base/"gguf",*base.glob("*.gguf")])
+        roots.extend([base/"models",base/"gguf",base/"weights",*base.glob("*.gguf")])
     roots.extend(abs_path(p) for p in [*args.models,*chosen.values()])
     roots=list(dict.fromkeys(abs_path(d) for d in roots if allowed_root(d,home) and d.exists()))
     weights=model_inventory.scan(roots)
@@ -518,7 +587,7 @@ def discover(args):
     report={"platform":cfg["platform"],"backend":cfg["backend"],"backend_verified":False,
             "history_mode":"explicit" if args.history else ("included" if args.with_history else "excluded"),
             "history_files":len(hist),"matches_by_service":dict(Counter(h["engine"] for h in hints)),
-            "binaries":bins,"binary_hints":{},"roots":[str(r) for r in roots],
+            "binaries":bins,"binary_hints":{},"executable_search":executable_search,"roots":[str(r) for r in roots],
             "models":weights,"local_providers":routes,"routes_seen_in_history":used_routes,"profiles":{},"missing":[]}
     issues = set()
     if not (repo/".git").exists():
@@ -534,6 +603,7 @@ def discover(args):
     for engine in BIN:
         if not bins[engine]:
             alternatives = binary_candidates(engine, hints)
+            alternatives = sorted(set(alternatives) | set(executable_search.get(engine, {}).get("candidates", [])))
             if alternatives:
                 report["binary_hints"][engine]=sorted(alternatives)
 
@@ -550,6 +620,9 @@ def discover(args):
         if m:
             info["selected"]=m["path"]
             info["path_seen_in_history"]=any(h.get("model_path")==m["path"] for h in hints)
+            info["path_resolved_from_executable"] = any(
+                h.get("model_path") == m["path"] and h.get("path_resolution") == "selected_executable"
+                for h in hints)
         else:
             info["issues"].append("weights_ambiguous" if len(models) > 1 else "weights_missing")
             missing.append(f"Model weights are missing or ambiguous. Use --select {alias}=PATH")
@@ -594,7 +667,17 @@ def discover(args):
             context=next((h["ctx"] for h in seen if h.get("ctx") and m and
                          h.get("model_path")==m["path"] and 512<=h["ctx"]<=131072),8192)
             if bins[engine]:
-                p["cwd"]=str(Path(exe).resolve().parent)
+                historical_cwds = set()
+                for h in seen:
+                    if not h.get("cwd") or not Path(h.get("exe", "")).is_absolute():
+                        continue
+                    try:
+                        if Path(h["exe"]).resolve() == Path(exe).resolve() and Path(h["cwd"]).is_dir():
+                            historical_cwds.add(h["cwd"])
+                    except (OSError, RuntimeError):
+                        pass  # A stale historical symlink must not block a valid server.
+                p["cwd"] = (next(iter(historical_cwds)) if len(historical_cwds) == 1
+                            else str(Path(exe).resolve().parent))
             p["start"]=[exe,"-m",m["path"] if m else "CHANGE_GGUF",*common,"--ctx",str(context)]
     report["required_env"] = sorted({p["key_env"] for p in cfg["profiles"].values()
                                      if p.get("key_env") and not p.get("opencode_auth")})
@@ -667,7 +750,10 @@ def publish(target,details,cfg,report):
     for item in report["missing"]:
         print(item)
     for engine, paths in report["binary_hints"].items():
-        print(f"Multiple executables for {engine}; choose --bin {engine}=PATH:", ", ".join(paths))
+        print(f"Executable candidates for {engine}; choose --bin {engine}=PATH:", ", ".join(paths))
+    for engine, scan in report.get("executable_search", {}).items():
+        if scan["truncated"]:
+            print(f"Executable search limit reached for {engine}. Use --bin {engine}=PATH if needed.")
     if report["env_missing"]:
         print("Environment variables to set before probing", ", ".join(report["env_missing"]))
     for alias, problem in report.get("auth_missing", {}).items():

@@ -2,7 +2,7 @@
 
 Released under the [MIT license](LICENSE).
 
-One prompt, two complete cycles of Investigation, Plan, and Make. OpenCode is the only agent client. Python runs the workflow even when no model is available.
+One prompt, two complete cycles of Investigation, Plan, and Make, with one managed model active at a time. OpenCode is the only agent client. Python controls service shutdown, startup, and model loading, and runs the workflow even when no model is available.
 
 ## Guided installation
 

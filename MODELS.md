@@ -2,7 +2,29 @@
 
 SMoA separates the **I-P-M workflow — Investigation, Plan, Make —** from the local model profile assigned to each session. This document maps the [method diagram](quadrants.svg) to the illustrative profiles in [mac.example.json](mac.example.json).
 
-The model-family labels and assignments below are the examples used by the bundled profiles and discovery fixtures, not benchmark results.
+The model assignments below come from the original SMoA design sketch and are carried into the bundled profiles and discovery fixtures. They are starting configurations, not benchmark results.
+
+## Reading the original design
+
+The two rows in each Investigator, Planner, and Maker box represent the first and second cycles. They form one serial sequence:
+
+```text
+I1 → P1 → M1 → I2 → P2 → M2
+```
+
+Only one managed model is active at a time. Python remains in control while models are unavailable: it stops the previous service, checks its termination, starts the next service, loads the selected weights, and launches a fresh agent session.
+
+The return arrow from Maker to Investigator is the review step. The first cycle investigates the problem, designs a solution, and implements it. The second tries to falsify that solution against the original request, then plans and applies any justified corrections. Both cycles run in full even if the first cycle's tests pass. I2 starts from the original request, the changed repository, diffs, and test results, without receiving P1's design discussion as an initial attachment.
+
+The intended model-selection criteria follow the work of each role:
+
+| Role | Desired strengths |
+| --- | --- |
+| Investigator | Explore a broad context, develop a thesis and antithesis, and check both against evidence. The sketch calls out a sliding context window as a desired capability. |
+| Planner | Architectural reasoning: critically review the findings and turn them into a coherent design with constraints and acceptance checks. |
+| Maker | Implement the plan accurately, preserve its constraints, and report changes and checks. |
+
+These are selection goals. SMoA does not rank models by those capabilities or implement a sliding context window itself; context handling belongs to the chosen agent client and model.
 
 ## Four areas, three phases
 
@@ -19,7 +41,7 @@ Investigation produces `investigation.md`, Plan produces `plan.md`, and Make pro
 
 ## Example models and execution environments
 
-The example reuses five profiles across six sessions. These assignments come from the `sequence` and `profiles` entries in [mac.example.json](mac.example.json); the expanded family labels come from discovery matching and the synthetic discovery fixtures. A profile ID is a configuration key, not a server model ID.
+The example reuses five profiles across six sessions. The `sequence` and `profiles` entries in [mac.example.json](mac.example.json) encode the assignments from the sketch. In the profile names, `U` denotes Unsloth Studio, `X` the MLX environment served through oMLX, and `D` DwarfStar. A profile ID is a configuration key, not a server model ID.
 
 | Session | Phase | Profile | Illustrative family label | Local engine | OpenCode agent |
 | --- | --- | --- | --- | --- | --- |

@@ -1,6 +1,7 @@
 """Synthetic home checkouts and OpenCode wrappers, without executing candidates."""
 import io
 import json
+import os
 from pathlib import Path
 import tempfile
 import unittest
@@ -161,6 +162,34 @@ class LocalExecutablesTest(unittest.TestCase):
         self.assertNotIn("broken/alias", command)
         override = self.executable("other/opencode")
         self.assertEqual(discovery.binary("opencode", f.home, {"opencode": str(override)}), str(override))
+
+    def test_omlx_app_cli_and_custom_base_path_are_preserved(self):
+        f = self.fixture
+        (f.home / "bin/omlx").unlink()
+        cli = self.executable("Applications/oMLX.app/Contents/MacOS/omlx-cli")
+        base = f.home / "App data"
+        base.mkdir()
+        (base / "settings.json").write_text(json.dumps({"model": {"model_dirs": [str(f.home / "Local MLX")]}}))
+        bootstrap = f.home / "Library/Application Support/oMLX/base-path"
+        bootstrap.parent.mkdir(parents=True)
+        bootstrap.write_text(str(base) + "\n")
+        f.launch()
+        profile = json.loads(f.cfg.read_text())["profiles"]["X_I2M"]["start"]
+        self.assertEqual(profile[0], str(cli))
+        self.assertEqual(profile[profile.index("--base-path") + 1], str(base))
+        self.assertTrue(json.loads(f.report.read_text())["configured"])
+
+    def test_stale_omlx_shim_falls_back_to_installed_app_and_gui_is_rejected(self):
+        f = self.fixture
+        (f.home / "bin/omlx").unlink()
+        cli = self.executable("Applications/oMLX.app/Contents/MacOS/omlx-cli")
+        shim = self.executable(".omlx/bin/omlx")
+        shim.write_text("#!/bin/sh\nexec '/Volumes/Absent/oMLX.app/Contents/MacOS/omlx-cli' \"$@\"\n")
+        gui = self.executable("Applications/oMLX.app/Contents/MacOS/oMLX")
+        with patch.dict(os.environ, {"PATH": str(shim.parent) + os.pathsep + str(f.home / "bin")}):
+            self.assertEqual(discovery.binary("omlx", f.home, {}), str(cli))
+        with self.assertRaisesRegex(ValueError, "server CLI"):
+            discovery.binary("omlx", f.home, {"omlx": str(gui)})
 
 
 if __name__ == "__main__":

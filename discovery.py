@@ -18,6 +18,8 @@ import local_providers
 import model_catalog
 import model_inventory
 import setup_prompt
+import setup_scaffold
+import omlx_installation
 
 BIN = {"unsloth":"unsloth", "omlx":"omlx", "dwarfstar":"ds4-server", "opencode":"opencode"}
 FAMILIES = model_catalog.families()
@@ -37,7 +39,7 @@ def add_sources(p):
     g.add_argument("--history", action="append", type=Path, help="Authorize only the specified file; repeatable")
     g.add_argument("--with-history", action="store_true", help="Authorize local history for this invocation")
     g.add_argument("--no-history", action="store_true", help="Automatic discovery only, without history")
-    g.add_argument("--assistant-setup", action="store_true", help="Print a local-assistant setup prompt and pause without scanning")
+    g.add_argument("--assistant-setup", action="store_true", help="Create a placeholder scaffold, print the installation prompt and pause")
     p.add_argument("--models", action="append", type=Path, default=[], help="Additional model weights directory; repeatable")
     p.add_argument("--opencode-config", action="append", type=Path, help="Alternative JSON/JSONC configuration")
     p.add_argument("--bin", action="append", default=[], metavar="SERVICE=EXECUTABLE", help="Explicit executable")
@@ -53,12 +55,13 @@ def choose_sources(args, *, target=None):
         if getattr(args, "inventory_only", False):
             raise ValueError("--assistant-setup cannot be combined with --inventory-only")
         destination = abs_path(target or getattr(args, "out", Path("mac.json")))
+        setup_scaffold.create(destination, abs_path(args.repo or Path.cwd()))
         prompt = setup_prompt.render(source=Path(__file__).with_name("smoa.py"),
                                      interpreter=sys.executable,
                                      repo=abs_path(args.repo or Path.cwd()), target=destination)
         print("\nCopy this block into a local assistant with file access:")
         print("--- BEGIN SMOA SETUP PROMPT ---\n" + prompt + "\n--- END SMOA SETUP PROMPT ---")
-        print(f"\nSetup paused. After the assistant saves the validated configuration, "
+        print(f"\nSetup scaffold ready; configuration awaits the assistant. After it saves the validated configuration, "
               f"rerun your launcher with this explicit configuration: {destination}")
         return False
 
@@ -71,13 +74,16 @@ def choose_sources(args, *, target=None):
         return True
     print(
         "\nHow should SMoA discover local services and models?\n\n"
-        "  1  Automatic discovery without reading history [Enter]\n"
-        "     Look for executables, OpenCode configurations and model files.\n"
+        + ("  1  Configure with your preferred assistant (recommended) [Enter]\n"
+           "     Open a graphical harness with file/terminal tools and your preferred engine/model.\n"
+           "     Copy the installation prompt and continue the setup inside that harness.\n"
+           if not getattr(args, "inventory_only", False) else
+           "  1  Automatic discovery without reading history [Enter]\n") +
         "  2  Also allow history access for this invocation\n"
         "     Look for Unsloth Studio, oMLX, DwarfStar and OpenCode launches in zsh and bash history.\n"
         "     May save paths, ports and model IDs. Does not copy the original lines.\n"
-        + ("  3  Copy a setup prompt for a local assistant\n"
-           "     Let it inspect your installation and prepare a checked configuration.\n"
+        + ("  3  Automatic discovery without reading history\n"
+           "     Look for executables, OpenCode configurations and model files.\n"
            if not getattr(args, "inventory_only", False) else "") +
         "  0  Cancel\n\n"
         "Everything stays local. No commands from history will be executed.",
@@ -91,6 +97,8 @@ def choose_sources(args, *, target=None):
             print("\nOperation cancelled.",file=sys.stderr)
             return False
         if choice in ("", "1", "2"):
+            if choice in ("", "1") and not getattr(args, "inventory_only", False):
+                return assistant_handoff()
             args.no_history = choice != "2"
             args.with_history = choice == "2"
             return True
@@ -98,7 +106,7 @@ def choose_sources(args, *, target=None):
             print("Operation cancelled.", file=sys.stderr)
             return False
         if choice == "3" and not getattr(args, "inventory_only", False):
-            return assistant_handoff()
+            return True
         print("Choose 1, 2 or 0." if getattr(args, "inventory_only", False)
               else "Choose 1, 2, 3 or 0.", file=sys.stderr)
 
@@ -150,7 +158,9 @@ def default_history(home):
 
 
 def omlx_settings(home):
-    f = home/".omlx"/"settings.json"
+    configured = os.environ.get("OMLX_BASE_PATH", "")
+    base = Path(configured) if configured and Path(configured).is_absolute() else omlx_installation.base_path(home)
+    f = base / "settings.json"
     if not regular(f) or f.stat().st_size>4_000_000:
         return []
     try:
@@ -185,7 +195,8 @@ def binary_candidates(engine, hints):
             project = hint.get("project") or hint.get("cwd")
             if project:
                 candidates.add(Path(project) / ".venv" / "bin" / name)
-    return sorted(str(p) for p in candidates if regular(p) and os.access(p, os.X_OK))
+    return sorted(str(p) for p in candidates if regular(p) and os.access(p, os.X_OK)
+                  and (engine != "omlx" or omlx_installation.inspect_cli(p, Path.home())["available"]))
 
 
 def dwarfstar_servers(paths, *, include_siblings=False):
@@ -298,6 +309,8 @@ def binary(engine, home, overrides, hints=()):
         candidate = abs_path(overrides[engine])
         if not regular(candidate) or not os.access(candidate,os.X_OK):
             raise ValueError(f"--bin {engine} requires an executable file")
+        if engine == "omlx" and not omlx_installation.inspect_cli(candidate, home)["available"]:
+            raise ValueError("--bin omlx requires an available server CLI, not a GUI, disk image or stale app shim")
         if engine == "dwarfstar" and candidate.name in {"ds4", "ds4-agent"}:
             raise ValueError("DwarfStar requires the HTTP server ds4-server, not the interactive CLI")
         return str(candidate)
@@ -312,8 +325,13 @@ def binary(engine, home, overrides, hints=()):
     places += [Path("/opt/homebrew/bin"),Path("/usr/local/bin"),home/".local/bin",home/".opencode/bin"]
     for folder in places:
         p = folder/name
-        if regular(p) and os.access(p,os.X_OK):
+        if regular(p) and os.access(p,os.X_OK) and (
+                engine != "omlx" or omlx_installation.inspect_cli(p, home)["available"]):
             return str(p)
+    if engine == "omlx":
+        installed = omlx_installation.cli_candidates(home)
+        if installed:
+            return installed[0]
     # Authorized history may locate a virtualenv or an absolute executable not
     # on PATH. Multiple surviving candidates require an explicit --bin choice.
     candidates = binary_candidates(engine, hints)
@@ -657,6 +675,7 @@ def discover(args):
             "history_mode":"explicit" if args.history else ("included" if args.with_history else "excluded"),
             "history_files":len(hist),"matches_by_service":dict(Counter(h["engine"] for h in hints)),
             "binaries":bins,"binary_hints":{},"executable_search":executable_search,"roots":[str(r) for r in roots],
+            "opencode_config_files": [str(path) for path in configs],
             "models":weights,"local_providers":routes,"routes_seen_in_history":used_routes,"profiles":{},"missing":[]}
     issues = set()
     if not (repo/".git").exists():
@@ -734,7 +753,10 @@ def discover(args):
                          and len(path.relative_to(d).parts)<=2 and allowed_root(d,home)]
                 folder=str(next((d for d in options if r and path.relative_to(d).as_posix()==r["server_id"]),
                                 options[0] if options else path.parent))
-            p["start"]=[exe,"serve","--headless",*common,"--model-dir",folder]
+            base = os.environ.get("OMLX_BASE_PATH", "")
+            base = Path(base) if base and Path(base).is_absolute() else omlx_installation.base_path(home)
+            base_args = ["--base-path", str(base)] if base != home / ".omlx" else []
+            p["start"]=[exe,"serve","--headless",*common,*base_args,"--model-dir",folder]
         else:
             launch_hint = dwarfstar_launch_hint(seen, m, bins[engine])
             launch_args = launch_hint.get("launch_args", [])
@@ -803,7 +825,8 @@ def main(args):
     if not args.inventory_only:
         target=abs_path(args.out)
         details=target.with_name(target.stem+".discovery.json")
-        if any(os.path.lexists(p) for p in (target,details)):
+        if any(os.path.lexists(p) for p in (target,details)) and not (
+                getattr(args, "assistant_setup", False) and setup_scaffold.is_scaffold(target)):
             raise ValueError("File already exists. Choose a new name with --out")
     if not choose_sources(args, target=None if args.inventory_only else target):
         return

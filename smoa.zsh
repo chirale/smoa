@@ -81,6 +81,12 @@ if [[ "$checkout" == true || ! -x "$launcher" || ( ! -f "$config" && "$rediscove
     [[ "$checkout" == true || "$rediscover" == true || -x "$launcher" ]] || exit 0
 fi
 
+if [[ "$rediscover" == false && "$config_was_present" == true ]] &&
+        grep -q '"schema": "smoa-scaffold-v1"' "$config"; then
+    "${smoa_command[@]}" discover --assistant-setup --out "$config"
+    exit 0
+fi
+
 if [[ "$rediscover" == true ]]; then
     config_root="$HOME/.config/smoa"
     mkdir -p "$config_root"
@@ -106,6 +112,10 @@ elif [[ "$config_was_present" == true ]] && grep -q 'CHANGE_' "$config"; then
     "${smoa_command[@]}" discover --out "$recovery_dir/mac.json"
     # Cancellation or discovery failure must leave the original draft intact.
     [[ -f "$recovery_dir/mac.json" ]] || exit 0
+    if grep -q '"schema": "smoa-scaffold-v1"' "$recovery_dir/mac.json"; then
+        printf 'Assistant setup is pending in: %s\nExisting configuration preserved.\n' "$recovery_dir/mac.json"
+        exit 0
+    fi
     [[ -f "$recovery_dir/mac.discovery.json" ]] || fail 'Discovery did not produce its report. Existing configuration preserved.'
     config_name="${config##*/}"
     config_stem="${config_name%.*}"
@@ -124,7 +134,11 @@ fi
 # so the discovery code remains the last diagnostic instead of being replaced
 # by a less specific placeholder error from benchmark.
 if grep -q 'CHANGE_' "$config"; then
-    printf 'The new draft is still incomplete. Review %s before continuing.\n' "$config"
+    if grep -q '"schema": "smoa-scaffold-v1"' "$config"; then
+        printf 'Environment ready. Complete installation in your assistant, then return to this terminal.\nConfiguration: %s\n' "$config"
+    else
+        printf 'The new draft is still incomplete. Review %s before continuing.\n' "$config"
+    fi
     exit 0
 fi
 

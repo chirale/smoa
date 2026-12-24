@@ -55,6 +55,10 @@ elif [ "$1" = diagnose ]; then
     printf '%s\\n' "$2" > "$HOME/diagnosed-config"
     printf 'SMoA diagnostic code: 1000032768\\n'
 elif [ "$1" = discover ]; then
+    if [ "${2:-}" = --assistant-setup ]; then
+        printf 'BEGIN SMOA SETUP PROMPT\\n'
+        exit 0
+    fi
     [ ! -f "$HOME/cancel-discovery" ] || exit 0
     mkdir -p "$(dirname "$3")"
     printf '{"cycles": 2}\\n' > "$3"
@@ -64,6 +68,10 @@ elif [ "$1" = discover ]; then
         printf 'SMoA diagnostic code: 1008392832\\n'
     fi
     printf '{}\\n' > "${3%.json}.discovery.json"
+    if [ -f "$HOME/scaffold-discovery" ]; then
+        printf '{"_setup": {"schema": "smoa-scaffold-v1", "state": "awaiting_agent"}, "model": "CHANGE_MODEL"}\\n' > "$3"
+        printf 'BEGIN SMOA SETUP PROMPT\\n'
+    fi
 else
     [ "$3" = --prompt-file ] && [ "$4" = - ]
     cat > "$HOME/received-prompt"
@@ -106,6 +114,34 @@ exec /bin/sh "$@"
 
     def calls(self):
         return self.log.read_text().splitlines()
+
+    def test_scaffold_handoff_stops_before_calibration(self):
+        self.config.unlink()
+        self.checkout()
+        (self.home / "scaffold-discovery").touch()
+        stdout = self.launch()
+        self.assertEqual(self.calls(), ["discover"])
+        self.assertIn("BEGIN SMOA SETUP PROMPT", stdout)
+        self.assertIn("Environment ready", stdout)
+        self.assertNotIn("Initial prompt >", stdout)
+
+    def test_existing_scaffold_reprints_handoff_and_preserves_it(self):
+        draft = '{"_setup": {"schema": "smoa-scaffold-v1", "state": "awaiting_agent"}, "model": "CHANGE_MODEL"}'
+        self.config.write_text(draft)
+        stdout = self.launch()
+        self.assertEqual(self.calls(), ["discover"])
+        self.assertEqual(self.config.read_text(), draft)
+        self.assertIn("BEGIN SMOA SETUP PROMPT", stdout)
+        self.assertNotIn("Rediscover and replace", stdout)
+
+    def test_recovery_handoff_keeps_existing_draft_until_agent_finishes(self):
+        draft = '{"model": "CHANGE_OLD_MODEL"}'
+        self.config.write_text(draft)
+        (self.home / "scaffold-discovery").touch()
+        stdout = self.launch(input_text="yes\n")
+        self.assertEqual(self.calls(), ["diagnose", "discover"])
+        self.assertEqual(self.config.read_text(), draft)
+        self.assertIn("Assistant setup is pending", stdout)
 
     def test_first_launch_then_reuse(self):
         self.assertIn("first launch", self.launch())

@@ -40,8 +40,8 @@ class InstallTest(unittest.TestCase):
             return sp.run([sys.executable,"-B",str(smoa.ROOT/"smoa.py"),"install",*options],
                           stdin=slave, capture_output=True,text=True,timeout=10)
 
-    def test_enter_auto_and_reinstall(self):
-        result=self.install("\n"+str(self.repo)+"\n")
+    def test_auto_and_reinstall(self):
+        result=self.install("3\n"+str(self.repo)+"\n")
         self.assertEqual(result.returncode,0,result.stderr)
         self.assertIn("history",result.stderr)
         self.assertEqual(json.loads(self.target.read_text())["repository"],str(self.repo))

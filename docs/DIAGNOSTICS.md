@@ -69,19 +69,49 @@ prompt; unknown diagnostic versions or flags are rejected.
 
 ## Assistant setup before discovery
 
-The first discovery menu also offers **3**, a setup prompt for an assistant with
-local file access. This pauses before any scan or configuration write. It supplies
-the SMoA source/interpreter, intended project directory and destination as path
-data. It instructs the assistant to use installed models and existing local
-provider routes, create a separate candidate through `discover --no-history`,
-require a complete discovery report and `diagnose --strict`, and only then save
-the requested configuration and report without replacing existing files.
+The recommended first choice is **1** or **Enter**: after the environment
+bootstrap, SMoA writes a private placeholder scaffold and its companion report,
+prints the installation prompt and stops. Open your preferred harness with file
+and terminal tools and a model already running, then paste that prompt there.
+The script does not begin calibration or a task at this point.
+
+Inside the harness, the agent asks which of OpenCode, Unsloth Studio, oMLX and
+DwarfStar are installed and selected, with yes/no/unsure answers, and how they
+are launched (CLI, venv/uv, app or DMG). The hosting model can differ from SMoA's
+selected models and stays running during setup. Mounted DMGs, GUI launchers and
+persistent CLI installations are distinguished; no mounting or copying is automatic.
+
+The agent creates fresh numbered templates/candidates/reports, runs discovery
+and the validation tool, corrects verified configuration errors and repeats up
+to five times. Missing facts or the same unchanged finding twice cause a compact
+question inside the harness, not a guessed value or an endless retry. Selected
+engines and checks cannot be silently removed to make validation pass.
+
+```sh
+python3 smoa.py validate-setup candidate.json --report candidate.discovery.json --json
+python3 smoa.py publish-setup candidate.json --report candidate.discovery.json --out mac.json --replace-scaffold
+```
+
+Validation returns `valid`, `diagnostic_code`, `issues`, per-profile `findings`,
+`warnings`, `needs_user_input` and `runtime_verified: false`; exit status is 0 for
+a valid static setup or 1 for errors. It rereads executable/weight availability,
+local routes and credential references, and checks configuration/report bindings.
+Neither commands, inference, project checks nor history are executed. This is
+stronger than `diagnose --strict`, which remains a lightweight configuration check.
+
+Publication revalidates fresh, writes private files and refuses existing completed
+configurations. `--replace-scaffold` permits only the generated awaiting-agent
+scaffold pair, which is backed up first. It does not authorize replacing an
+arbitrary incomplete file. Failed publication must be resolved rather than bypassed
+with an overwriting copy. The agent then proposes the exact launcher command for
+the user to run manually; it never starts SMoA itself.
 
 History permission is separate. The assistant must request missing project
 checks, ambiguous model/route choices or inaccessible facts, and must not install
-engines, download weights or run inference. With no file tools, it must return
+engines, download weights or start additional inference. With no file tools, it must return
 questions rather than claim to have saved a configuration. Rerun the launcher
-with the explicit configuration path printed in the handoff; calibration still
+with the explicit configuration path printed in the handoff, after finishing the
+conversation and stopping its inference server when ready; calibration still
 verifies the operational setup before tasks run.
 
 For a handoff without the interactive menu:

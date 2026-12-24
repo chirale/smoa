@@ -57,15 +57,17 @@ class DiscoveryConsentTest(unittest.TestCase):
             self.assertEqual(report["history_files"], 0)
             self.assertEqual(report["matches_by_service"], {})
 
-    def test_choice_one(self):
-        self.launch(answer="1\n")
+    def test_choice_three_uses_automatic_discovery(self):
+        self.launch(answer="3\n")
         self.assertGreater(self.consumed, 0)
         self.assert_no_history(self.report())
 
     def test_enter(self):
-        self.launch(answer="\n")
+        output = self.launch(answer="\n")
         self.assertGreater(self.consumed, 0)
         self.assert_no_history(self.report())
+        self.assertIn("BEGIN SMOA SETUP PROMPT", output)
+        self.assertFalse(self.report()["configured"])
 
     def test_choice_two_for_this_run_only(self):
         self.launch(answer="2\n")

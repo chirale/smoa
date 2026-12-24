@@ -24,6 +24,7 @@ import calibration
 import role_selection
 import discovery
 import diagnostics
+import setup_tools
 import local_providers
 import installer
 import opencode_client
@@ -712,6 +713,7 @@ def main():
     installer.add_command(modes)
     discovery.add_command(modes)
     diagnostics.add_command(modes)
+    setup_tools.add_commands(modes)
     diagnose = modes.add_parser("diagnose", help="Print a shareable code for existing configuration gaps")
     diagnose.add_argument("config", nargs="?", type=Path, default=installer.config_path())
     diagnose.add_argument("--strict", action="store_true", help="Exit with status 1 when configuration gaps remain")
@@ -746,6 +748,11 @@ def main():
         return discovery.main(args)
     if args.mode=="decode":
         return diagnostics.main(args)
+    if args.mode in ("validate-setup", "publish-setup"):
+        code = setup_tools.main(args)
+        if code:
+            raise SystemExit(code)
+        return 0
     if args.mode=="diagnose":
         code = discovery.diagnose(args.config)
         if args.strict and code:

@@ -6,7 +6,11 @@ The model assignments below come from the original SMoA design sketch and are ca
 
 ## Reading the original design
 
-The two rows in each Investigator, Planner, and Maker box represent the first and second cycles. They form one serial sequence:
+The diagram below reproduces the three I-P-M boxes and review loop from the original sketch, using full model and environment names. The two rows in each box represent the first and second cycles.
+
+![I-P-M workflow: Investigation to Plan to Make, with two model assignments per role and a dashed review loop after the first cycle](ipm.svg)
+
+Follow the Cycle 1 row through Investigation, Plan, and Make, then follow the Cycle 2 row. This gives one serial sequence:
 
 ```text
 I1 → P1 → M1 → I2 → P2 → M2
@@ -58,15 +62,28 @@ The reuse of Muse Glimmer 1.5 30B in the first Investigation and second Plan ill
 
 ### Choosing an execution environment
 
-These projects serve different needs. The platform column describes the engines; SMoA itself currently targets macOS and Linux.
+These projects serve different needs. Their platform support is listed separately below.
 
-| Project | Platforms and hardware | What it provides | When it is useful and what to consider |
-| --- | --- | --- | --- |
-| [oMLX][omlx] | Local inference server for macOS on Apple Silicon. | MLX-based inference optimized for the Mac GPU, continuous batching, and a persistent KV cache spanning RAM and SSD. Includes model management and an API server. | Useful for fast local inference with MLX models and repeated prompts that benefit from cached context. Throughput and latency depend on the model, quantization, context, and workload; MLX alone does not establish a universal speed advantage. |
-| [Unsloth Studio][unsloth-studio] | macOS, Windows, and Linux; available backends depend on the hardware. | A local web UI for finding, downloading, running, training, and exporting models. Supports GGUF inference and MLX models on Apple Silicon, with API access for agent clients. | Useful when you want model management and inference in one interface, with optional fine-tuning workflows. SMoA uses the inference service; training is separate from its I-P-M cycles. See the [Studio documentation][unsloth-studio-docs] for setup and backend choices. |
-| [DwarfStar][dwarfstar] | Metal on Apple Silicon, CUDA on NVIDIA GPUs, and ROCm on supported AMD systems. | A native inference engine for selected model architectures and GGUF variants, with [SSD streaming][dwarfstar-streaming] for supported models and backends. | Particularly useful when a supported model is larger than available GPU or unified memory: it caches routed experts and loads missing experts from SSD. This trades speed for capacity; the remaining weights, context cache, and buffers still need memory. Check the [supported models and formats][dwarfstar-models]. |
+| Project | What it provides | When it is useful and what to consider |
+| --- | --- | --- |
+| [oMLX][omlx] | MLX-based inference optimized for the Mac GPU, continuous batching, and a persistent KV cache spanning RAM and SSD. Includes model management and an API server. | Useful for fast local inference with MLX models and repeated prompts that benefit from cached context. Throughput and latency depend on the model, quantization, context, and workload; MLX alone does not establish a universal speed advantage. |
+| [Unsloth Studio][unsloth-studio] | A local web UI for finding, downloading, running, training, and exporting models. Supports GGUF inference and MLX models on Apple Silicon, with API access for agent clients. | Useful when you want model management and inference in one interface, with optional fine-tuning workflows. SMoA uses the inference service; training is separate from its I-P-M cycles. See the [Studio documentation][unsloth-studio-docs] for setup and backend choices. |
+| [DwarfStar][dwarfstar] | A native inference engine for selected model architectures and GGUF variants, with [SSD streaming][dwarfstar-streaming] for supported models and backends. | Particularly useful when a supported model is larger than available GPU or unified memory: it caches routed experts and loads missing experts from SSD. This trades speed for capacity; the remaining weights, context cache, and buffers still need memory. Check the [supported models and formats][dwarfstar-models]. |
 
 On Apple Silicon, CPU and GPU share unified memory, so a separate VRAM figure is not the relevant limit. Choose the model variant and context length together, and measure performance with the intended workload. SMoA deliberately runs one managed model at a time even when an engine offers concurrent or multi-model serving.
+
+### Platform support
+
+MLX is the computation framework; oMLX is an inference server built around it. Their platform requirements differ: MLX also has Linux packages, while oMLX's main local server runs on a Mac.
+
+| Project | macOS on Apple Silicon | Linux | Windows |
+| --- | --- | --- | --- |
+| [oMLX][omlx] | Main local server, using MLX and Metal. | Optional NVIDIA prefill helper for a Mac host; standalone server installation is not documented. | Native server installation is not documented. |
+| [MLX framework][mlx-platforms] | Supported, with Metal acceleration. | Supported through CUDA and CPU-only packages. | Native installation is not documented. |
+| [Unsloth Studio][unsloth-studio] | Supported. | Supported. | Native PowerShell installation and WSL instructions are available. |
+| [DwarfStar][dwarfstar] | Supported, with the Metal backend. | NVIDIA CUDA; ROCm on documented AMD Strix Halo systems. | Native build instructions are not documented. |
+
+These are upstream platform capabilities, not a guarantee of identical model or feature support. SMoA's supervisor currently targets macOS and Linux; native Windows execution is not supported. Check the selected engine's requirements for the actual model, backend, and hardware.
 
 ## Choosing actual local variants
 
@@ -95,6 +112,7 @@ The bundled tests use synthetic weights, configuration fixtures, and simulated s
 [gemma-4]: https://huggingface.co/collections/google/gemma-4
 [qwen3-coder-next]: https://unsloth.ai/docs/models/qwen3-coder-next
 [omlx]: https://github.com/jundot/omlx
+[mlx-platforms]: https://ml-explore.github.io/mlx/build/html/install.html
 [unsloth-studio]: https://github.com/unslothai/unsloth#unsloth-studio-web-ui
 [unsloth-studio-docs]: https://unsloth.ai/docs/new/studio
 [dwarfstar]: https://github.com/antirez/ds4

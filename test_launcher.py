@@ -50,6 +50,10 @@ if [ "$1" = benchmark ]; then
     mkdir -p "$4"
     [ ! -f "$HOME/unconfirmed" ] || exit 0
     cp "$2" "$4/selected-config.json"
+elif [ "$1" = diagnose ]; then
+    [ ! -f "$HOME/fail-diagnose" ] || exit 2
+    printf '%s\\n' "$2" > "$HOME/diagnosed-config"
+    printf 'SMoA diagnostic code: 1000032768\\n'
 elif [ "$1" = discover ]; then
     [ ! -f "$HOME/cancel-discovery" ] || exit 0
     mkdir -p "$(dirname "$3")"
@@ -57,6 +61,7 @@ elif [ "$1" = discover ]; then
     [ ! -f "$HOME/fail-discovery" ] || exit 7
     if [ -f "$HOME/incomplete-discovery" ]; then
         printf '{"model": "CHANGE_MODEL"}\\n' > "$3"
+        printf 'SMoA diagnostic code: 1008392832\\n'
     fi
     printf '{}\\n' > "${3%.json}.discovery.json"
 else
@@ -215,6 +220,29 @@ fi
         self.launch("--rediscover")
         self.assertEqual(self.calls(), ["discover"])
 
+    def test_incomplete_first_checkout_keeps_discovery_code_and_skips_benchmark(self):
+        self.checkout()
+        self.config.unlink()
+        (self.home / "incomplete-discovery").touch()
+        stdout = self.launch()
+        self.assertIn("The new draft is still incomplete", stdout)
+        self.assertEqual([line for line in stdout.splitlines() if "diagnostic code:" in line],
+                         ["SMoA diagnostic code: 1008392832"])
+        self.assertEqual(self.calls(), ["discover"])
+        self.assertFalse(Path(str(self.config) + ".launcher-selected").exists())
+        self.assertNotIn("Initial prompt", stdout)
+
+    def test_incomplete_rediscovery_keeps_discovery_code_and_skips_benchmark(self):
+        original = self.config.read_bytes()
+        (self.home / "incomplete-discovery").touch()
+        stdout = self.launch("--rediscover")
+        self.assertIn("The new draft is still incomplete", stdout)
+        self.assertEqual([line for line in stdout.splitlines() if "diagnostic code:" in line],
+                         ["SMoA diagnostic code: 1008392832"])
+        self.assertEqual(self.calls(), ["discover"])
+        self.assertEqual(self.config.read_bytes(), original)
+        self.assertNotIn("Initial prompt", stdout)
+
     def test_first_standalone_rediscovery_scans_once_without_installing(self):
         self.checkout()
         cache = self.home / ".cache/smoa/launcher-source"
@@ -231,8 +259,10 @@ fi
         self.config.write_text(draft)
         stdout = self.launch(input_text="no\n")
         self.assertIn("Rediscover and replace this draft?", stdout)
+        self.assertIn("SMoA diagnostic code: 1000032768", stdout)
+        self.assertLess(stdout.index("SMoA diagnostic code:"), stdout.index("Rediscover and replace"))
         self.assertEqual(self.config.read_text(), draft)
-        self.assertFalse(self.log.exists())
+        self.assertEqual(self.calls(), ["diagnose"])
         self.assertEqual(list(self.config.parent.glob("recovery.*")), [])
 
     def test_confirmed_draft_recovery_backs_up_and_keeps_custom_config_path(self):
@@ -250,8 +280,9 @@ fi
         self.assertEqual((backups[0] / "original-config.json").read_text(), draft)
         self.assertEqual((backups[0] / "original-discovery.json").read_text(), '{"old": true}\n')
         self.assertEqual((self.home / "benchmark-config").read_text().strip(), shell_path(custom))
+        self.assertEqual((self.home / "diagnosed-config").read_text().strip(), shell_path(custom))
         self.assertTrue(Path(str(custom) + ".launcher-selected").is_file())
-        self.assertEqual(self.calls(), ["discover", "benchmark", "run"])
+        self.assertEqual(self.calls(), ["diagnose", "discover", "benchmark", "run"])
 
     def test_cancelled_or_failed_draft_recovery_preserves_config_and_report(self):
         draft = '{"model": "CHANGE_MODEL"}\n'
@@ -267,18 +298,26 @@ fi
                 self.assertEqual(self.config.read_text(), draft)
                 self.assertEqual(report.read_text(), '{"old": true}\n')
                 self.assertFalse(Path(str(self.config) + ".launcher-selected").exists())
-        self.assertEqual(self.calls(), ["discover", "discover"])
+        self.assertEqual(self.calls(), ["diagnose", "discover", "diagnose", "discover"])
 
     def test_still_incomplete_recovery_offers_setup_again_next_launch(self):
         self.config.write_text('{"model": "CHANGE_OLD"}\n')
         (self.home / "incomplete-discovery").touch()
         stdout = self.launch(input_text="yes\n")
         self.assertIn("The new draft is still incomplete", stdout)
-        self.assertEqual(self.calls(), ["discover"])
+        self.assertEqual(self.calls(), ["diagnose", "discover"])
         self.assertIn("CHANGE_MODEL", self.config.read_text())
         stdout = self.launch(input_text="\n")
         self.assertIn("Rediscover and replace this draft?", stdout)
-        self.assertEqual(self.calls(), ["discover"])
+        self.assertEqual(self.calls(), ["diagnose", "discover", "diagnose"])
+
+    def test_older_cli_without_diagnose_still_allows_recovery(self):
+        self.config.write_text('{"model": "CHANGE_OLD"}\n')
+        (self.home / "fail-diagnose").touch()
+        stdout = self.launch(input_text="yes\nFix the bug\n")
+        self.assertIn("Previous configuration backed up in:", stdout)
+        self.assertEqual(self.config.read_text(), '{"cycles": 2}\n')
+        self.assertEqual(self.calls(), ["diagnose", "discover", "benchmark", "run"])
 
 
 if __name__ == "__main__":

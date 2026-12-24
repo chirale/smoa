@@ -13,11 +13,11 @@ import discovery
 VERSION = "0.4"
 SOURCE = Path(__file__).resolve().parent
 FILES = (
-    "smoa.py", "installer.py", "method.py", "demo.py", "opencode_client.py",
+    "smoa.py", "installer.py", "method.py", "demo.py", "opencode_client.py", "diagnostics.py",
     "runtime_profiles.py", "discovery.py", "local_providers.py", "model_inventory.py",
     "history_hints.py", "supervision.py", "thermal.py", "metal.py", "calibration.py", "calibration_exchange.py", "role_selection.py",
     "model_catalog.py", "models.toml", "mac.example.json", "README.md", "LICENSE",
-    "docs/MODELS.md", "docs/ROLE_GUIDE.md", "docs/ARCHITECTURE.md", "docs/CALIBRATION.md", "docs/metal-m4-joule-per-token.csv",
+    "docs/MODELS.md", "docs/ROLE_GUIDE.md", "docs/ARCHITECTURE.md", "docs/CALIBRATION.md", "docs/DIAGNOSTICS.md", "docs/metal-m4-joule-per-token.csv",
     "docs/quadrants.svg", "docs/ipm.svg", "docs/ipm-overlay.svg",
     "docs/first-run.svg", "docs/after-calibration.svg",
     "docs/example/request.md", "docs/example/M1.checks", "docs/example/M1.diff",

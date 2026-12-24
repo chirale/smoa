@@ -23,6 +23,7 @@ import demo
 import calibration
 import role_selection
 import discovery
+import diagnostics
 import local_providers
 import installer
 import opencode_client
@@ -98,20 +99,33 @@ def job(argv, repo, timeout, log, stdin=None, *, monitor=None):
                         proc.stdin.close()
 
 
+def profile_error(p, message, category):
+    issues = [category]
+    if p.get("engine") in {"unsloth", "omlx", "dwarfstar"}:
+        issues.append(p["engine"] + "_affected")
+    return diagnostics.DiagnosticError(message, issues)
+
+
 def profile_key(p):
     """Resolve credentials in memory; never add a secret to a saved profile."""
     if p.get("opencode_auth"):
         reference = p["opencode_auth"]
         if (not isinstance(reference, dict) or reference.get("port") != p["port"]
                 or f'{reference.get("provider")}/{reference.get("model")}' != p.get("opencode_model")):
-            raise ValueError("OpenCode credential reference does not match the profile; repeat discovery")
-        return local_providers.resolve_credential(reference)
+            raise profile_error(p, "OpenCode credential reference does not match the profile; repeat discovery",
+                                "credential_unavailable")
+        try:
+            return local_providers.resolve_credential(reference)
+        except ValueError as exc:
+            raise profile_error(p, str(exc), "credential_unavailable") from None
     if p.get("key_env"):
         key = os.getenv(p["key_env"])
         if not key:
-            raise ValueError("Missing variable " + p["key_env"] + "; configure apiKey in OpenCode or set this variable")
+            raise profile_error(p, "Missing variable " + p["key_env"] +
+                                "; configure apiKey in OpenCode or set this variable", "env_missing")
         if not key.strip() or not key.isascii() or any(ord(char) < 32 or ord(char) == 127 for char in key):
-            raise ValueError("Invalid API key in environment variable " + p["key_env"])
+            raise profile_error(p, "Invalid API key in environment variable " + p["key_env"],
+                                "credential_unavailable")
         return key
     return None
 
@@ -483,7 +497,8 @@ def configure_roles(cfg, state, out, *, interactive=False):
 
 def assert_idle(cfg):
     if any(occupied(port) for port in {p["port"] for p in cfg["profiles"].values()}):
-        raise RuntimeError("A configured port is still active. Another server will not be started.")
+        raise diagnostics.DiagnosticRuntimeError(
+            "A configured port is still active. Another server will not be started.", ["port_in_use"])
 
 
 @contextlib.contextmanager
@@ -696,6 +711,9 @@ def main():
     modes = parser.add_subparsers(dest="mode",required=True)
     installer.add_command(modes)
     discovery.add_command(modes)
+    diagnostics.add_command(modes)
+    diagnose = modes.add_parser("diagnose", help="Print a shareable code for existing configuration gaps")
+    diagnose.add_argument("config", nargs="?", type=Path, default=installer.config_path())
     roles = modes.add_parser("roles", help="Review benchmark evidence and confirm or change model roles")
     roles.add_argument("config", type=Path, help="Configuration containing candidate profiles")
     roles.add_argument("--report", type=Path, required=True, help="Local calibration.json to review")
@@ -725,11 +743,24 @@ def main():
         return installer.main(args)
     if args.mode=="discover":
         return discovery.main(args)
+    if args.mode=="decode":
+        return diagnostics.main(args)
+    if args.mode=="diagnose":
+        return discovery.diagnose(args.config)
     if args.mode in ("run","probe","benchmark"):
-        metal.require_host()
+        try:
+            metal.require_host()
+        except RuntimeError as exc:
+            raise diagnostics.DiagnosticRuntimeError(str(exc), ["unsupported_host"]) from None
     if args.mode in ("run","probe","benchmark","roles") and not args.config.is_file():
-        raise ValueError("Configuration missing. Run install or specify the path to mac.json")
-    cfg = None if args.mode == "demo" else json.loads(args.config.read_text())
+        raise diagnostics.DiagnosticError("Configuration missing. Run install or specify the path to mac.json",
+                                          ["config_missing"])
+    try:
+        cfg = None if args.mode == "demo" else json.loads(args.config.read_text())
+    except (ValueError, OSError):
+        raise diagnostics.DiagnosticError("Cannot read valid configuration JSON", ["config_invalid"]) from None
+    if args.mode != "demo" and not isinstance(cfg, dict):
+        raise diagnostics.DiagnosticError("Configuration must be a JSON object", ["config_invalid"])
     if args.out:
         out=args.out.resolve()
         if args.mode == "run" and out.is_relative_to(Path(cfg["repository"]).resolve()):
@@ -758,12 +789,14 @@ def main():
             draft["repository"] = cfg["repository"]
         missing = discovery.placeholder_fields(draft)
         if missing:
-            raise ValueError(
+            raise diagnostics.DiagnosticError(
                 "Selected configuration incomplete: " + ", ".join(missing) +
                 f". Configuration: {args.config}. "
                 "Repeat discovery with the launcher --rediscover option, or use "
                 "discover --with-history --out NEW-CONFIG.json. "
-                "An existing draft is not refreshed automatically.")
+                "An existing draft is not refreshed automatically.",
+                discovery.configuration_issues(dict(cfg, profiles=draft["profiles"]),
+                                               include_project=args.mode == "run") | {"placeholders"})
         if args.mode=="run":
             if args.review_second and (args.prompt_file=="-" or not sys.stdin.isatty()):
                 raise ValueError("For --review-second, use a terminal and provide the prompt as text or a file")
@@ -798,7 +831,8 @@ def main():
                 if state["state"] == "completed":
                     print(f"Passed {state['passed']}/{state['total']} profiles. Report: {state['report']}", flush=True)
                     if state["passed"] != state["total"]:
-                        raise RuntimeError("Calibration completed with unsuccessful profiles; inspect the report")
+                        raise diagnostics.DiagnosticRuntimeError(
+                            "Calibration completed with unsuccessful profiles; inspect the report", ["calibration_failed"])
                 return
         run(cfg,out,args.mode)
 
@@ -812,4 +846,7 @@ if __name__=="__main__":
     except KeyboardInterrupt:
         sys.exit("Run interrupted")
     except (OSError,ValueError,RuntimeError,KeyError,TypeError,sp.SubprocessError,http.client.HTTPException) as exc:
-        sys.exit(f"SMoA stopped. {exc}")
+        detail = str(exc)
+        if not isinstance(exc, (diagnostics.DiagnosticError, diagnostics.DiagnosticRuntimeError)):
+            detail += "\n" + diagnostics.format_code(["runtime_failure"])
+        sys.exit(f"SMoA stopped. {detail}")

@@ -91,6 +91,10 @@ if [[ "$rediscover" == true ]]; then
     [[ -f "$config" ]] || exit 0
     printf 'Reuse this configuration: zsh %q %q\n' "$script_dir/${0##*/}" "$config"
 elif [[ "$config_was_present" == true ]] && grep -q 'CHANGE_' "$config"; then
+    # Show a shareable code even if the user declines recovery. Older installed
+    # CLIs may not have diagnose; they must not consume the confirmation input
+    # or prevent the existing recovery path from running.
+    "${smoa_command[@]}" diagnose "$config" </dev/null || true
     printf 'Incomplete draft configuration: %s\nRediscover and replace this draft? [y/N] > ' "$config"
     IFS= read -r replace_draft || exit 0
     case "$replace_draft" in
@@ -114,10 +118,14 @@ elif [[ "$config_was_present" == true ]] && grep -q 'CHANGE_' "$config"; then
     mv "$recovery_dir/mac.json" "$config"
     mv "$recovery_dir/mac.discovery.json" "$discovery_report"
     printf 'Configuration refreshed: %s\nPrevious configuration backed up in: %s\n' "$config" "$recovery_dir"
-    if grep -q 'CHANGE_' "$config"; then
-        printf 'The new draft is still incomplete. Review %s before continuing.\n' "$discovery_report"
-        exit 0
-    fi
+fi
+
+# A fresh or separately rediscovered draft can still be incomplete. Stop here
+# so the discovery code remains the last diagnostic instead of being replaced
+# by a less specific placeholder error from benchmark.
+if grep -q 'CHANGE_' "$config"; then
+    printf 'The new draft is still incomplete. Review %s before continuing.\n' "$config"
+    exit 0
 fi
 
 saved_selection="$config.launcher-selected"

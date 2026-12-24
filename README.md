@@ -114,6 +114,13 @@ To repeat discovery without changing the existing profile, run `~/.local/bin/smo
 
 ### Non-interactive use
 
+For troubleshooting, share the number after **SMoA diagnostic code**. It combines
+the detected issue categories without paths or credentials. Decode it with
+`python3 smoa.py decode NUMBER`, or inspect an existing file with
+`python3 smoa.py diagnose /path/to/mac.json`. See the [stable diagnostic code
+legend](docs/DIAGNOSTICS.md). A new discovery provides more detail than an old
+placeholder file; code `0` is not a successful inference or Metal test.
+
 Without a terminal, history is excluded by default. The program ignores any answers piped into the menu. The `install` and `discover` commands support three alternative options.
 
 - `--no-history` skips the question and uses automatic discovery only.

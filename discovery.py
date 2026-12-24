@@ -12,6 +12,7 @@ import stat
 import sys
 
 import history_hints
+import diagnostics
 import local_providers
 import model_catalog
 import model_inventory
@@ -172,6 +173,87 @@ def placeholder_fields(value, prefix=""):
         return [field for index, child in enumerate(value)
                 for field in placeholder_fields(child, f"{prefix}[{index}]")]
     return [prefix] if isinstance(value, str) and "CHANGE_" in value else []
+
+
+def configuration_issues(cfg, *, include_project=True):
+    """Aggregate known configuration gaps without launching services or reading history.
+
+    Existing drafts cannot distinguish missing weights from ambiguous weights;
+    that distinction is recorded by a fresh discovery, not guessed here.
+    """
+    if not isinstance(cfg, dict) or not isinstance(cfg.get("profiles"), dict) or not cfg["profiles"]:
+        return {"config_invalid"}
+    issues = set()
+    if include_project:
+        repository = cfg.get("repository")
+        if not isinstance(repository, str) or "CHANGE_" in repository:
+            issues.add("repository_missing")
+        elif not (Path(repository).expanduser() / ".git").exists():
+            issues.add("repository_missing")
+        if not cfg.get("checks"):
+            issues.add("checks_missing")
+        elif not isinstance(cfg["checks"], list) or not all(
+                isinstance(cmd, list) and cmd and all(isinstance(arg, str) and arg for arg in cmd)
+                for cmd in cfg["checks"]):
+            issues.add("config_invalid")
+    for profile in cfg["profiles"].values():
+        if not isinstance(profile, dict):
+            issues.add("config_invalid")
+            continue
+        found = set()
+        if (profile.get("engine") not in ("unsloth", "omlx", "dwarfstar")
+                or not isinstance(profile.get("model"), str) or not profile["model"]
+                or type(profile.get("port")) is not int or not 1024 <= profile["port"] <= 65535
+                or not isinstance(profile.get("start"), list) or not profile["start"]
+                or not all(isinstance(arg, str) and arg for arg in profile["start"])
+                or not isinstance(profile.get("opencode_model"), str) or "/" not in profile["opencode_model"]):
+            found.add("config_invalid")
+        if placeholder_fields(profile):
+            found.add("placeholders")
+        if "CHANGE_" in str(profile.get("opencode_bin", "")):
+            found.add("opencode_missing")
+        reference = profile.get("opencode_auth")
+        try:
+            if not reference and profile.get("key_env"):
+                value = os.getenv(profile["key_env"])
+                if value and (not value.strip() or not value.isascii()
+                              or any(ord(char) < 32 or ord(char) == 127 for char in value)):
+                    found.add("credential_unavailable")
+            if not reference and profile.get("key_env") and not os.getenv(profile["key_env"]):
+                repository = cfg.get("repository")
+                repo = Path(repository).expanduser() if isinstance(repository, str) else Path.cwd()
+                files = local_providers.config_files(Path.home(), repo)
+                provider, _, model = profile.get("opencode_model", "").partition("/")
+                reference = local_providers.credential_reference(files, dict(
+                    provider=provider, model=model, port=profile.get("port")))
+                if not reference:
+                    found.add("env_missing")
+            if reference:
+                if (not isinstance(reference, dict) or reference.get("port") != profile.get("port")
+                        or f'{reference.get("provider")}/{reference.get("model")}' != profile.get("opencode_model")):
+                    found.add("credential_unavailable")
+                else:
+                    local_providers.resolve_credential(reference)
+        except (ValueError, OSError, TypeError, AttributeError):
+            found.add("credential_unavailable")
+        if found:
+            issues.update(found)
+            if profile.get("engine") in ("unsloth", "omlx", "dwarfstar"):
+                issues.add(profile["engine"] + "_affected")
+    return issues
+
+
+def diagnose(path):
+    try:
+        cfg = json.loads(path.read_text(encoding="utf-8"))
+    except FileNotFoundError:
+        issues = {"config_missing"}
+    except (OSError, ValueError):
+        issues = {"config_invalid"}
+    else:
+        issues = configuration_issues(cfg)
+    print(diagnostics.format_code(issues))
+    return diagnostics.encode(issues)
 
 
 def binary(engine, home, overrides, hints=()):
@@ -438,12 +520,16 @@ def discover(args):
             "history_files":len(hist),"matches_by_service":dict(Counter(h["engine"] for h in hints)),
             "binaries":bins,"binary_hints":{},"roots":[str(r) for r in roots],
             "models":weights,"local_providers":routes,"routes_seen_in_history":used_routes,"profiles":{},"missing":[]}
+    issues = set()
     if not (repo/".git").exists():
+        issues.add("repository_missing")
         report["missing"].append("Specify the Git repository with --repo")
         cfg["repository"]="CHANGE_REPOSITORY"
     if not cfg["checks"]:
+        issues.add("checks_missing")
         report["missing"].append("Specify the check command with --check")
     if not bins["opencode"]:
+        issues.add("opencode_missing")
         report["missing"].append("OpenCode executable is missing. Use --bin opencode=PATH")
     for engine in BIN:
         if not bins[engine]:
@@ -459,16 +545,20 @@ def discover(args):
         m,r,models,possible,match = chooser(alias,engine,weights,routes,hints,chosen.get(alias),bindings.get(alias))
         info=report["profiles"][alias]={
             "match":match,"candidates":[x["path"] for x in models],
-            "routes":[oc_key(x) for x in possible],"missing":[]}
+            "routes":[oc_key(x) for x in possible],"missing":[],"issues":[]}
         missing = info["missing"]
         if m:
             info["selected"]=m["path"]
             info["path_seen_in_history"]=any(h.get("model_path")==m["path"] for h in hints)
         else:
+            info["issues"].append("weights_ambiguous" if len(models) > 1 else "weights_missing")
             missing.append(f"Model weights are missing or ambiguous. Use --select {alias}=PATH")
         if not r:
+            info["issues"].append("pair_unconfirmed" if match == "needs confirmation" else
+                                  "route_ambiguous" if len(possible) > 1 else "route_missing")
             missing.append(f"Route is missing or ambiguous. Check OpenCode or use --route {alias}=PROVIDER/MODEL")
         if not bins[engine]:
+            info["issues"].append(engine + "_missing")
             missing.append(f"Executable is missing. Use --bin {engine}=PATH")
         seen=[h for h in reversed(hints) if h["engine"]==engine]
         recent = next((h["port"] for h in seen if h.get("port",0)>=1024),None)
@@ -511,12 +601,26 @@ def discover(args):
     report["env_missing"] = [k for k in report["required_env"] if not os.getenv(k)]
     report["auth_missing"] = {}
     for alias, p in cfg["profiles"].items():
+        profile_issues = report["profiles"][alias]["issues"]
+        if p.get("key_env") in report["env_missing"] and not p.get("opencode_auth"):
+            profile_issues.append("env_missing")
         if p.get("opencode_auth"):
             try:
                 local_providers.resolve_credential(p["opencode_auth"])
             except ValueError as exc:
                 report["auth_missing"][alias] = str(exc)
-    report["configured"] = (not report["missing"] and not report["auth_missing"]
+                profile_issues.append("credential_unavailable")
+        if profile_issues:
+            issues.update(profile_issues)
+            issues.add(p["engine"] + "_affected")
+    if issues and report["history_mode"] != "excluded":
+        if not hist:
+            issues.add("history_missing")
+        elif not hints:
+            issues.add("history_unrecognized")
+    report["diagnostic_code"] = diagnostics.encode(issues)
+    report["issues"] = diagnostics.decode(report["diagnostic_code"])
+    report["configured"] = (not report["missing"] and not report["auth_missing"] and not report["env_missing"]
                             and all(not row["missing"] for row in report["profiles"].values()))
     report["roles_assigned"] = bool(cfg.get("sequence"))
     return cfg,report
@@ -570,6 +674,7 @@ def publish(target,details,cfg,report):
         print(f"OpenCode credentials for {alias}: {problem}")
     print("Configuration generated" if report["configured"] else "Incomplete draft",target)
     print("Inventory and diagnostics",details)
+    print(diagnostics.format_code(report.get("issues", [])))
     if report["configured"]:
         print("No services started. Verify the profiles with probe.")
         if not report.get("roles_assigned", True):

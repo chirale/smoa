@@ -145,21 +145,53 @@ def omlx_settings(home):
     return list(dict.fromkeys(dirs))
 
 
-def binary(engine, home, overrides):
+def binary_candidates(engine, hints):
+    """Existing entry points only; never execute a historical command or uv."""
+    name = BIN[engine]
+    candidates = set()
+    for hint in hints:
+        if hint["engine"] != engine:
+            continue
+        exe = Path(hint.get("exe", ""))
+        if exe.is_absolute():
+            candidates.add(exe)
+            continue
+        if hint.get("runner") == "uv-run":
+            project = hint.get("project") or hint.get("cwd")
+            if project:
+                candidates.add(Path(project) / ".venv" / "bin" / name)
+    return sorted(str(p) for p in candidates if regular(p) and os.access(p, os.X_OK))
+
+
+def placeholder_fields(value, prefix=""):
+    """Report locations of draft settings without exposing their values."""
+    if isinstance(value, dict):
+        return [field for key, child in value.items()
+                for field in placeholder_fields(child, f"{prefix}.{key}" if prefix else str(key))]
+    if isinstance(value, list):
+        return [field for index, child in enumerate(value)
+                for field in placeholder_fields(child, f"{prefix}[{index}]")]
+    return [prefix] if isinstance(value, str) and "CHANGE_" in value else []
+
+
+def binary(engine, home, overrides, hints=()):
     name = BIN[engine]
     if engine in overrides:
         candidate = abs_path(overrides[engine])
         if not regular(candidate) or not os.access(candidate,os.X_OK):
             raise ValueError(f"--bin {engine} requires an executable file")
         return str(candidate)
-    # History cannot decide which executable to launch in a later run.
+    # Keep the caller's activated environment ahead of fallback locations.
     places = [Path(p) for p in os.get_exec_path() if Path(p).is_absolute()]
     places += [Path("/opt/homebrew/bin"),Path("/usr/local/bin"),home/".local/bin",home/".opencode/bin"]
     for folder in places:
         p = folder/name
         if regular(p) and os.access(p,os.X_OK):
             return str(p)
-    return None
+    # Authorized history may locate a virtualenv or an absolute executable not
+    # on PATH. Multiple surviving candidates require an explicit --bin choice.
+    candidates = binary_candidates(engine, hints)
+    return candidates[0] if len(candidates) == 1 else None
 
 
 def key(text):
@@ -305,8 +337,8 @@ def discover(args):
     chosen = pairs(args.select,cfg["profiles"])
     bindings = pairs(args.route,cfg["profiles"])
     overrides = pairs(args.bin,BIN)
-    bins = {engine:binary(engine,home,overrides) for engine in BIN}
     hist, hints = history_sources(args, home)
+    bins = {engine:binary(engine,home,overrides,hints) for engine in BIN}
     configs = ([abs_path(f) for f in args.opencode_config] if args.opencode_config
                else local_providers.config_files(home,repo))
     if args.opencode_config and any(not regular(f) for f in configs):
@@ -354,8 +386,7 @@ def discover(args):
         report["missing"].append("OpenCode executable is missing. Use --bin opencode=PATH")
     for engine in BIN:
         if not bins[engine]:
-            alternatives = {h["exe"] for h in hints if h["engine"]==engine and h.get("exe")
-                            and Path(h["exe"]).is_absolute() and regular(Path(h["exe"]))}
+            alternatives = binary_candidates(engine, hints)
             if alternatives:
                 report["binary_hints"][engine]=sorted(alternatives)
 
@@ -443,12 +474,20 @@ def publish(target,details,cfg,report):
     write_exclusive(target,cfg)
     write_exclusive(details,report)
     print("History",report["history_mode"],"· Files found",report["history_files"])
+    if report["history_mode"] != "excluded":
+        matches = ", ".join(f"{name}: {count}" for name, count in report["matches_by_service"].items())
+        print("Recognized history launches", matches or "none")
+        if not report["matches_by_service"]:
+            print("In your original zsh terminal, save pending history with fc -AI. "
+                  "For a custom history file, pass --history PATH to discover.")
     print("Executables found", ", ".join(BIN[exe] for exe,path in report["binaries"].items() if path) or "none")
     print(f"{len(report['models'])} models or variants on disk · {len(report['local_providers'])} local routes")
     for name,row in report["profiles"].items():
         print(f"{name}  " + (" | ".join(row["missing"]) or cfg["profiles"][name]["opencode_model"]))
     for item in report["missing"]:
         print(item)
+    for engine, paths in report["binary_hints"].items():
+        print(f"Multiple executables for {engine}; choose --bin {engine}=PATH:", ", ".join(paths))
     if report["env_missing"]:
         print("Environment variables to set before probing", ", ".join(report["env_missing"]))
     print("Configuration generated" if report["configured"] else "Incomplete draft",target)

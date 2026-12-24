@@ -62,6 +62,64 @@ class HistoryHintsTest(unittest.TestCase):
              "model_path": "/Users/Test User/Models/Model 4.gguf"},
         ])
 
+    def test_uv_launches_keep_service_options_and_project_context(self):
+        with patch("os.system", side_effect=AssertionError), \
+             patch("subprocess.Popen", side_effect=AssertionError):
+            self.assertEqual(self.hints(
+                'uv run --python 3.12 unsloth studio --port 8888\n'
+                'cd ~/Studio && uv run --no-sync unsloth start opencode '
+                '--model ./models/Model.gguf\n'
+                '"$HOME/.local/bin/uv" --directory "$HOME/MLX" run '
+                '--frozen omlx serve --model-dir ./models --port=8123\n'
+                'uv run --project "$HOME/Other MLX" --python=3.13 '
+                'omlx serve --model-dir "$HOME/Weights"\n'
+            ), [
+                {"engine": "unsloth", "exe": "unsloth", "runner": "uv-run", "port": 8888},
+                {"engine": "unsloth", "exe": "unsloth", "runner": "uv-run",
+                 "cwd": "/Users/Test User/Studio", "model_path": "/Users/Test User/Studio/models/Model.gguf"},
+                {"engine": "omlx", "exe": "omlx", "runner": "uv-run", "port": 8123,
+                 "cwd": "/Users/Test User/MLX", "model_dir": "/Users/Test User/MLX/models"},
+                {"engine": "omlx", "exe": "omlx", "runner": "uv-run",
+                 "project": "/Users/Test User/Other MLX", "model_dir": "/Users/Test User/Weights"},
+            ])
+
+    def test_uv_project_does_not_change_relative_model_paths(self):
+        self.assertEqual(self.hints(
+            'cd ~/Working && uv run --project ~/Project omlx serve --model-dir ./models\n'
+            'uv run --project ~/Project omlx serve --model-dir ./unknown\n'
+        ), [
+            {"engine": "omlx", "exe": "omlx", "runner": "uv-run",
+             "cwd": "/Users/Test User/Working", "project": "/Users/Test User/Project",
+             "model_dir": "/Users/Test User/Working/models"},
+            {"engine": "omlx", "exe": "omlx", "runner": "uv-run", "project": "/Users/Test User/Project"},
+        ])
+
+    def test_uv_tool_and_uvx(self):
+        self.assertEqual(self.hints(
+            'uv tool run --from unsloth unsloth studio --port 8888\n'
+            'uvx --python=3.12 --from=omlx omlx serve --model-dir ~/Weights\n'
+            'uv run --with unsloth -- unsloth studio --port 8889\n'
+        ), [
+            {"engine": "unsloth", "exe": "unsloth", "runner": "uv-tool", "port": 8888},
+            {"engine": "omlx", "exe": "omlx", "runner": "uv-tool", "model_dir": "/Users/Test User/Weights"},
+            {"engine": "unsloth", "exe": "unsloth", "runner": "uv-run", "port": 8889},
+        ])
+
+    def test_uv_unknown_options_and_non_launches_are_not_inferred(self):
+        self.assertEqual(self.hints(
+            'uv tool install unsloth\n'
+            'uv add omlx\n'
+            'uv run --unknown omlx serve --port 1234\n'
+            'uv run --python unsloth studio --port 1234\n'
+            'uv run --project "$SECRET" omlx serve --port 1234\n'
+            'uv run --project ~/Models\n'
+            'uv run python -c "unsloth studio"\n'
+            'uv run bash -c "omlx serve"\n'
+            'uv run omlx serve --port=$(program)\n'
+            'uv run omlx serve | cat\n'
+            'uv run --from\n'
+        ), [])
+
     def test_no_execution_or_compound_lines(self):
         with patch("os.system", side_effect=AssertionError), \
              patch("subprocess.Popen", side_effect=AssertionError):

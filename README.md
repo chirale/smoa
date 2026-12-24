@@ -37,7 +37,7 @@ curl -fL https://raw.githubusercontent.com/chirale/smoa/master/smoa.zsh -o "$HOM
 zsh ~/smoa.zsh
 ```
 
-The launcher uses Python 3.11+ already on PATH, including asdf shims. If unavailable, it installs [uv](https://docs.astral.sh/uv/getting-started/installation/) and uses it to install Python 3.14. Git is required. It clones and installs SMoA when needed, keeping the terminal's starting directory for project discovery. It preserves an existing installation and configuration; it does not update them automatically.
+The launcher uses Python 3.11+ already on PATH, preserving the precedence of an activated virtual environment or version manager. It appends fallback locations for asdf, local tools and Homebrew. If Python is unavailable, it installs [uv](https://docs.astral.sh/uv/getting-started/installation/) and uses it to install Python 3.14. This Python runs SMoA; it does not change the Python environment of your inference engines. Git is required. The standalone script clones and installs SMoA when needed, keeping the terminal's starting directory for project discovery. When run inside a clone with `zsh ./smoa.zsh`, it runs that adjacent source directly, even if an older SMoA is installed. It preserves existing installations and configurations.
 
 On the **first launch**, the script announces setup, offers calibration with `benchmark`, asks you to confirm model roles, then asks `Initial prompt >` and starts the task. Answer `yes` to calibration and confirm the mapping; postponing or keeping an unconfirmed mapping stops the launcher without saving a completed setup.
 
@@ -51,6 +51,17 @@ zsh ~/smoa.zsh --recalibrate
 ```
 
 **Install and configure your inference engines, local models and OpenCode first, then stop the inference servers.** Installing Unsloth Studio alone does not supply every model, provider route or project check required by discovery. An incomplete configuration must be completed before calibration can succeed; diagnostics are in `~/.config/smoa/mac.discovery.json`. The launcher also accepts an existing configuration: `zsh ~/smoa.zsh /path/to/mac.json`. It does not install engines, download weights or invent missing settings.
+
+If the tools are installed but an earlier discovery left `CHANGE_...` placeholders, run the launcher from the updated clone:
+
+```zsh
+fc -AI  # Save pending history in the original interactive zsh terminal.
+zsh ./smoa.zsh
+```
+
+The launcher detects the placeholders and asks whether to regenerate and replace the incomplete configuration. Answer **yes**, then choose **2** to include history. It keeps a backup of the old configuration and diagnostics, and replaces them only after discovery writes the new files. Declining, cancelling, or a failed discovery leaves the current configuration intact. If discovery still leaves placeholders, the next launch offers recovery again.
+
+To create a separate configuration instead of replacing the current one, use `zsh ./smoa.zsh --rediscover`. This writes under `~/.config/smoa/rediscovery.*/` and prints the exact command to reuse it on later launches. For a complete configuration, `--recalibrate` alone does not repeat discovery. For a custom history file, use `discover --history PATH --out NEW-CONFIG.json`, then pass the new configuration to the launcher. Discovery prints how many launch commands it recognized; it cannot read unsaved history from the parent shell.
 
 Real inference currently targets **macOS on Apple Silicon with a verified Metal backend**. Python 3.11 or later and Git are required. Static discovery and the simulated demo do not require Metal; the demo and process tests also run on POSIX test systems. To get started, open a terminal in the extracted `smoa` directory and run:
 
@@ -126,7 +137,7 @@ Discovery runs locally and starts neither OpenCode nor inference engines. It doe
 | zsh and bash history saved on disk, with consent only | Recognized launch commands, ports, weight directories, local paths, and DwarfStar context settings | A command may be outdated or may never have worked. |
 | Engine files and settings | GGUF locations and sizes, safetensors directories, indexes, and missing parts | Structural checks do not prove compatibility or that a model will fit in available memory. |
 | Local OpenCode JSON or JSONC | Provider, port, alias, and server ID | A configured provider does not imply that its model is loaded. |
-| PATH, standard directories, and explicit paths | Executables to include in launch commands | A path found only in history remains a hint. |
+| PATH, standard directories, explicit paths, and authorized history | Executables to include in launch commands, including an existing uv project `.venv` | Multiple history candidates require `--bin`; discovery never runs uv or installs an environment. |
 | Repository | Git root and a suggested pytest command, when applicable | If the project uses other tests, specify `--check`. |
 
 ### The two generated files
@@ -153,7 +164,8 @@ python3 smoa.py discover --repo "$HOME/Developer/my-project" \
 - `--select` chooses a safetensors model directory or a GGUF file; for a split GGUF, choose the first part. `--route` chooses an existing local OpenCode entry. If the model names on disk and in the provider differ, use both options. Repeat them to change other profiles.
 - `--config candidates.json` replaces the example profiles with your own, including models absent from the catalog. A template containing only `{"profiles":{"local_model":{"engine":"dwarfstar"}}}` defers role assignment until after benchmarking. Bind its weights with `--select local_model=…` and its existing provider route with `--route local_model=…`. See the [complete workflow](docs/CALIBRATION.md#models-outside-the-catalog) and [role selection guide](docs/ROLE_GUIDE.md).
 - `--models` adds a specific directory to search. Avoid your entire home directory or the root of a volume. Automatic discovery includes oMLX, Hugging Face, Unsloth Studio, and LM Studio directories, `~/Models`, directories inferred from launch commands, and DwarfStar weights when identifiable. Incomplete models are excluded from assignment. Uncertain entries remain visible in the report.
-- `--bin` accepts the names `unsloth`, `omlx`, `dwarfstar`, and `opencode`. If an executable appears only as an absolute path in history, check `binary_hints`. Relative paths require an explicit base, such as a `cd … && ./ds4-server …` command on the same line.
+- `--bin` accepts the names `unsloth`, `omlx`, `dwarfstar`, and `opencode`. PATH and explicit overrides take precedence. With history authorized, one existing executable at an absolute historical path is used when PATH lookup fails; multiple candidates remain in `binary_hints` for an explicit choice. Relative paths require an explicit base, such as a `cd … && ./ds4-server …` command on the same line.
+- Common `uv run`, `uv tool run`, and `uvx` launch forms are recognized without running uv. A `uv run --project /path ...` or `cd /path && uv run ...` command can locate an already installed `/path/.venv/bin/ENGINE`. Discovery does not recreate ephemeral uv tool environments or interpret arbitrary wrapper options.
 - `--history` replaces the default history sources, including macOS session histories, with one or more regular files. `--no-history` skips this source. Lines from sessions that are still open may not have been written to disk. Shell aliases, complex scripts, and command substitutions are not interpreted.
 - `--opencode-config` lets you specify alternative files. Static V1 and V2 formats are recognized. Direct launches use explicit HTTP endpoints on localhost or 127.0.0.1, with a port and either an empty base path or `/v1`. Remote or dynamic providers and URLs containing credentials are excluded. The current OpenCode port takes precedence over an older launch command. Discovery does not reconfigure the service.
 - The program does not extract API keys from history. It uses the variable names defined in the example profile. Do not attach your history to a chat. Before sharing a report, consider redacting personal paths.

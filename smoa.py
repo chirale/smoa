@@ -720,9 +720,17 @@ def main():
         selected = calibration_candidates(cfg) if args.mode == "benchmark" else cycle_config(cfg)
         aliases = set(selected["profiles"]) if args.mode == "benchmark" else (
             set(selected["sequence"].values()) | set(selected["fallbacks"].values()))
-        if "CHANGE_" in json.dumps({key: cfg["profiles"][key] for key in aliases}) or (
-                args.mode == "run" and "CHANGE_" in cfg["repository"]):
-            raise ValueError("Selected configuration incomplete")
+        draft = {"profiles": {key: cfg["profiles"][key] for key in sorted(aliases)}}
+        if args.mode == "run":
+            draft["repository"] = cfg["repository"]
+        missing = discovery.placeholder_fields(draft)
+        if missing:
+            raise ValueError(
+                "Selected configuration incomplete: " + ", ".join(missing) +
+                f". Configuration: {args.config}. "
+                "Repeat discovery with the launcher --rediscover option, or use "
+                "discover --with-history --out NEW-CONFIG.json. "
+                "An existing draft is not refreshed automatically.")
         if args.mode=="run":
             if args.review_second and (args.prompt_file=="-" or not sys.stdin.isatty()):
                 raise ValueError("For --review-second, use a terminal and provide the prompt as text or a file")

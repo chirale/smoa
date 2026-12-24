@@ -323,8 +323,10 @@ class CLITest(unittest.TestCase):
 
     def test_selected_placeholder_fails_before_calibration(self):
         self.cfg["profiles"]["first"]["model"] = "CHANGE_FIRST_MODEL"
-        with self.assertRaisesRegex(ValueError, "Selected configuration incomplete"):
+        with self.assertRaisesRegex(ValueError, "Selected configuration incomplete: profiles.first.model") as error:
             self.invoke("run", "--cycles", "1", "--prompt", "Fix the fixture")
+        self.assertIn("--rediscover", str(error.exception))
+        self.assertNotIn("CHANGE_FIRST_MODEL", str(error.exception))
         self.offer.assert_not_called()
         self.run.assert_not_called()
         self.launch.assert_not_called()

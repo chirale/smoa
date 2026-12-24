@@ -31,6 +31,13 @@ _SKIP_VALUE = {
     "--prompt", "--title", "--agent", "--session", "--variant", "--file", "-f",
     "--log-level", "--format", "--config", "--threads", "-t",
 }
+# Parse wrappers as data only. Unknown options are rejected so their values
+# cannot accidentally be treated as an executable. Never run uv during discovery.
+_UV_FLAGS = {
+    "--offline", "--no-sync", "--frozen", "--locked", "--no-config",
+    "--no-python-downloads", "--no-cache", "-q", "--quiet", "-v", "--verbose",
+}
+_UV_VALUES = {"--directory", "--project", "--python", "-p", "--from", "--with"}
 
 
 def _unfinished(text):
@@ -118,6 +125,65 @@ def _options(args, engine):
             yield key, value
 
 
+def _uv_options(words, home, cwd, context):
+    index = 0
+    while index < len(words) and words[index].startswith("-"):
+        word = words[index]
+        index += 1
+        if word == "--":
+            break
+        name, sep, value = word.partition("=")
+        if name in _UV_FLAGS and not sep:
+            continue
+        if name not in _UV_VALUES:
+            return None
+        if not sep:
+            if index == len(words):
+                return None
+            value = words[index]
+            index += 1
+        if not value or value.startswith("-"):
+            return None
+        if name in {"--directory", "--project"}:
+            path = _absolute(value, home, cwd)
+            if not path:
+                return None
+            if name == "--directory":
+                cwd = path
+            else:
+                context["project"] = path
+    return words[index:], cwd
+
+
+def _uv_command(words, home, cwd):
+    """Unwrap only known uv launch forms, without resolving or installing tools."""
+    context = {}
+    wrapper = Path(words[0]).name
+    if "/" in words[0] and not _absolute(words[0], home, cwd):
+        return None
+    parsed = _uv_options(words[1:], home, cwd, context)
+    if parsed is None:
+        return None
+    words, cwd = parsed
+    if wrapper == "uvx":
+        context["runner"] = "uv-tool"
+    else:
+        if words[:1] == ["tool"]:
+            context["runner"] = "uv-tool"
+            words = words[1:]
+        else:
+            context["runner"] = "uv-run"
+        if words[:1] != ["run"]:
+            return None
+        parsed = _uv_options(words[1:], home, cwd, context)
+        if parsed is None:
+            return None
+        words, cwd = parsed
+    if not words:
+        return None
+    return words, cwd, context
+
+
 def _hint(command, home):
     if not any(binary in command for binary in _FORMS):
         return None
@@ -145,7 +211,14 @@ def _hint(command, home):
         index += 1
     if index == len(words):
         return None
-    exe, *args = words[index:]
+    words = words[index:]
+    context = {}
+    if Path(words[0]).name in {"uv", "uvx"}:
+        unwrapped = _uv_command(words, home, cwd)
+        if unwrapped is None:
+            return None
+        words, cwd, context = unwrapped
+    exe, *args = words
     name = Path(exe).name
     if name not in _FORMS:
         return None
@@ -163,6 +236,7 @@ def _hint(command, home):
         hint["exe"] = name
     if cwd:
         hint["cwd"] = cwd
+    hint.update(context)
     for key, value in _options(args, engine):
         if key in {"port", "ctx"}:
             limit = 65535 if key == "port" else 2**31 - 1

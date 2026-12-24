@@ -189,6 +189,66 @@ class DiscoveryTest(unittest.TestCase):
         self.assertFalse(info["models"])
         self.assertFalse(info["configured"])
 
+    def test_absolute_history_executable_outside_path(self):
+        (self.home / "bin/omlx").unlink()
+        exe = self.home / "custom env/bin/omlx"
+        exe.parent.mkdir(parents=True)
+        exe.write_text("#!/bin/sh\nexit 33\n")
+        exe.chmod(0o700)
+        with (self.home / ".zsh_history").open("a") as history:
+            history.write(f'"{exe}" serve --model-dir "{self.home}/Local MLX"\n')
+        self.launch()
+        cfg = json.loads(self.cfg.read_text())
+        report = json.loads(self.report.read_text())
+        self.assertEqual(report["binaries"]["omlx"], str(exe))
+        self.assertEqual(cfg["profiles"]["X_I2M"]["start"][0], str(exe))
+
+    def test_uv_project_environment_is_found_without_running_uv(self):
+        (self.home / "bin/omlx").unlink()
+        project = self.home / "inference project"
+        exe = project / ".venv/bin/omlx"
+        exe.parent.mkdir(parents=True)
+        exe.write_text("#!/bin/sh\nexit 33\n")
+        exe.chmod(0o700)
+        with (self.home / ".zsh_history").open("a") as history:
+            history.write(f'uv run --project "{project}" omlx serve --model-dir "{self.home}/Local MLX"\n')
+        report = json.loads(self.launch("--inventory-only"))
+        self.assertEqual(report["binaries"]["omlx"], str(exe))
+
+    def test_history_binary_requires_consent_and_unique_executable(self):
+        (self.home / "bin/omlx").unlink()
+        paths = []
+        for folder in ("env-one", "env-two"):
+            exe = self.home / folder / "omlx"
+            exe.parent.mkdir()
+            exe.write_text("#!/bin/sh\nexit 33\n")
+            exe.chmod(0o700)
+            paths.append(str(exe))
+            with (self.home / ".zsh_history").open("a") as history:
+                history.write(f'"{exe}" serve\n')
+        report = json.loads(self.launch("--no-history", "--inventory-only"))
+        self.assertIsNone(report["binaries"]["omlx"])
+        self.assertFalse(report["binary_hints"])
+        report = json.loads(self.launch("--inventory-only"))
+        self.assertIsNone(report["binaries"]["omlx"])
+        self.assertEqual(report["binary_hints"]["omlx"], sorted(paths))
+        report = json.loads(self.launch("--inventory-only", "--bin", f"omlx={paths[1]}"))
+        self.assertEqual(report["binaries"]["omlx"], paths[1])
+
+    def test_explicit_history_path_does_not_infer_a_different_uv_executable(self):
+        project = self.home / "uv project"
+        inferred = project / ".venv/bin/omlx"
+        inferred.parent.mkdir(parents=True)
+        inferred.write_text("#!/bin/sh\nexit 33\n")
+        inferred.chmod(0o700)
+        explicit = self.home / "bin/omlx"
+        hints = [{"engine": "omlx", "exe": str(explicit), "runner": "uv-run",
+                  "project": str(project)}]
+        self.assertEqual(discovery.binary_candidates("omlx", hints), [str(explicit)])
+        # A caller's current PATH takes precedence over a historical environment.
+        hints[0]["exe"] = str(inferred)
+        self.assertEqual(discovery.binary("omlx", self.home, {}, hints), str(explicit))
+
     def test_does_not_overwrite(self):
         self.cfg.write_text("my version")
         with self.assertRaises(ValueError):

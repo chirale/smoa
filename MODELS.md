@@ -6,9 +6,11 @@ The model assignments below come from the original SMoA design sketch and are ca
 
 ## Reading the original design
 
-The diagram below reproduces the three I-P-M boxes and review loop from the original sketch, using full model and environment names. The two rows in each box represent the first and second cycles.
+The diagram below places the I-P-M model assignments on the same axes and curve as the [method diagram](quadrants.svg): Investigation starts in the lower-left area, Plan develops the synthesis in the upper-right, and Make implements it in the lower-right. The upper-left area is the findings handoff between Investigation and Plan. The two rows in each model card represent the first and second cycles.
 
-![I-P-M workflow: Investigation to Plan to Make, with two model assignments per role and a dashed review loop after the first cycle](ipm.svg)
+![I-P-M model assignments aligned with the Cartesian method diagram, with a dashed review loop after the first cycle](ipm.svg)
+
+Both diagrams use a `1360 × 814` canvas, with the axes crossing at `(680, 419)` in SVG coordinates, and identical curve and handoff points. For a direct overlay, place [ipm-overlay.svg](ipm-overlay.svg) over [quadrants.svg](quadrants.svg) at the same size and origin. The overlay has a transparent background and model cards that replace the explanatory role labels.
 
 Follow the Cycle 1 row through Investigation, Plan, and Make, then follow the Cycle 2 row. This gives one serial sequence:
 

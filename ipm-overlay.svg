@@ -1,0 +1,62 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1360" height="814" viewBox="0 0 1360 814" role="img" aria-labelledby="ipm-overlay-title ipm-overlay-desc">
+  <title id="ipm-overlay-title">SMoA · Transparent I-P-M model overlay</title>
+  <desc id="ipm-overlay-desc">Place this transparent layer directly over quadrants.svg at the same size and origin. Model assignments aligned with the method diagram on a 1360 by 814 canvas, with the axes crossing at 680, 419. Investigation occupies the lower-left area, moving toward the upper-left findings handoff. Plan occupies the upper-right area. Make occupies the lower-right area. Each model card lists cycle one and cycle two. The dashed review loop returns from the first Make to the second Investigation; the workflow finishes after the second Make.</desc>
+  <defs>
+    <style>
+      #ipm-model-layer text{font-family:"DejaVu Sans",sans-serif;fill:#162f40}
+      .ipm-card{fill:#fff;stroke-width:1.8}
+      .ipm-role{font-size:23px;font-weight:bold}
+      .ipm-cycle{font-size:13px;font-weight:bold;letter-spacing:1.1px;fill:#596c77}
+      .ipm-model{font-size:19px;font-weight:bold}
+      .ipm-engine{font-size:17px;fill:#526b79}
+      .ipm-note{font-size:14px;font-weight:bold;letter-spacing:1px}
+    </style>
+
+    <marker id="ipm-review-arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10Z" fill="#087362"/></marker>
+    <marker id="ipm-finish-arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10Z" fill="#a2491e"/></marker>
+  </defs>
+  <g id="ipm-model-layer">
+    <!-- Cover the left edge of the original Plan labels without covering the arc. -->
+    <rect x="925" y="154" width="65" height="145" fill="#fafbfa"/>
+    <g id="ipm-investigation-card">
+      <rect x="345" y="490" width="310" height="182" rx="14" class="ipm-card" stroke="#087362"/>
+      <text x="363" y="520" class="ipm-role" style="fill:#087362">I · Investigation</text>
+      <text x="363" y="543" class="ipm-cycle">CYCLE 1</text>
+      <text x="363" y="566" class="ipm-model">Muse Glimmer 1.5 30B</text>
+      <text x="363" y="587" class="ipm-engine">Unsloth Studio</text>
+      <path d="M363 596H637" stroke="#e1e9e5"/>
+      <text x="363" y="616" class="ipm-cycle">CYCLE 2 · REVIEW</text>
+      <text x="363" y="639" class="ipm-model">Google Gemma 4</text>
+      <text x="363" y="660" class="ipm-engine">oMLX</text>
+    </g>
+    <g id="ipm-plan-card">
+      <rect x="990" y="154" width="310" height="218" rx="14" class="ipm-card" stroke="#3855a8"/>
+      <text x="1008" y="184" class="ipm-role" style="fill:#3855a8">P · Plan</text>
+      <text x="1008" y="209" class="ipm-cycle">CYCLE 1</text>
+      <text x="1008" y="233" class="ipm-model">Mistral 5 Nano</text>
+      <text x="1008" y="255" class="ipm-model">NemoChonk 95B (Preview)</text>
+      <text x="1008" y="277" class="ipm-engine">DwarfStar</text>
+      <path d="M1008 288H1282" stroke="#e1e5ef"/>
+      <text x="1008" y="310" class="ipm-cycle">CYCLE 2</text>
+      <text x="1008" y="334" class="ipm-model">Muse Glimmer 1.5 30B</text>
+      <text x="1008" y="356" class="ipm-engine">Unsloth Studio</text>
+    </g>
+    <g id="ipm-make-card">
+      <rect x="705" y="490" width="350" height="182" rx="14" class="ipm-card" stroke="#a2491e"/>
+      <text x="723" y="520" class="ipm-role" style="fill:#a2491e">M · Make</text>
+      <text x="723" y="543" class="ipm-cycle">CYCLE 1</text>
+      <text x="723" y="566" class="ipm-model">Inkling 2 Mini</text>
+      <text x="723" y="587" class="ipm-engine">oMLX</text>
+      <path d="M723 596H1037" stroke="#eee3dd"/>
+      <text x="723" y="616" class="ipm-cycle">CYCLE 2</text>
+      <text x="723" y="639" class="ipm-model">Qwen3-Coder-Next</text>
+      <text x="723" y="660" class="ipm-engine">Unsloth Studio</text>
+    </g>
+    <path d="M1122 630V690Q1122 718 1094 718H266Q238 718 238 690V630" fill="none" stroke="#087362" stroke-width="2.5" stroke-dasharray="8 7" stroke-linecap="round" marker-end="url(#ipm-review-arrow)"/>
+    <rect x="538" y="705" width="284" height="26" rx="13" fill="#fafbfa"/>
+    <text x="680" y="724" text-anchor="middle" class="ipm-note" style="fill:#087362">REVIEW AFTER CYCLE 1</text>
+    <path d="M1138 615H1290" fill="none" stroke="#a2491e" stroke-width="2.5" marker-end="url(#ipm-finish-arrow)"/>
+    <text x="1216" y="574" text-anchor="middle" class="ipm-note" style="fill:#a2491e">FINISH AFTER</text>
+    <text x="1216" y="595" text-anchor="middle" class="ipm-note" style="fill:#a2491e">CYCLE 2</text>
+  </g>
+</svg>

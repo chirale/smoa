@@ -15,7 +15,8 @@ SOURCE = Path(__file__).resolve().parent
 FILES = (
     "smoa.py", "installer.py", "method.py", "demo.py", "opencode_client.py",
     "runtime_profiles.py", "discovery.py", "local_providers.py", "model_inventory.py",
-    "history_hints.py", "mac.example.json", "README.md", "MODELS.md", "quadrants.svg", "ipm.svg", "LICENSE",
+    "history_hints.py", "mac.example.json", "README.md", "MODELS.md",
+    "quadrants.svg", "ipm.svg", "ipm-overlay.svg", "LICENSE",
 )
 
 

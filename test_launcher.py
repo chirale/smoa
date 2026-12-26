@@ -57,7 +57,7 @@ if [ "$1" = launcher-check ] && [ "${2:-}" = --help ]; then
     exit 0
 fi
 if [ "$1" = credentials ] && [ "${2:-}" = --help ]; then
-    printf '%s\\n' '--all-supported --config --repo --set'
+    printf '%s\\n' '--all-supported (non-blocking probes) --config --repo --set'
     exit 0
 fi
 if [ "$1" = setup-prompt ] && [ "${2:-}" = --help ]; then
@@ -325,7 +325,7 @@ fi
 
     def test_standalone_uses_current_cache_when_install_is_older(self):
         self.checkout()
-        cache = self.home / ".cache/smoa/launcher-source-v4"
+        cache = self.home / ".cache/smoa/launcher-source-v5"
         cache.mkdir(parents=True)
         self.script.with_name("smoa.py").rename(cache / "smoa.py")
         self.command.write_bytes(b"#!/bin/sh\nprintf 'old CLI help\\n'\n")
@@ -338,7 +338,7 @@ fi
     def test_stale_cache_fails_without_legacy_discovery(self):
         self.checkout()
         self.script.with_name("smoa.py").unlink()
-        cache = self.home / ".cache/smoa/launcher-source-v4"
+        cache = self.home / ".cache/smoa/launcher-source-v5"
         cache.mkdir(parents=True)
         (cache / "smoa.py").write_bytes(b"#!/bin/sh\nprintf 'old CLI help\\n'\n")
         self.command.unlink()
@@ -366,7 +366,7 @@ fi
 
     def test_installed_copy_with_old_credential_policy_uses_current_source(self):
         self.checkout()
-        cache = self.home / ".cache/smoa/launcher-source-v4"
+        cache = self.home / ".cache/smoa/launcher-source-v5"
         cache.mkdir(parents=True)
         self.script.with_name("smoa.py").rename(cache / "smoa.py")
         self.command.write_bytes(self.command.read_bytes().replace(b"--all-supported", b"--selected-only", 1))
@@ -375,14 +375,14 @@ fi
         self.assertNotIn("SMoA runtime:", output)
         self.assertEqual(self.calls(), ["credentials", "setup-prompt"])
 
-    def test_old_v3_cache_is_preserved_when_fresh_v4_is_created(self):
+    def test_old_v4_cache_is_preserved_when_fresh_v5_is_created(self):
         active, _ = self.checkout()
         fresh = self.home / "current source.py"
         self.script.with_name("smoa.py").rename(fresh)
-        old_cache = self.home / ".cache/smoa/launcher-source-v3"
+        old_cache = self.home / ".cache/smoa/launcher-source-v4"
         old_cache.mkdir(parents=True)
         old_source = old_cache / "smoa.py"
-        old_bytes = self.command.read_bytes().replace(b"install_prompt.zsh", b"smoa.zsh", 1)
+        old_bytes = self.command.read_bytes().replace(b" (non-blocking probes)", b"", 1)
         old_source.write_bytes(old_bytes)
         (old_cache / "local-user-change").write_text("preserve this cache")
         self.command.write_bytes(old_bytes)
@@ -406,7 +406,7 @@ cp "$SMOA_TEST_SOURCE" "$5/smoa.py"
         self.script.write_bytes(self.script.read_bytes().replace(
             b"set -eu\n", b'set -eu\ngit() { "$SMOA_TEST_GIT" "$@"; }\n', 1))
         output = self.launch()
-        current_cache = self.home / ".cache/smoa/launcher-source-v4"
+        current_cache = self.home / ".cache/smoa/launcher-source-v5"
         self.assertIn("SMoA source: " + shell_path(current_cache), output)
         self.assertEqual((self.home / "clone-arguments").read_text().splitlines(),
                          ["clone", "--depth", "1", "https://github.com/chirale/smoa.git", shell_path(current_cache)])
@@ -417,7 +417,7 @@ cp "$SMOA_TEST_SOURCE" "$5/smoa.py"
 
     def test_installed_copy_without_credentials_uses_current_cached_source(self):
         self.checkout()
-        cache = self.home / ".cache/smoa/launcher-source-v4"
+        cache = self.home / ".cache/smoa/launcher-source-v5"
         cache.mkdir(parents=True)
         self.script.with_name("smoa.py").rename(cache / "smoa.py")
         self.command.write_bytes(self.command.read_bytes().replace(b" credentials", b"", 1))
@@ -438,6 +438,26 @@ cp "$SMOA_TEST_SOURCE" "$5/smoa.py"
         self.launch(success=False)
         self.assertIn("current install_prompt.zsh handoff", self.last_stderr)
         self.assertEqual(self.calls(), [])
+
+    def test_checkout_requires_non_blocking_credential_probes(self):
+        self.checkout()
+        source = self.script.with_name("smoa.py")
+        source.write_bytes(source.read_bytes().replace(b" (non-blocking probes)", b"", 1))
+        self.launch(success=False)
+        self.assertIn("non-blocking all-services credential setup", self.last_stderr)
+        self.assertEqual(self.calls(), [])
+
+    def test_installed_copy_without_non_blocking_probes_uses_current_source(self):
+        self.checkout()
+        cache = self.home / ".cache/smoa/launcher-source-v5"
+        cache.mkdir(parents=True)
+        self.script.with_name("smoa.py").rename(cache / "smoa.py")
+        self.command.write_bytes(self.command.read_bytes().replace(b" (non-blocking probes)", b"", 1))
+        output = self.launch()
+        self.assert_handoff(output)
+        self.assertIn("SMoA source: " + shell_path(cache), output)
+        self.assertNotIn("SMoA runtime:", output)
+        self.assertEqual(self.calls(), ["credentials", "setup-prompt"])
 
 
 if __name__ == "__main__":

@@ -25,7 +25,7 @@ def add_command(modes):
     p.add_argument("--repo", type=Path, default=Path.cwd(), help="Project for local OpenCode routes")
     p.add_argument("--set", dest="set_name", metavar="NAME", help="Insert or rotate a key through hidden terminal input")
     p.add_argument("--all-supported", action="store_true",
-                   help="Explicitly require the current per-engine setup for all supported services (also the default)")
+                   help="Prepare all supported services with non-blocking default verification (also the default)")
 
 
 def _name(value):
@@ -219,10 +219,8 @@ def _verify_default(engine, port, public, defaults):
     import credential_probe
     result = credential_probe.probe(engine, port, public)
     state = result.get("state") if isinstance(result, dict) else None
-    if state not in {"verified", "offline"}:
-        state = state if state in {"rejected", "unsupported_response"} else "unverified"
-        raise ValueError(f"Documented default was not verified ({state}); keep the service running locally "
-                         "or rerun setup and choose a personal key")
+    if state not in ("verified", "offline", "rejected", "unsupported_response"):
+        state = "unverified"
     recorded = "verified" if state == "verified" else "unverified"
     row = dict(engine=engine, port=port, default=public, state=recorded)
     previous = next((index for index, old in enumerate(defaults)
@@ -231,10 +229,24 @@ def _verify_default(engine, port, public, defaults):
         defaults.append(row)
     else:
         defaults[previous] = row
-    print("Documented default verified with read-only requests; no inference was run."
-          if state == "verified" else
-          "Service offline: this public default remains unverified and will be checked when available.",
-          file=sys.stderr)
+    if state == "verified":
+        print("Documented default verified with read-only requests; no inference was run.", file=sys.stderr)
+    elif state == "offline":
+        print("Service offline: this public default remains unverified and will be checked when available.",
+              file=sys.stderr)
+    else:
+        reason = {"rejected": "API access rejected",
+                  "unsupported_response": "API response not recognized",
+                  "unverified": "API access not verified"}[state]
+        print(f"{reason} for {_LABELS[engine]} on local port {port}. "
+              "Public preference saved as unverified; this does not block the remaining services.", file=sys.stderr)
+        if state == "rejected" and engine == "unsloth":
+            print("Unsloth requires Keyless API Access with full scope explicitly enabled on loopback, "
+                  "or a personal API key with full access. Check this locally before use.", file=sys.stderr)
+        else:
+            print("Check the local service's port, version and authentication during assistant setup; "
+                  "this result does not prove working API access.", file=sys.stderr)
+    return state
 
 
 def _ensure(item, defaults):
@@ -242,24 +254,25 @@ def _ensure(item, defaults):
     name, engine, port = item["name"], item["engine"], item["port"]
     public = credential_probe.DEFAULTS[engine]
     saved = next((row for row in defaults if row["engine"] == engine and row["port"] == port), None)
+    checked_default = None
     if saved is not None:
-        print(f"Using saved default '{public}' for local port {port} ({saved['state']}); no new answer needed.",
+        print(f"Using saved default '{public}' for local port {port} ({saved['state']}).",
               file=sys.stderr)
-        if saved["state"] == "unverified":
-            _verify_default(engine, port, public, defaults)
-        return
-    if any(row["engine"] == engine for row in defaults):
+        if saved["state"] == "verified":
+            return
+        checked_default = _verify_default(engine, port, public, defaults)
+    elif any(row["engine"] == engine for row in defaults):
         # A remembered engine preference also applies when discovery later finds
         # its real port. Verification is endpoint-specific and must not transfer.
         print(f"Using this engine's saved default '{public}' for its new local port {port}; checking access.",
               file=sys.stderr)
-        _verify_default(engine, port, public, defaults)
-        return
-    if item["profile"].get("auth_default") == public:
+        checked_default = _verify_default(engine, port, public, defaults)
+    elif item["profile"].get("auth_default") == public:
         print(f"Using documented default '{public}' from the saved profile for local port {port}.", file=sys.stderr)
-        _verify_default(engine, port, public, defaults)
+        checked_default = _verify_default(engine, port, public, defaults)
+    if checked_default is not None and checked_default not in ("rejected", "unsupported_response"):
         return
-    if credential_store.read(name) is not None:
+    if checked_default is None and credential_store.read(name) is not None:
         print(f"Using a personal API key already in macOS Keychain for local port {port}; no new answer needed.",
               file=sys.stderr)
         return
@@ -271,7 +284,8 @@ def _ensure(item, defaults):
     if value == public:
         value, source = None, None
     default_choice = ("Use local oMLX without an API key (server default; client placeholder: omlx)"
-                      if engine == "omlx" else f"Use documented default '{public}'")
+                      if engine == "omlx" else
+                      "Use keyless access (client placeholder: not-needed; full scope must be enabled)")
     print(f"{_LABELS[engine]}: choose authentication for local port {port} (the service may be offline).\n"
           f"  1) {default_choice}\n"
           "  2) Enter a personal API key (hidden; saved in macOS Keychain)", file=sys.stderr)
@@ -286,7 +300,8 @@ def _ensure(item, defaults):
           end="", file=sys.stderr, flush=True)
     answer = _answer()
     if answer == "1":
-        _verify_default(engine, port, public, defaults)
+        if checked_default is None:
+            _verify_default(engine, port, public, defaults)
     elif answer == "2":
         if not credential_store.prompt(name):
             raise ValueError("A required API key was not saved; rerun credential setup in the terminal")
@@ -299,6 +314,14 @@ def _ensure(item, defaults):
                   "No source file was modified.", file=sys.stderr)
     else:
         raise ValueError("Credential setup cancelled; no model service was started or stopped")
+    if answer in ("2", "3"):
+        # Default preferences follow an engine to newly discovered ports, so
+        # switching to personal authentication must clear that preference too.
+        defaults[:] = [row for row in defaults if row["engine"] != engine]
+        if item["profile"].get("auth_default") == public:
+            print(f"The saved profile still selects keyless authentication. Ask the setup assistant to "
+                  f"replace its auth_default with the key_env reference {name}; the configuration was not changed.",
+                  file=sys.stderr)
 
 
 def main(args):

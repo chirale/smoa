@@ -21,16 +21,25 @@ including OpenCode `{env:NAME}` references. Never ask for key values or permanen
 shell exports in chat. Terminal setup offers both Unsloth and oMLX regardless of
 installation or activity. Read `credential_choices`: public defaults are user
 preferences for each engine, independent of whether it is present or running.
-Reuse them without asking again. Verification is specific to the recorded port;
+Reuse preferences when compatible; terminal setup reoffers a failed saved choice
+so the user can retain it or enter a personal key. Verification is specific to the recorded port;
 when discovery finds a different port, retain the preference but verify anew.
 Only `verified` proves past successful API access; `unverified` means the service
-was offline. Recheck a known active endpoint without stopping the assistant's server.
+was offline, rejected access, or returned an unsupported response. These outcomes
+do not block the remaining credential menus or prompt generation. Recheck a known
+active endpoint without stopping the assistant's server.
 No health-only result proves authentication. A selected offline default may be
 carried into a template as `auth_default`, clearly noting that runtime access is
 unverified; do not turn a rejected response into a successful choice.
+If an old profile's `auth_default` fails but a personal key is now in Keychain,
+resolve the intended mode with the user and test its reference. Publish the
+confirmed mode in the candidate; storing a key does not rewrite the old profile.
 
-Public values: Unsloth `not-needed` requires keyless **full** access (the default
-policy is off); oMLX defaults to no server key, with `omlx` only a client
+Public values: Unsloth `not-needed` is a client placeholder, not a default password;
+it requires keyless **full** access (the default policy is off). Merely chatting
+in Studio does not prove access to its management API. See the [API guide](https://unsloth.ai/docs/basics/api)
+and [keyless policy](https://github.com/unslothai/unsloth/blob/main/studio/backend/utils/keyless_api_access.py).
+oMLX defaults to no server key, with `omlx` only a client
 placeholder (its OpenCode integration can omit `apiKey`); DwarfStar `dsv4-local`
 is just a client placeholder. DFlash uses its host engine's authentication.
 Standalone Splash supports optional API-key authentication and defaults to no key

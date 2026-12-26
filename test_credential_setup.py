@@ -94,7 +94,8 @@ class CredentialSetupTest(unittest.TestCase):
         self.assertEqual(credential_setup.read_defaults(target), [
             dict(engine="unsloth", port=8888, default="not-needed", state="unverified"),
             dict(engine="omlx", port=8000, default="omlx", state="unverified")])
-        self.assertIn("Use documented default 'not-needed'", self.stderr.getvalue())
+        self.assertIn("Use keyless access (client placeholder: not-needed; full scope must be enabled)",
+                      self.stderr.getvalue())
         self.assertIn("client placeholder: omlx", self.stderr.getvalue())
         self.assertNotIn("default verified", self.stderr.getvalue())
         self.prompt.assert_not_called()
@@ -243,7 +244,7 @@ class CredentialSetupTest(unittest.TestCase):
             credential_setup.main(self.args)
         self.read.assert_not_called()
 
-    def test_default_requires_successful_read_only_probe_and_is_public_only(self):
+    def test_successful_read_only_probe_records_verified_public_default(self):
         self.configure()
         self.route(value="not-needed")
         self.answer.return_value = "1"
@@ -254,14 +255,18 @@ class CredentialSetupTest(unittest.TestCase):
         self.prompt.assert_not_called()
         self.write.assert_not_called()
 
-    def test_rejected_default_is_not_saved(self):
+    def test_rejected_default_is_saved_as_unverified_without_response_content(self):
         self.configure()
         self.answer.return_value = "1"
         self.probe.return_value = {"state": "rejected", "untrusted": "synthetic-response-secret"}
-        with self.assertRaisesRegex(ValueError, "rejected") as error:
-            credential_setup.main(self.args)
-        self.assertNotIn("synthetic-response-secret", str(error.exception))
-        self.assertFalse(self.cfg.with_suffix(".credentials.json").exists())
+        self.run_setup()
+        self.assertIn("API access rejected", self.stderr.getvalue())
+        self.assertIn("full scope explicitly enabled", self.stderr.getvalue())
+        self.assertNotIn("synthetic-response-secret", self.stderr.getvalue())
+        self.assertEqual(credential_setup.read_defaults(self.cfg), [
+            dict(engine="unsloth", port=8888, default="not-needed", state="unverified")])
+        self.prompt.assert_not_called()
+        self.write.assert_not_called()
 
     def test_offline_default_is_saved_as_explicit_unverified_choice(self):
         self.configure()
@@ -292,13 +297,117 @@ class CredentialSetupTest(unittest.TestCase):
         self.prompt.assert_not_called()
         self.assertEqual(credential_setup.read_defaults(self.cfg)[0]["state"], "unverified")
 
-    def test_unsupported_response_still_blocks_default_choice(self):
+    def test_unsupported_response_saves_unverified_default_choice(self):
         self.configure()
         self.answer.return_value = "1"
         self.probe.return_value = {"state": "unsupported_response"}
-        with self.assertRaisesRegex(ValueError, "unsupported_response"):
-            credential_setup.main(self.args)
-        self.assertFalse(self.cfg.with_suffix(".credentials.json").exists())
+        self.run_setup()
+        self.assertIn("API response not recognized", self.stderr.getvalue())
+        self.assertEqual(credential_setup.read_defaults(self.cfg), [
+            dict(engine="unsloth", port=8888, default="not-needed", state="unverified")])
+
+    def test_unsloth_verification_failure_never_blocks_omlx_or_saved_preferences(self):
+        self.configure("dwarfstar")
+        before = self.cfg.read_bytes()
+        self.answer.return_value = "1"
+        for state in ("rejected", "unsupported_response"):
+            with self.subTest(state=state):
+                self.cfg.with_suffix(".credentials.json").unlink(missing_ok=True)
+                self.answer.reset_mock()
+                self.probe.reset_mock()
+                self.probe.side_effect = lambda engine, port, key: {
+                    "state": state if engine == "unsloth" else "offline"}
+                self.run_setup()
+                self.assertEqual(self.answer.call_count, 2)
+                self.assertEqual(self.probe.call_args_list, [
+                    call("unsloth", 8888, "not-needed"), call("omlx", 8000, "omlx")])
+                self.assertEqual(credential_setup.read_defaults(self.cfg), [
+                    dict(engine="unsloth", port=8888, default="not-needed", state="unverified"),
+                    dict(engine="omlx", port=8000, default="omlx", state="unverified")])
+                self.answer.reset_mock()
+                self.probe.reset_mock()
+                self.run_setup()
+                # The failed live check offers a chance to change the choice;
+                # keeping it does not probe twice or prevent the oMLX recheck.
+                self.answer.assert_called_once()
+                self.assertEqual(self.probe.call_args_list, [
+                    call("unsloth", 8888, "not-needed"), call("omlx", 8000, "omlx")])
+                self.assertEqual(self.cfg.read_bytes(), before)
+        self.assertIn("2/2 — oMLX", self.stderr.getvalue())
+        self.prompt.assert_not_called()
+        self.write.assert_not_called()
+
+    def test_failed_saved_default_can_be_replaced_with_personal_key(self):
+        self.configure()
+        credential_setup._write_defaults(self.cfg, [
+            dict(engine="unsloth", port=8888, default="not-needed", state="unverified")])
+        self.probe.return_value = {"state": "rejected"}
+        self.run_setup()
+        self.prompt.assert_called_once_with("UNSLOTH_API_KEY")
+        self.assertEqual(credential_setup.read_defaults(self.cfg), [])
+        self.prompt.reset_mock()
+        self.answer.reset_mock()
+        self.probe.reset_mock()
+        self.run_setup()
+        self.prompt.assert_not_called()
+        self.answer.assert_not_called()
+        self.probe.assert_not_called()
+
+    def test_failed_profile_default_can_be_replaced_without_editing_config(self):
+        self.configure(auth_default="not-needed")
+        before = self.cfg.read_bytes()
+        self.probe.return_value = {"state": "rejected"}
+        self.run_setup()
+        self.prompt.assert_called_once_with("UNSLOTH_API_KEY")
+        self.assertEqual(credential_setup.read_defaults(self.cfg), [])
+        self.assertEqual(self.cfg.read_bytes(), before)
+        self.assertIn("replace its auth_default with the key_env reference UNSLOTH_API_KEY",
+                      self.stderr.getvalue())
+
+    def test_existing_personal_credential_replaces_failed_default_only_after_consent(self):
+        self.configure()
+        self.route()
+        before = self.provider.read_bytes()
+        credential_setup._write_defaults(self.cfg, [
+            dict(engine="unsloth", port=8888, default="not-needed", state="unverified")])
+        self.probe.return_value = {"state": "rejected"}
+        self.answer.return_value = "3"
+        self.run_setup()
+        self.write.assert_called_once_with("UNSLOTH_API_KEY", "synthetic-provider-secret")
+        self.assertEqual(credential_setup.read_defaults(self.cfg), [])
+        self.assertEqual(self.provider.read_bytes(), before)
+
+    def test_personal_key_clears_same_engine_defaults_from_older_ports(self):
+        profile = self.configure("omlx")
+        profile["port"] = 11436
+        self.cfg.write_text(json.dumps({"profiles": {"selected": profile}}))
+        other_default = dict(engine="unsloth", port=8888, default="not-needed", state="verified")
+        credential_setup._write_defaults(self.cfg, [other_default,
+            dict(engine="omlx", port=8000, default="omlx", state="verified")])
+        self.probe.return_value = {"state": "rejected"}
+        self.run_setup()
+        self.prompt.assert_called_once_with("OMLX_API_KEY")
+        self.probe.assert_called_once_with("omlx", 11436, "omlx")
+        self.assertEqual(credential_setup.read_defaults(self.cfg), [other_default])
+        self.answer.reset_mock()
+        self.prompt.reset_mock()
+        self.probe.reset_mock()
+        self.run_setup()
+        self.answer.assert_not_called()
+        self.prompt.assert_not_called()
+        self.probe.assert_not_called()
+        self.assertEqual(credential_setup.read_defaults(self.cfg), [other_default])
+
+    def test_unknown_probe_result_is_unverified_and_never_echoed(self):
+        self.configure()
+        self.answer.return_value = "1"
+        self.probe.return_value = {"state": ["synthetic-response-secret"],
+                                   "body": "synthetic-response-secret"}
+        self.run_setup()
+        self.assertIn("API access not verified", self.stderr.getvalue())
+        self.assertNotIn("synthetic-response-secret", self.stderr.getvalue())
+        self.assertNotIn("synthetic-response-secret", self.cfg.with_suffix(".credentials.json").read_text())
+        self.assertEqual(credential_setup.read_defaults(self.cfg)[0]["state"], "unverified")
 
     def test_explicit_config_default_is_verified_without_requesting_a_key(self):
         self.configure(auth_default="not-needed")

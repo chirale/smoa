@@ -15,7 +15,7 @@ SOURCES = {
     "dwarfstar": "https://github.com/antirez/ds4/blob/main/docs/CLIENTS.md",
 }
 CONDITIONS = {
-    "unsloth": "Public placeholder; requires Keyless API Access with full scope on loopback for SMoA management calls. Off by default.",
+    "unsloth": "No default password: 'not-needed' is a public client placeholder. Requires Keyless API Access with full scope on loopback for SMoA management calls; keyless access is off by default.",
     "omlx": "Server default: no API key on loopback. 'omlx' is only a public client placeholder; a configured server key is not replaced by it.",
     "dwarfstar": "Public client placeholder; ds4-server itself does not require an API key.",
 }

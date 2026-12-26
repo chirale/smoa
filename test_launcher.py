@@ -56,6 +56,10 @@ if [ "$1" = launcher-check ] && [ "${2:-}" = --help ]; then
     printf '%s\\n' '--html --details --inventory --json --quiet'
     exit 0
 fi
+if [ "$1" = credentials ] && [ "${2:-}" = --help ]; then
+    printf '%s\\n' '--all-supported --config --repo --set'
+    exit 0
+fi
 if [ "$1" = launcher-check ] && [ "${2:-}" = --quiet ]; then
     printf 'launcher-check-selected\\n' >> "$HOME/calls"
 else
@@ -64,6 +68,7 @@ fi
 case "$1" in
 credentials)
     shift
+    [ "${1:-}" = --all-supported ] || exit 93
     printf '%s\\n' "$@" > "$HOME/credential-arguments"
     [ ! -f "$HOME/fail-credentials" ] || exit 5
     ;;
@@ -132,6 +137,7 @@ exec /bin/sh "$@"
         # Feed LF on Windows too, avoiding a trailing CR in the shell's answer.
         stdout = result.stdout.decode("utf-8")
         stderr = result.stderr.decode("utf-8")
+        self.last_stderr = stderr
         if success:
             self.assertEqual(result.returncode, 0, stdout + stderr)
         else:
@@ -205,9 +211,10 @@ exec /bin/sh "$@"
         target.write_text('{}\n')
         self.launch("custom config.json", cwd=project)
         args = (self.home / "credential-arguments").read_text().splitlines()
-        self.assertEqual(args[::2], ["--config", "--repo"])
-        self.assertEqual(native_path(args[1]), target)
-        self.assertEqual(native_path(args[3]), project)
+        self.assertEqual(args[0], "--all-supported")
+        self.assertEqual(args[1::2], ["--config", "--repo"])
+        self.assertEqual(native_path(args[2]), target)
+        self.assertEqual(native_path(args[4]), project)
         self.assertEqual(self.calls()[:2], ["credentials", "launcher-check"])
 
     def test_failed_credentials_stop_before_handoff_validation_or_inference(self):
@@ -332,6 +339,10 @@ exec /bin/sh "$@"
         self.assertIn("SMoA source:", self.launch())
         self.assertEqual(self.calls(), ["credentials", "launcher-check", "benchmark", "run"])
 
+    def test_installed_runtime_path_is_visible(self):
+        output = self.launch()
+        self.assertIn("SMoA runtime: " + shell_path(self.command), output)
+
     def test_configured_checkout_does_not_require_installed_launcher(self):
         self.checkout()
         self.command.unlink()
@@ -392,7 +403,7 @@ fi
 
     def test_standalone_uses_current_cache_when_install_is_older(self):
         self.checkout()
-        cache = self.home / ".cache/smoa/launcher-source-v2"
+        cache = self.home / ".cache/smoa/launcher-source-v3"
         cache.mkdir(parents=True)
         self.script.with_name("smoa.py").rename(cache / "smoa.py")
         self.command.write_bytes(b"#!/bin/sh\nprintf 'old CLI help\\n'\n")
@@ -405,7 +416,7 @@ fi
     def test_stale_cache_fails_without_legacy_discovery(self):
         self.checkout()
         self.script.with_name("smoa.py").unlink()
-        cache = self.home / ".cache/smoa/launcher-source-v2"
+        cache = self.home / ".cache/smoa/launcher-source-v3"
         cache.mkdir(parents=True)
         (cache / "smoa.py").write_bytes(b"#!/bin/sh\nprintf 'old CLI help\\n'\n")
         self.command.unlink()
@@ -423,9 +434,68 @@ fi
                 self.launch(success=False)
                 self.assertEqual(self.calls(), [])
 
+    def test_checkout_requires_all_supported_credential_policy(self):
+        self.checkout()
+        source = self.script.with_name("smoa.py")
+        source.write_bytes(source.read_bytes().replace(b"--all-supported", b"--selected-only", 1))
+        self.launch(success=False)
+        self.assertIn("all-services credential setup (--all-supported)", self.last_stderr)
+        self.assertEqual(self.calls(), [])
+
+    def test_installed_copy_with_old_credential_policy_uses_current_source(self):
+        self.checkout()
+        cache = self.home / ".cache/smoa/launcher-source-v3"
+        cache.mkdir(parents=True)
+        self.script.with_name("smoa.py").rename(cache / "smoa.py")
+        self.command.write_bytes(self.command.read_bytes().replace(b"--all-supported", b"--selected-only", 1))
+        output = self.launch()
+        self.assertIn("SMoA source: " + shell_path(cache), output)
+        self.assertNotIn("SMoA runtime:", output)
+        self.assertEqual(self.calls(), ["credentials", "launcher-check", "benchmark", "run"])
+
+    def test_old_v2_cache_is_preserved_when_fresh_v3_is_created(self):
+        active, _ = self.checkout()
+        fresh = self.home / "current source.py"
+        self.script.with_name("smoa.py").rename(fresh)
+        old_cache = self.home / ".cache/smoa/launcher-source-v2"
+        old_cache.mkdir(parents=True)
+        old_source = old_cache / "smoa.py"
+        old_bytes = self.command.read_bytes().replace(b"--all-supported", b"--selected-only", 1)
+        old_source.write_bytes(old_bytes)
+        (old_cache / "local-user-change").write_text("preserve this cache")
+        self.command.write_bytes(old_bytes)
+        git = active / "git"
+        git.write_bytes(b'''#!/bin/sh
+set -eu
+if [ "$1" = --version ]; then
+    printf 'git version fixture\\n'
+    exit 0
+fi
+[ "$1" = clone ] && [ "$2" = --depth ] && [ "$3" = 1 ]
+printf '%s\\n' "$@" > "$HOME/clone-arguments"
+mkdir -p "$5"
+cp "$SMOA_TEST_SOURCE" "$5/smoa.py"
+''')
+        git.chmod(0o700)
+        self.env["SMOA_TEST_SOURCE"] = shell_path(fresh)
+        self.env["SMOA_TEST_GIT"] = shell_path(git)
+        # Git for Windows can prioritize its native git.exe over a PATH-only
+        # shell fixture. Bind this test's git command explicitly: no download.
+        self.script.write_bytes(self.script.read_bytes().replace(
+            b"set -eu\n", b'set -eu\ngit() { "$SMOA_TEST_GIT" "$@"; }\n', 1))
+        output = self.launch()
+        current_cache = self.home / ".cache/smoa/launcher-source-v3"
+        self.assertIn("SMoA source: " + shell_path(current_cache), output)
+        self.assertEqual((self.home / "clone-arguments").read_text().splitlines(),
+                         ["clone", "--depth", "1", "https://github.com/chirale/smoa.git", shell_path(current_cache)])
+        self.assertEqual(old_source.read_bytes(), old_bytes)
+        self.assertEqual((old_cache / "local-user-change").read_text(), "preserve this cache")
+        self.assertEqual((current_cache / "smoa.py").read_bytes(), fresh.read_bytes())
+        self.assertEqual(self.calls(), ["credentials", "launcher-check", "benchmark", "run"])
+
     def test_installed_copy_without_credentials_uses_current_cached_source(self):
         self.checkout()
-        cache = self.home / ".cache/smoa/launcher-source-v2"
+        cache = self.home / ".cache/smoa/launcher-source-v3"
         cache.mkdir(parents=True)
         self.script.with_name("smoa.py").rename(cache / "smoa.py")
         self.command.write_bytes(self.command.read_bytes().replace(b" credentials", b"", 1))

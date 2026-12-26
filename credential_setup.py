@@ -15,6 +15,7 @@ import omlx_installation
 # Supported SMoA runtimes with user-configurable API authentication. Splash
 # behind oMLX has a separate internal key managed by oMLX, not by this menu.
 _NAMES = {"unsloth": "UNSLOTH_API_KEY", "omlx": "OMLX_API_KEY"}
+_LABELS = {"unsloth": "Unsloth Studio", "omlx": "oMLX"}
 _LIMIT = 4 * 1024 * 1024
 
 
@@ -23,6 +24,8 @@ def add_command(modes):
     p.add_argument("--config", type=Path, help="Existing or future SMoA configuration")
     p.add_argument("--repo", type=Path, default=Path.cwd(), help="Project for local OpenCode routes")
     p.add_argument("--set", dest="set_name", metavar="NAME", help="Insert or rotate a key through hidden terminal input")
+    p.add_argument("--all-supported", action="store_true",
+                   help="Explicitly require the current per-engine setup for all supported services (also the default)")
 
 
 def _name(value):
@@ -240,18 +243,25 @@ def _ensure(item, defaults):
     public = credential_probe.DEFAULTS[engine]
     saved = next((row for row in defaults if row["engine"] == engine and row["port"] == port), None)
     if saved is not None:
+        print(f"Using saved default '{public}' for local port {port} ({saved['state']}); no new answer needed.",
+              file=sys.stderr)
         if saved["state"] == "unverified":
             _verify_default(engine, port, public, defaults)
         return
     if any(row["engine"] == engine for row in defaults):
         # A remembered engine preference also applies when discovery later finds
         # its real port. Verification is endpoint-specific and must not transfer.
+        print(f"Using this engine's saved default '{public}' for its new local port {port}; checking access.",
+              file=sys.stderr)
         _verify_default(engine, port, public, defaults)
         return
     if item["profile"].get("auth_default") == public:
+        print(f"Using documented default '{public}' from the saved profile for local port {port}.", file=sys.stderr)
         _verify_default(engine, port, public, defaults)
         return
     if credential_store.read(name) is not None:
+        print(f"Using a personal API key already in macOS Keychain for local port {port}; no new answer needed.",
+              file=sys.stderr)
         return
     value, source = item["value"], item["source"]
     if value is None and os.environ.get(name):
@@ -262,7 +272,7 @@ def _ensure(item, defaults):
         value, source = None, None
     default_choice = ("Use local oMLX without an API key (server default; client placeholder: omlx)"
                       if engine == "omlx" else f"Use documented default '{public}'")
-    print(f"{engine} (local port {port}, if available):\n"
+    print(f"{_LABELS[engine]}: choose authentication for local port {port} (the service may be offline).\n"
           f"  1) {default_choice}\n"
           "  2) Enter a personal API key (hidden; saved in macOS Keychain)", file=sys.stderr)
     print("     " + credential_probe.CONDITIONS[engine], file=sys.stderr)
@@ -306,16 +316,21 @@ def main(args):
     defaults = read_defaults(config)
     before = list(defaults)
     requirements = _requirements(config, repo, Path.home())
-    print("Choose authentication for all supported services, including those not installed or running.\n"
+    print("Authentication is configured separately for each supported engine, including those not installed or running.\n"
+          "Menus appear one at a time; existing choices are shown and reused.\n"
           "DwarfStar: no personal API key required (public client placeholder: dsv4-local).\n"
           "DFlash: no separate API key; it uses its hosting service's authentication.\n"
           "Splash through oMLX: internal authentication is managed by oMLX; no separate key is requested.",
           file=sys.stderr)
-    for requirement in requirements:
-        _ensure(requirement, defaults)
-        if defaults != before:
-            _write_defaults(config, defaults)
-            before = list(defaults)
+    for index, engine in enumerate(_NAMES, 1):
+        print(f"\n{index}/{len(_NAMES)} — {_LABELS[engine]}", file=sys.stderr)
+        for requirement in requirements:
+            if requirement["engine"] != engine:
+                continue
+            _ensure(requirement, defaults)
+            if defaults != before:
+                _write_defaults(config, defaults)
+                before = list(defaults)
     print("Credential setup complete. Personal keys stay in Keychain; public defaults and verification status are recorded separately.",
           file=sys.stderr)
     return 0

@@ -65,6 +65,10 @@ class CredentialSetupTest(unittest.TestCase):
         self.prompt.assert_not_called()
         self.answer.assert_not_called()
         self.write.assert_not_called()
+        output = self.stderr.getvalue()
+        self.assertIn("1/2 — Unsloth Studio", output)
+        self.assertIn("2/2 — oMLX", output)
+        self.assertEqual(output.count("already in macOS Keychain"), 2)
 
     def test_missing_unsloth_offers_full_access_key_and_documented_default(self):
         self.configure()
@@ -131,6 +135,25 @@ class CredentialSetupTest(unittest.TestCase):
         self.assertEqual(self.probe.call_args_list,
                          [call("unsloth", 8888, "not-needed"), call("omlx", 8000, "omlx")])
 
+    def test_questions_are_sequential_and_each_answer_applies_to_one_engine(self):
+        seen = []
+
+        def answer():
+            seen.append(self.stderr.getvalue())
+            return "1" if len(seen) == 1 else "2"
+
+        self.answer.side_effect = answer
+        self.probe.return_value = {"state": "offline"}
+        self.run_setup()
+        self.assertEqual(len(seen), 2)
+        self.assertIn("1/2 — Unsloth Studio", seen[0])
+        self.assertNotIn("2/2 — oMLX", seen[0])
+        self.assertIn("2/2 — oMLX", seen[1])
+        self.assertEqual(credential_setup.read_defaults(self.cfg), [
+            dict(engine="unsloth", port=8888, default="not-needed", state="unverified")])
+        self.prompt.assert_called_once_with("OMLX_API_KEY")
+        self.assertNotIn("UNSLOTH_API_KEY", self.store)
+
     def test_existing_keychain_skips_only_its_service(self):
         self.store["UNSLOTH_API_KEY"] = "saved-secret"
         self.answer.return_value = "1"
@@ -138,8 +161,11 @@ class CredentialSetupTest(unittest.TestCase):
         self.run_setup()
         self.assertEqual(self.answer.call_count, 1)
         self.probe.assert_called_once_with("omlx", 8000, "omlx")
-        self.assertNotIn("unsloth (local port", self.stderr.getvalue())
-        self.assertIn("omlx (local port", self.stderr.getvalue())
+        self.assertIn("1/2 — Unsloth Studio", self.stderr.getvalue())
+        self.assertIn("already in macOS Keychain", self.stderr.getvalue())
+        self.assertNotIn("Unsloth Studio: choose authentication", self.stderr.getvalue())
+        self.assertIn("2/2 — oMLX", self.stderr.getvalue())
+        self.assertIn("oMLX: choose authentication", self.stderr.getvalue())
         self.prompt.assert_not_called()
 
     def test_explicit_omlx_variable_still_requires_choice(self):
@@ -297,6 +323,7 @@ class CredentialSetupTest(unittest.TestCase):
         self.run_setup()
         self.answer.assert_not_called()
         self.probe.assert_not_called()
+        self.assertIn("Using saved default 'not-needed'", self.stderr.getvalue())
 
     def test_default_preference_follows_new_port_without_reusing_verification(self):
         self.configure("omlx")
@@ -354,6 +381,9 @@ class CredentialSetupTest(unittest.TestCase):
         result = parser.parse_args(["credentials", "--set", "CUSTOM_KEY"])
         self.assertEqual(result.set_name, "CUSTOM_KEY")
         self.assertIsNone(result.config)
+        self.assertFalse(result.all_supported)
+        explicit = parser.parse_args(["credentials", "--all-supported"])
+        self.assertTrue(explicit.all_supported)
 
 
 if __name__ == "__main__":

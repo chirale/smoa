@@ -61,8 +61,10 @@ installed_current=false
 if [[ "$checkout" == false && -x "$launcher" ]]; then
     cli_help=$("$launcher" --help 2>/dev/null) || cli_help=''
     card_help=$("$launcher" launcher-check --help 2>/dev/null) || card_help=''
+    credential_help=$("$launcher" credentials --help 2>/dev/null) || credential_help=''
     if [[ "$cli_help" == *launcher-check* && "$cli_help" == *setup-prompt* &&
-          "$cli_help" == *credentials* && "$cli_help" == *credential-probe* && "$card_help" == *--html* ]]; then
+          "$cli_help" == *credentials* && "$cli_help" == *credential-probe* &&
+          "$credential_help" == *--all-supported* && "$card_help" == *--html* ]]; then
         installed_current=true
     fi
 fi
@@ -81,7 +83,7 @@ if [[ "$installed_current" == false ]]; then
     if [[ "$checkout" == false ]]; then
         # A separate cache avoids invoking an old install's discovery menus or
         # replacing a user's earlier cached checkout and local changes.
-        source_dir="$HOME/.cache/smoa/launcher-source-v2"
+        source_dir="$HOME/.cache/smoa/launcher-source-v3"
         if [[ ! -d "$source_dir" ]]; then
             command -v git >/dev/null && git --version >/dev/null ||
                 fail 'Git is required. Install the macOS command line tools: xcode-select --install'
@@ -93,15 +95,19 @@ if [[ "$installed_current" == false ]]; then
     smoa_command=("$python_bin" "$source_dir/smoa.py")
     cli_help=$("${smoa_command[@]}" --help 2>/dev/null) || cli_help=''
     card_help=$("${smoa_command[@]}" launcher-check --help 2>/dev/null) || card_help=''
+    credential_help=$("${smoa_command[@]}" credentials --help 2>/dev/null) || credential_help=''
     [[ "$cli_help" == *launcher-check* && "$cli_help" == *setup-prompt* &&
-       "$cli_help" == *credentials* && "$cli_help" == *credential-probe* && "$card_help" == *--html* ]] ||
-        fail "This source lacks the current setup commands. Run smoa.zsh from an updated clone: $source_dir"
+       "$cli_help" == *credentials* && "$cli_help" == *credential-probe* &&
+       "$credential_help" == *--all-supported* && "$card_help" == *--html* ]] ||
+        fail "This source lacks the current all-services credential setup (--all-supported). Run smoa.zsh from an updated clone: $source_dir"
     printf 'SMoA source: %s\n' "$source_dir"
+else
+    printf 'SMoA runtime: %s\n' "$launcher"
 fi
 
 # Collect missing service keys locally before validation or the assistant handoff.
 # This command uses the native Keychain and never prints or exports secret values.
-"${smoa_command[@]}" credentials --config "$config" --repo "$starting_dir" ||
+"${smoa_command[@]}" credentials --all-supported --config "$config" --repo "$starting_dir" ||
     fail 'Credential setup is incomplete. Resolve the reported issue locally before continuing.'
 
 if [[ "$handoff" == false ]]; then

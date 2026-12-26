@@ -11,6 +11,7 @@ from unittest.mock import patch
 import setup_scaffold
 import setup_tools
 import setup_validation
+import diagnostics
 import test_discovery
 
 
@@ -98,6 +99,38 @@ class SetupToolsTest(unittest.TestCase):
         result = self.publish()
         self.assertFalse(result["valid"])
         self.assertIn("route_missing", result["issues"])
+        self.assertFalse(self.target.exists())
+
+    def test_deferred_auth_cli_publishes_pending_report_without_claiming_access(self):
+        self.fixture.providers["omlx"]["settings"]["apiKey"] = "{env:PRIVATE_UNAVAILABLE_VARIABLE}"
+        self.fixture.update_config()
+        report = json.loads(self.report_bytes)
+        report.update(configured=False, issues=["credential_unavailable", "omlx_affected"],
+                      diagnostic_code=diagnostics.encode(["credential_unavailable", "omlx_affected"]),
+                      auth_missing={"X_I2M": "Credential unavailable"})
+        report["profiles"]["X_I2M"]["issues"] = ["credential_unavailable"]
+        self.fixture.report.write_text(json.dumps(report))
+        self.assertFalse(self.publish()["published"])
+        arguments = (self.fixture.cfg, "--report", self.fixture.report, "--defer-auth")
+        code, output = self.cli("validate-setup", *arguments, "--json")
+        self.assertEqual(code, 0, output)
+        self.assertTrue(json.loads(output)["deferred_auth"])
+        code, output = self.cli("publish-setup", *arguments, "--out", self.target)
+        result = json.loads(output)
+        self.assertEqual(code, 0, output)
+        self.assertTrue(result["published"])
+        self.assertTrue(result["valid"])
+        self.assertFalse(result["runtime_verified"])
+        self.assertNotIn("PRIVATE_UNAVAILABLE_VARIABLE", output)
+        self.assertEqual(json.loads(self.details.read_text()), report)
+        self.assertEqual(self.target.read_bytes(), self.config_bytes)
+
+    def test_deferred_auth_publication_revalidates_route_structure(self):
+        self.assertTrue(setup_validation.validate(self.fixture.cfg, self.fixture.report, defer_auth=True)["valid"])
+        self.fixture.providers["omlx"]["settings"]["baseURL"] = "https://example.invalid/v1"
+        self.fixture.update_config()
+        result = self.publish(defer_auth=True)
+        self.assertFalse(result["published"])
         self.assertFalse(self.target.exists())
 
     def test_existing_destinations_are_never_overwritten_by_default(self):
@@ -220,8 +253,8 @@ class SetupToolsTest(unittest.TestCase):
     def test_source_change_after_validation_blocks_publication(self):
         original = setup_validation.load_and_validate
 
-        def changed(config, report):
-            result = original(config, report)
+        def changed(config, report, **options):
+            result = original(config, report, **options)
             self.fixture.cfg.write_text("concurrent edit")
             return result
 

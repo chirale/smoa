@@ -5,10 +5,12 @@ from datetime import datetime, timezone
 import json
 import os
 from pathlib import Path
+import re
 import stat
 import unicodedata
 
 import diagnostics
+import credential_probe
 import discovery
 import local_providers
 import metal
@@ -184,10 +186,54 @@ def _weight_evidence(row):
             }}
 
 
-def load_and_validate(config_path: Path, report_path: Path, *, include_evidence=False):
+def _auth_reference_shape(profile):
+    """Validate declarations without resolving a secret or consulting Keychain."""
+    name = profile.get("key_env")
+    if name is not None and (not isinstance(name, str) or not re.fullmatch(r"[A-Za-z_][A-Za-z_0-9]{0,127}", name)):
+        raise ValueError("Invalid credential variable declaration")
+    default = profile.get("auth_default")
+    if default is not None and default != credential_probe.DEFAULTS.get(profile.get("engine")):
+        raise ValueError("Invalid public authentication default")
+    reference = profile.get("opencode_auth")
+    if reference is not None:
+        if (not isinstance(reference, dict) or set(reference) != {"files", "provider", "model", "port"}
+                or not isinstance(reference.get("files"), list) or not 1 <= len(reference["files"]) <= 128
+                or not all(_absolute(path) for path in reference["files"])
+                or type(reference.get("port")) is not int or reference["port"] != profile.get("port")
+                or not _text(reference.get("provider")) or not _text(reference.get("model"))
+                or "/" in reference["provider"]
+                or f'{reference["provider"]}/{reference["model"]}' != profile.get("opencode_model")):
+            raise ValueError("Invalid credential route binding")
+        # This verifies the exact current reference and supported substitution
+        # syntax, without opening credential files or resolving environment keys.
+        local_providers.credential_variables(reference)
+    return name is not None or default is not None or reference is not None
+
+
+def _auth_only_report(report):
+    """An incomplete discovery may defer only canonical authentication issues."""
+    try:
+        issues = report.get("issues")
+        if (not isinstance(issues, list) or not issues
+                or diagnostics.decode(report.get("diagnostic_code")) != issues
+                or report.get("configured") is not False):
+            return False
+        allowed = {"env_missing", "credential_unavailable", *(engine + "_affected" for engine in _ENGINES)}
+        if not set(issues) <= allowed or not set(issues) & {"env_missing", "credential_unavailable"}:
+            return False
+        if report.get("missing"):
+            return False
+        return all(isinstance(row, dict) and not row.get("missing")
+                   and isinstance(row.get("issues"), list) and set(row["issues"]) <= allowed
+                   for row in report.get("profiles", {}).values())
+    except (ValueError, TypeError, AttributeError):
+        return False
+
+
+def load_and_validate(config_path: Path, report_path: Path, *, include_evidence=False, defer_auth=False):
     """Return parsed files and a secret-free static result, without side effects."""
     findings, warnings, issues, seen = [], [], set(), set()
-    evidence_profiles = {}
+    evidence_profiles, deferred_auth = {}, []
 
     def add(issue, field, action, index=None, engine=None):
         issues.add(issue)
@@ -211,6 +257,8 @@ def load_and_validate(config_path: Path, report_path: Path, *, include_evidence=
         if include_evidence:
             result["evidence"] = {"profiles": evidence_profiles,
                                   "checked_at": datetime.now(timezone.utc).isoformat()}
+        if defer_auth:
+            result["deferred_auth"] = deferred_auth
         return cfg, report, result
 
     loaded = []
@@ -224,7 +272,15 @@ def load_and_validate(config_path: Path, report_path: Path, *, include_evidence=
     if cfg is None or report is None:
         return finish(cfg, report)
     try:
-        initial = discovery.configuration_issues(cfg)
+        inspected = cfg
+        if defer_auth and isinstance(cfg.get("profiles"), dict):
+            # Keep all non-authentication checks unchanged. Declaration shape
+            # is checked separately below; only value resolution is deferred.
+            inspected = dict(cfg, profiles={alias: {
+                key: value for key, value in profile.items()
+                if key not in {"key_env", "auth_default", "opencode_auth"}
+            } if isinstance(profile, dict) else profile for alias, profile in cfg["profiles"].items()})
+        initial = discovery.configuration_issues(inspected)
     except (OSError, ValueError, TypeError, KeyError, AttributeError, RecursionError, RuntimeError):
         initial = {"config_invalid"}
     issues.update(initial)
@@ -271,7 +327,8 @@ def load_and_validate(config_path: Path, report_path: Path, *, include_evidence=
     if not isinstance(recorded, dict) or set(recorded) != set(profiles):
         add("config_invalid", "report.profiles", "Regenerate the report for the exact candidate profile set.")
         recorded = {}
-    if report.get("configured") is not True or report.get("diagnostic_code") != 0 or report.get("issues") != []:
+    report_complete = report.get("configured") is True and report.get("diagnostic_code") == 0 and report.get("issues") == []
+    if not report_complete and not (defer_auth and _auth_only_report(report)):
         add("config_invalid", "report.configured", "Regenerate discovery until the report is complete with diagnostic code zero.")
     if report.get("platform") != cfg.get("platform") or report.get("backend") != cfg.get("backend"):
         add("config_invalid", "report.platform", "Regenerate the report for this platform/backend configuration.")
@@ -310,6 +367,14 @@ def load_and_validate(config_path: Path, report_path: Path, *, include_evidence=
         if engine not in _ENGINES:
             add("config_invalid", "profiles.engine", "Select a supported installed inference engine.", index)
             continue
+        if defer_auth:
+            try:
+                if _auth_reference_shape(profile):
+                    deferred_auth.append(index)
+                    warnings.append({"profile": index, "kind": "deferred_auth", "message":
+                        "Credential access will be checked by the runtime before this profile starts."})
+            except (ValueError, OSError, TypeError, KeyError, AttributeError, RuntimeError):
+                add("config_invalid", "profiles.authentication", "Use a valid public default, variable name or exact existing credential reference; only credential availability can be deferred.", index, engine)
         row = recorded.get(alias)
         row = row if isinstance(row, dict) else {}
         argv = profile.get("start")
@@ -424,5 +489,5 @@ def load_and_validate(config_path: Path, report_path: Path, *, include_evidence=
     return finish(cfg, report)
 
 
-def validate(config_path: Path, report_path: Path):
-    return load_and_validate(config_path, report_path)[2]
+def validate(config_path: Path, report_path: Path, *, defer_auth=False):
+    return load_and_validate(config_path, report_path, defer_auth=defer_auth)[2]

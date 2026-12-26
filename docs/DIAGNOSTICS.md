@@ -121,14 +121,15 @@ pass explicit selections and a documented project check as needed:
 
 ```sh
 python3 smoa.py discover --json --summary --no-history --repo /path/to/project --config template.json --out candidate.json
-python3 smoa.py validate-setup candidate.json --report candidate.discovery.json --json
-python3 smoa.py publish-setup candidate.json --report candidate.discovery.json --out /path/to/mac.json --replace-existing
+python3 smoa.py validate-setup candidate.json --report candidate.discovery.json --json --defer-auth
+python3 smoa.py publish-setup candidate.json --report candidate.discovery.json --out /path/to/mac.json --replace-existing --defer-auth
 ```
 
 The prompt reads the short local utilities guide first, reuses unchanged findings
 and limits correction attempts. `--summary` bounds stdout while preserving full
 candidate reports on disk; omitted-item counts identify when a targeted read is
-needed. Missing facts or stalled progress lead to one compact question block.
+needed. Only a structural fact that prevents safe publication requires a focused
+question. Authentication choices are not repeated in chat.
 Selected engines and checks cannot be silently removed to pass validation.
 
 Validation returns `valid`, `diagnostic_code`, `issues`, per-profile `findings`,
@@ -137,6 +138,11 @@ a valid static setup or 1 for errors. It rereads executable/weight availability,
 local routes and credential references, and checks configuration/report bindings.
 Neither commands, inference, project checks nor history are executed. This is
 stronger than `diagnose --strict`, which remains a lightweight configuration check.
+With `--defer-auth`, credential reference structure is still validated but secret
+availability is left to `serve`. `deferred_auth` lists the affected profile indices;
+an internally consistent report incomplete solely for authentication can be
+published while retaining `configured:false`. Paths, model bindings, routes and
+malformed references cannot be deferred. Omitting the flag keeps strict validation.
 
 Publication revalidates fresh and writes private files. `--replace-existing`
 backs up the current configuration and report using the next available `.bck`
@@ -144,9 +150,10 @@ names before replacing them; it can repair malformed or incomplete files as well
 as update a completed configuration. Without a replacement flag, occupied targets
 are refused. The legacy `--replace-scaffold` flag remains limited to a verified
 awaiting-agent scaffold pair. Failed publication must be resolved rather than
-bypassed with an overwriting copy. The assistant reports the actual saved paths
-and gives commands with absolute interpreter, source and configuration paths for
-the separate check and benchmark steps; it never starts inference itself.
+bypassed with an overwriting copy. After successful publication, the assistant
+returns only the exact command `serve --config CONFIG`, with absolute interpreter,
+source and configuration paths. It never starts inference itself or ends with an
+authentication questionnaire.
 
 History permission is separate. The assistant must request missing project
 checks, ambiguous model/route choices or inaccessible facts, and must not install
@@ -156,7 +163,16 @@ to have saved a configuration. Keep its inference server running during setup
 and stop it only when ready for SMoA calibration. Rerunning `install_prompt.zsh`
 prepares another setup prompt; it does not continue into calibration or a task.
 
-Use the independent CLI to freshly validate the saved configuration, report and
+`serve [ENGINE_OR_PROFILE]` loads the saved configuration and asks only for an
+ambiguous service selection or missing/rejected credentials. A successful new
+authentication choice updates only references in the configuration, with a
+numbered backup; personal keys stay in Keychain. A launched server runs in the
+foreground with its PID displayed. Ctrl+C or SIGTERM stops its owned process
+group. An existing service is checked without starting or stopping processes.
+`ds` aliases DwarfStar; `splash` requires an existing oMLX model configuration
+explicitly selecting the Splash external engine.
+
+Optional commands can freshly validate the saved configuration, report and
 local dependencies and display the machine/model card. For unassigned roles,
 follow that static check with a benchmark and confirm or change the proposed
 mapping in the terminal:

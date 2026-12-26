@@ -196,7 +196,7 @@ def _failure(field, action, previous=None, issue="config_invalid"):
     return result
 
 
-def publish(config_path, report_path, target_path, *, replace_scaffold=False, replace_existing=False):
+def publish(config_path, report_path, target_path, *, replace_scaffold=False, replace_existing=False, defer_auth=False):
     """Freshly validate and publish, backing up every explicitly replaced file."""
     temporaries, backups, created, installed = [], {}, {}, {}
     originals = {}
@@ -204,7 +204,7 @@ def publish(config_path, report_path, target_path, *, replace_scaffold=False, re
     try:
         config, report, target, details = _paths(config_path, report_path, target_path)
         source_identities = {path: _current(path) for path in (config, report)}
-        cfg, data, result = setup_validation.load_and_validate(config, report)
+        cfg, data, result = setup_validation.load_and_validate(config, report, defer_auth=defer_auth)
         if not result["valid"]:
             return {**result, "published": False}
         for path, identity in source_identities.items():
@@ -281,10 +281,12 @@ def add_commands(modes):
     validate.add_argument("config", type=Path)
     validate.add_argument("--report", type=Path, required=True)
     validate.add_argument("--json", action="store_true", help="Print only structured findings")
+    validate.add_argument("--defer-auth", action="store_true", help="Validate credential references now; check secret availability at runtime")
     publish_parser = modes.add_parser("publish-setup", help="Validate and publish a new setup configuration")
     publish_parser.add_argument("config", type=Path)
     publish_parser.add_argument("--report", type=Path, required=True)
     publish_parser.add_argument("--out", type=Path, required=True)
+    publish_parser.add_argument("--defer-auth", action="store_true", help="Publish structurally valid setup with credential availability deferred to runtime")
     replacement = publish_parser.add_mutually_exclusive_group()
     replacement.add_argument("--replace-scaffold", action="store_true",
                                 help="Back up and replace only a verified awaiting-agent scaffold pair")
@@ -297,7 +299,7 @@ def main(args):
         result = backup(args.config)
         print(json.dumps(result, ensure_ascii=False))
     elif args.mode == "validate-setup":
-        result = setup_validation.load_and_validate(args.config, args.report)[2]
+        result = setup_validation.load_and_validate(args.config, args.report, defer_auth=args.defer_auth)[2]
         if getattr(args, "json", False):
             print(json.dumps(result, ensure_ascii=False))
         else:
@@ -307,6 +309,6 @@ def main(args):
             print(diagnostics.format_report(result["issues"]))
     else:
         result = publish(args.config, args.report, args.out, replace_scaffold=args.replace_scaffold,
-                         replace_existing=args.replace_existing)
+                         replace_existing=args.replace_existing, defer_auth=args.defer_auth)
         print(json.dumps(result, ensure_ascii=False))
     return 0 if result["valid"] else 1

@@ -7,6 +7,7 @@ import unittest
 from unittest.mock import patch
 
 import setup_validation
+import diagnostics
 import test_discovery
 
 
@@ -19,11 +20,11 @@ class SetupValidationTest(unittest.TestCase):
         self.cfg = json.loads(self.fixture.cfg.read_text())
         self.report = json.loads(self.fixture.report.read_text())
 
-    def result(self, cfg=None, report=None, *, include_evidence=False):
+    def result(self, cfg=None, report=None, *, include_evidence=False, defer_auth=False):
         self.fixture.cfg.write_text(json.dumps(self.cfg if cfg is None else cfg))
         self.fixture.report.write_text(json.dumps(self.report if report is None else report))
         return setup_validation.load_and_validate(
-            self.fixture.cfg, self.fixture.report, include_evidence=include_evidence)[2]
+            self.fixture.cfg, self.fixture.report, include_evidence=include_evidence, defer_auth=defer_auth)[2]
 
     def profile_evidence(self, result, alias):
         index = list(self.cfg["profiles"]).index(alias) + 1
@@ -226,6 +227,65 @@ class SetupValidationTest(unittest.TestCase):
         result = self.result()
         self.assertIn("credential_unavailable", result["issues"])
         self.assertNotIn("PRIVATE_UNAVAILABLE_VARIABLE", json.dumps(result))
+
+    def test_auth_availability_can_be_deferred_without_resolving_any_secret(self):
+        self.fixture.providers["omlx"]["settings"]["apiKey"] = "{env:PRIVATE_UNAVAILABLE_VARIABLE}"
+        self.fixture.update_config()
+        self.assertFalse(self.result()["valid"])
+        with patch("credential_store.resolve", side_effect=AssertionError("Unexpected credential lookup")), \
+                patch("local_providers.resolve_credential", side_effect=AssertionError("Unexpected credential lookup")):
+            result = self.result(defer_auth=True)
+        self.assertTrue(result["valid"], result)
+        self.assertEqual(result["diagnostic_code"], 0)
+        self.assertFalse(result["runtime_verified"])
+        self.assertTrue(result["deferred_auth"])
+        self.assertTrue(any(row["kind"] == "deferred_auth" for row in result["warnings"]))
+        self.assertNotIn("PRIVATE_UNAVAILABLE_VARIABLE", json.dumps(result))
+
+    def test_auth_only_incomplete_report_is_preserved_and_can_be_deferred(self):
+        self.fixture.providers["omlx"]["settings"]["apiKey"] = "{env:PRIVATE_UNAVAILABLE_VARIABLE}"
+        self.fixture.update_config()
+        report = copy.deepcopy(self.report)
+        report.update(configured=False, issues=["credential_unavailable", "omlx_affected"],
+                      diagnostic_code=diagnostics.encode(["credential_unavailable", "omlx_affected"]),
+                      auth_missing={"X_I2M": "Credential unavailable"})
+        report["profiles"]["X_I2M"]["issues"] = ["credential_unavailable"]
+        self.assertFalse(self.result(report=report)["valid"])
+        result = self.result(report=report, defer_auth=True)
+        self.assertTrue(result["valid"], result)
+        self.assertEqual(json.loads(self.fixture.report.read_text()), report)
+        report["issues"].append("weights_missing")
+        report["diagnostic_code"] = diagnostics.encode(report["issues"])
+        self.assertFalse(self.result(report=report, defer_auth=True)["valid"])
+
+    def test_deferred_auth_never_accepts_malformed_declarations_or_literal_secrets(self):
+        alias = "X_I2M"
+        cases = []
+        for field, value in (("key_env", "invalid secret name"), ("auth_default", "private-value"),
+                             ("apiKey", "private-value")):
+            cfg = copy.deepcopy(self.cfg)
+            cfg["profiles"][alias][field] = value
+            cases.append(cfg)
+        for field, value in (("port", 8999), ("files", ["relative.json"]), ("extra", "private-value")):
+            cfg = copy.deepcopy(self.cfg)
+            cfg["profiles"][alias]["opencode_auth"][field] = value
+            cases.append(cfg)
+        cfg = copy.deepcopy(self.cfg)
+        cfg["profiles"][alias]["start"].extend(["--api-key", "private-value"])
+        cases.append(cfg)
+        for cfg in cases:
+            with self.subTest(profile=cfg["profiles"][alias]):
+                result = self.result(cfg, defer_auth=True)
+                self.assertFalse(result["valid"], result)
+                self.assertNotIn("private-value", json.dumps(result))
+
+    def test_deferred_auth_does_not_accept_unsupported_provider_expression(self):
+        self.fixture.providers["omlx"]["settings"]["apiKey"] = "{unsupported:private-value}"
+        self.fixture.update_config()
+        result = self.result(defer_auth=True)
+        self.assertFalse(result["valid"], result)
+        self.assertTrue(any(row["field"] == "profiles.authentication" for row in result["findings"]))
+        self.assertNotIn("private-value", json.dumps(result))
 
     def test_backend_phase_and_control_character_errors_are_structural_failures(self):
         cfg = copy.deepcopy(self.cfg)

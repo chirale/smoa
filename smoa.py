@@ -32,6 +32,7 @@ import opencode_client
 import credential_store
 import credential_setup
 import credential_probe
+import service_runtime
 import method
 import metal
 import runtime_profiles
@@ -747,6 +748,7 @@ def main():
     launcher_setup.add_commands(modes)
     credential_setup.add_command(modes)
     credential_probe.add_command(modes)
+    service_runtime.add_command(modes)
     diagnose = modes.add_parser("diagnose", help="Print a shareable code for existing configuration gaps")
     diagnose.add_argument("config", nargs="?", type=Path, default=installer.config_path())
     diagnose.add_argument("--strict", action="store_true", help="Exit with status 1 when configuration gaps remain")
@@ -775,6 +777,11 @@ def main():
             p.add_argument("--yes",action="store_true",help="Authorize calibration without a prompt")
     args = parser.parse_args()
     os.umask(0o077)
+    if args.mode == "serve":
+        code = service_runtime.main(args, runtime=sys.modules[__name__])
+        if code:
+            raise SystemExit(code)
+        return 0
     if args.mode == "credentials":
         return credential_setup.main(args)
     if args.mode == "credential-probe":

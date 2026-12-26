@@ -41,14 +41,14 @@ class SetupPromptTest(unittest.TestCase):
         self.assertEqual(data["inventory_argv"], [*prefix, "discover", "--inventory-only", "--summary",
                                                 "--no-history", "--repo", str(args["repo"])])
         self.assertEqual(data["validate_argv"], [*prefix, "validate-setup", str(candidate),
-                                                "--report", data["candidate_report"], "--json"])
+                                                "--report", data["candidate_report"], "--json", "--defer-auth"])
         self.assertEqual(data["publish_argv"], [*prefix, "publish-setup", str(candidate),
                                                "--report", data["candidate_report"], "--out", str(target),
-                                               "--replace-existing"])
+                                               "--replace-existing", "--defer-auth"])
         self.assertEqual(data["backup_argv"], [*prefix, "backup-setup", str(target)])
         self.assertEqual(data["machine_argv"], [*prefix, "machine-info"])
         self.assertEqual(data["existing_validate_argv"], [*prefix, "validate-setup", str(target),
-                                                         "--report", data["target_report"], "--json"])
+                                                         "--report", data["target_report"], "--json", "--defer-auth"])
         self.assertEqual(data["launcher_candidate"], str(args["source"].parent / "install_prompt.zsh"))
 
     def test_custom_target_and_original_launcher_are_used_everywhere(self):
@@ -63,10 +63,7 @@ class SetupPromptTest(unittest.TestCase):
         self.assertEqual(data["launcher_candidate"], str(launcher))
         self.assertEqual(data["working_directory"], str(directory))
         prefix = [args["interpreter"], "-B", str(args["source"])]
-        self.assertEqual(data["check_argv"], [*prefix, "launcher-check", str(target),
-                                             "--html", str(target) + ".card.html"])
-        self.assertEqual(data["benchmark_argv"], [*prefix, "benchmark", str(target)])
-        self.assertEqual(data["run_argv_prefix"], [*prefix, "run"])
+        self.assertEqual(data["serve_argv"], [*prefix, "serve", "--config", str(target)])
         self.assertNotIn("resume_argv_if_launcher_exists", data)
         self.assertEqual(data["validation_findings"], findings)
 
@@ -124,6 +121,8 @@ class SetupPromptTest(unittest.TestCase):
         self.assertIn("auth_default", instructions)
         self.assertIn("reuse defaults even offline/absent", instructions)
         self.assertIn("New ports start unverified", instructions)
+        self.assertIn("never ask authentication questions or block publication for credentials alone", instructions)
+        self.assertIn("Do not present a setup questionnaire", instructions)
 
     def test_unconfigured_commands_and_captured_paths_are_included_as_literal_data(self):
         paths = ["/custom bin/$(literal)", "/another 'bin'"]
@@ -147,7 +146,8 @@ class SetupPromptTest(unittest.TestCase):
         self.assertLess(instructions.index("FIRST run backup_argv"), instructions.index("Read only documentation[0]"))
         self.assertIn("execute the tools and write target_config", instructions)
         self.assertIn("FILE.bck, FILE.1.bck, FILE.2.bck", instructions)
-        self.assertIn("require valid=true, exit 0 and configured=true", instructions)
+        self.assertIn("require valid=true and exit 0", instructions)
+        self.assertIn("--defer-auth permits only pending authentication", instructions)
         self.assertIn("Do not bypass symlink/path guards or errors", instructions)
         self.assertIn("Do not launch SMoA", instructions)
 
@@ -176,7 +176,7 @@ class SetupPromptTest(unittest.TestCase):
         self.assertIn("initial discovery plus 2 targeted corrections", instructions)
         self.assertIn("preserving resolved settings", instructions)
         self.assertIn("If no verified progress is possible, stop immediately", instructions)
-        self.assertIn("Never weaken validation or remove a selected engine", instructions)
+        self.assertIn("never speculate or remove a selected engine", instructions)
 
     def test_only_verified_candidates_are_used_and_hosting_service_stays_running(self):
         _, instructions, _, _ = self.render()
@@ -186,9 +186,8 @@ class SetupPromptTest(unittest.TestCase):
         self.assertIn("Keep the hosting assistant/model service running", instructions)
         self.assertIn("or run tests, inference or calibration", instructions)
         self.assertIn("safe POSIX quoting", instructions)
-        self.assertIn("Show check_argv then benchmark_argv", instructions)
-        self.assertIn("'Confirmed configuration' to run_argv_prefix", instructions)
-        self.assertIn("never run target_config with sequence={}", instructions)
+        self.assertIn("return ONLY serve_argv as one command", instructions)
+        self.assertIn("No question list, authentication reminders or extra commands", instructions)
         self.assertIn("only repeats preparation and prompt generation, without arguments", instructions)
 
 

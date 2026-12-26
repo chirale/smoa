@@ -10,8 +10,9 @@ Run the arrays directly with stdin closed. No shell activation is necessary.
 | `machine-info` | Read bounded local hardware metadata (OS, architecture, processor, memory and CPU/GPU cores) as JSON. Starts no inference. |
 | `discover --inventory-only --summary --no-history --repo PROJECT` | Compact inventory of installed executables, local model weights and OpenCode routes without creating files or starting inference. |
 | `discover --config TEMPLATE --no-history --repo PROJECT --out CANDIDATE --json --summary` | Produce a complete candidate/report on disk and compact JSON diagnostics on stdout. |
-| `validate-setup CANDIDATE --report REPORT --json` | Recheck files, executables, weights, routes and credential references; exit 0 means statically valid. |
-| `publish-setup CANDIDATE --report REPORT --out CONFIG --replace-existing` | Revalidate, preserve current files in numbered backups and publish the configuration/report pair. |
+| `validate-setup CANDIDATE --report REPORT --json --defer-auth` | Recheck files, executables, weights, routes and credential-reference structure; defer credential availability to the Python runtime. |
+| `publish-setup CANDIDATE --report REPORT --out CONFIG --replace-existing --defer-auth` | Revalidate with deferred authentication, preserve numbered backups and publish the configuration/report pair. |
+| `serve [ENGINE_OR_PROFILE] --config CONFIG` | Read the saved configuration, resolve only necessary choices and run the selected server in the foreground. The user runs this after publication. |
 | `launcher-check CONFIG` | Validate a saved pair and display hardware, models, engines and candidate I/P/M roles. Starts no inference. |
 | `credentials --config CONFIG --repo PROJECT` | Terminal-only selection of documented defaults or hidden personal-key input into native macOS Keychain. Runs before the assistant handoff. Never run this interactive command through chat tools. |
 | `credential-probe --engine ENGINE --port PORT --default` | Bounded GET checks of an already running loopback service using its documented public client value. Use `--key-env NAME` instead for a Keychain/environment reference. No service lifecycle or inference. |
@@ -31,9 +32,13 @@ active endpoint without stopping the assistant's server.
 No health-only result proves authentication. A selected offline default may be
 carried into a template as `auth_default`, clearly noting that runtime access is
 unverified; do not turn a rejected response into a successful choice.
-If an old profile's `auth_default` fails but a personal key is now in Keychain,
-resolve the intended mode with the user and test its reference. Publish the
-confirmed mode in the candidate; storing a key does not rewrite the old profile.
+Do not ask authentication questions in the assistant session, including after a
+failed optional probe. Preserve existing nonsecret references and terminal
+preferences. Use `--defer-auth` for validation/publication; only credential
+availability can be pending, never malformed references, paths or model bindings.
+`valid=true` can coexist with `configured=false` in an auth-only discovery report;
+`deferred_auth` identifies profiles the Python runtime must check. The runtime
+handles any necessary hidden key input and saves only updated references.
 
 Public values: Unsloth `not-needed` is a client placeholder, not a default password;
 it requires keyless **full** access (the default policy is off). Merely chatting
@@ -157,10 +162,11 @@ The user can save pending zsh history with `fc -AI` in their original terminal.
 Search limits are inventory boundaries, not proof that an engine is absent.
 Use the known installation/model paths to narrow a subsequent scan. Keep the
 assistant's own model service running during setup. Resolve missing facts in
-that same assistant and write the validated configuration there. The final
-handoff provides exact CLI commands for the user: `launcher-check` for the saved
-configuration, then `benchmark` for calibration and interactive role confirmation.
-The subsequent `run` must use the path printed as `Confirmed configuration`, not
-the setup configuration with `sequence={}`. Do not execute these commands during
-setup. `install_prompt.zsh` takes no arguments and only repeats preparation and
-prompt generation; it does not run inference or calibrate.
+that same assistant and write the validated configuration there. Do not end with
+a setup questionnaire. After successful publication, return only the exact
+`serve_argv` command with safe POSIX quoting. `serve` reads the saved `mac.json`,
+asks only necessary service/authentication questions, prints the server PID and
+waits in the current terminal; Ctrl+C stops its owned process group. An already
+active service is checked without taking ownership or stopping it. Do not run
+`serve` during assistant setup. `install_prompt.zsh` takes no arguments and only
+repeats preparation and prompt generation; it does not run inference or calibrate.

@@ -45,10 +45,12 @@ if [[ "$checkout" == false && -x "$launcher" ]]; then
     card_help=$("$launcher" launcher-check --help 2>/dev/null) || card_help=''
     credential_help=$("$launcher" credentials --help 2>/dev/null) || credential_help=''
     setup_help=$("$launcher" setup-prompt --help 2>/dev/null) || setup_help=''
+    validation_help=$("$launcher" validate-setup --help 2>/dev/null) || validation_help=''
     if [[ "$cli_help" == *launcher-check* && "$cli_help" == *setup-prompt* &&
           "$cli_help" == *credentials* && "$cli_help" == *credential-probe* &&
           "$credential_help" == *--all-supported* && "$card_help" == *--html* &&
-          "$credential_help" == *non-blocking* &&
+          "$credential_help" == *non-blocking* && "$cli_help" == *serve* &&
+          "$validation_help" == *--defer-auth* &&
           "$setup_help" == *install_prompt.zsh* ]]; then
         installed_current=true
     fi
@@ -68,7 +70,7 @@ if [[ "$installed_current" == false ]]; then
     if [[ "$checkout" == false ]]; then
         # A separate cache avoids invoking an old install's discovery menus or
         # replacing a user's earlier cached checkout and local changes.
-        source_dir="$HOME/.cache/smoa/launcher-source-v5"
+        source_dir="$HOME/.cache/smoa/launcher-source-v6"
         if [[ ! -d "$source_dir" ]]; then
             command -v git >/dev/null && git --version >/dev/null ||
                 fail 'Git is required. Install the macOS command line tools: xcode-select --install'
@@ -82,10 +84,12 @@ if [[ "$installed_current" == false ]]; then
     card_help=$("${smoa_command[@]}" launcher-check --help 2>/dev/null) || card_help=''
     credential_help=$("${smoa_command[@]}" credentials --help 2>/dev/null) || credential_help=''
     setup_help=$("${smoa_command[@]}" setup-prompt --help 2>/dev/null) || setup_help=''
+    validation_help=$("${smoa_command[@]}" validate-setup --help 2>/dev/null) || validation_help=''
     [[ "$cli_help" == *launcher-check* && "$cli_help" == *setup-prompt* &&
        "$cli_help" == *credentials* && "$cli_help" == *credential-probe* &&
        "$credential_help" == *--all-supported* && "$card_help" == *--html* &&
-       "$credential_help" == *non-blocking* &&
+       "$credential_help" == *non-blocking* && "$cli_help" == *serve* &&
+       "$validation_help" == *--defer-auth* &&
        "$setup_help" == *install_prompt.zsh* ]] ||
         fail "This source lacks the current install_prompt.zsh handoff or non-blocking all-services credential setup (--all-supported). Run install_prompt.zsh from an updated clone: $source_dir"
     printf 'SMoA source: %s\n' "$source_dir"

@@ -90,6 +90,12 @@ class InstallTest(unittest.TestCase):
         self.assertEqual(card_help.returncode, 0, card_help.stderr)
         self.assertIn("--html", card_help.stdout)
         self.assertIn("--json", card_help.stdout)
+        serve_help = sp.run([self.launcher, "serve", "--help"],
+                            capture_output=True, text=True, timeout=5)
+        self.assertEqual(serve_help.returncode, 0, serve_help.stderr)
+        self.assertIn("--config", serve_help.stdout)
+        for module in ("runtime_auth.py", "service_runtime.py"):
+            self.assertEqual((self.dest/module).read_bytes(), (smoa.ROOT/module).read_bytes())
 
     def test_does_not_replace_other_program(self):
         self.launcher.parent.mkdir(parents=True)

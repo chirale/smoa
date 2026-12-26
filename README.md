@@ -158,6 +158,8 @@ Without a terminal, history is excluded by default. The program ignores any answ
 
 For assistant-driven candidate generation, `discover --json --summary` writes the full candidate and report but emits compact JSON, without support blocks or interactive selection menus. The prompt reads the short [local setup tools](tools/SETUP.md) guide first and requests other documentation only for specific issues. Specify `--no-history` or an explicitly authorized history option, plus verified model, route, executable and check arguments. Omitted inventory entries are counted explicitly; inspect needed fields in the saved full report when necessary.
 
+During the first inventory, the assistant checks executable candidates, search limits and omitted entries before describing an engine as missing. A candidate is reported as found but awaiting confirmation; an incomplete search is reported as not finding it within the inspected scope. An engine flag such as `dwarfstar_missing` can mean that no executable was selected yet, even when a candidate was found. The prompt directs the assistant to inspect those existing paths before broader searches or requests for installation details.
+
 To remove this version, delete the command and code directory listed in the table. Profiles in the configuration directory are independent and can be kept.
 
 ## Generating mac.json without installing

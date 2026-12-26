@@ -133,6 +133,10 @@ class SetupPromptTest(unittest.TestCase):
         self.assertIn("splash", instructions)
         self.assertIn("never assume engine compatibility from a name", instructions)
         self.assertIn("--command NAME", instructions)
+        self.assertIn("Before reporting missing, inspect binary_candidates, executable_search_truncated and omitted", instructions)
+        self.assertIn("candidate found, needs confirmation", instructions)
+        self.assertIn("not found within the searched scope", instructions)
+        self.assertIn("Reuse candidate paths first", instructions)
         self.assertIn("missing /Volumes target", instructions)
         self.assertNotIn("install/download/mount", instructions)
         for path in paths:

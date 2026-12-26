@@ -67,6 +67,22 @@ command with `--check COMMAND`. Each check is parsed into arguments, without
 a shell; do not use pipes or redirects. Read `discover --help` only when an option
 is unclear. Read other documentation only for a specific unresolved issue.
 
+Before describing an engine as missing, read `binary_candidates`,
+`executable_search_truncated`, `executable_search` and `omitted` in the summary.
+An engine flag such as `dwarfstar_missing` means no executable was selected; it alone does
+not prove that the engine is absent. Describe existing candidates as **candidate
+found, needs confirmation**. If no candidate is visible and the search or summary
+is incomplete, say **not found within the searched scope** and state the limit.
+Even a complete bounded scan describes only its recorded roots, not every
+possible installation location. Use these descriptions in the user's language.
+
+Inspect reported candidate paths and relevant omitted entries before asking the
+user to locate an engine or starting a broader search. Check file type, execute
+permission and whether a candidate is `ds4-server` rather than the `ds4` client;
+presence alone does not establish runtime usability. A unique candidate can stay
+unselected when an unrelated home directory caused the overall scan to truncate.
+Keep confirmation for ambiguous candidates; do not force a binding to clear a flag.
+
 If DwarfStar's executable is unresolved, use repeatable `--engine-dir PATH`
 with a known installation directory. These explicit roots replace the fallback
 home search, not PATH lookup or explicit `--bin` choices. They can be anywhere

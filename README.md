@@ -216,6 +216,10 @@ python3 smoa.py discover --repo "$HOME/Developer/my-project" \
 
 Before validation or generating the assistant prompt, `smoa.zsh` runs terminal credential setup for **both Unsloth Studio and oMLX**, even if they are absent, stopped or not selected in the current configuration. These supported services have API-key authentication; DwarfStar does not need a personal key and DFlash uses its hosting engine's authentication. The menu shows public defaults and their conditions, or lets you enter a personal key with hidden input. Personal keys use macOS Security.framework and the system Keychain (`org.smoa.api-keys`); they never enter process arguments, SMoA JSON, shell startup files or prompts. No extra secret-storage package or custom encryption is used. Inventory and validation can retrieve them through the same Python executable in a separate assistant process without shell exports. Locked or denied Keychain access is reported locally rather than treated as a missing key.
 
+**Default choice → no secret saved in Keychain. Personal API key → Keychain.** Choosing option **1** records only a non-sensitive preference in `CONFIG.credentials.json`; public placeholders such as `not-needed` and `omlx` are not stored as keys by that option. DwarfStar's placeholder and Splash's default no-key mode likewise need no personal secret. Use the personal-key options for your own credentials instead of the documented defaults.
+
+This follows the option you choose, rather than automatically comparing every entered value with known defaults: the personal-key options and `credentials --set NAME` explicitly save the supplied value. Choose option **1** for a documented default or no-key mode.
+
 | Service | Public client value | When it applies |
 | --- | --- | --- |
 | Unsloth Studio | `not-needed` | Keyless API Access enabled with **full** scope on loopback. Otherwise create a full-access key in Studio Settings → API; an inference-only key cannot load models. [Policy](https://github.com/unslothai/unsloth/blob/main/studio/backend/utils/keyless_api_access.py) |

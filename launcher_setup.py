@@ -54,8 +54,11 @@ def handoff(target, repo, launcher):
     print("Setup prompt copied to the clipboard. Paste it into your preferred assistant."
           if copied else "Clipboard unavailable: copy the setup prompt below into your preferred assistant.")
     print("--- BEGIN SMOA SETUP PROMPT ---\n" + prompt + "\n--- END SMOA SETUP PROMPT ---")
-    print("Preparation complete. The assistant will provide the separate commands to check, "
-          "calibrate and run SMoA after saving the configuration.")
+    print("Preparation complete. The setup prompt has been generated and copied to the clipboard, "
+          "ready to paste into your preferred assistant."
+          if copied else
+          "Preparation complete. The setup prompt has been generated. Clipboard unavailable: "
+          "copy the prompt above and paste it into your preferred assistant.")
 
 
 def _text(value):

@@ -79,7 +79,8 @@ class LauncherPromptTest(unittest.TestCase):
         self.assertEqual(context["launcher_candidate"], str(self.launcher))
         final_message = output.split("--- END SMOA SETUP PROMPT ---", 1)[1]
         self.assertIn("Preparation complete", final_message)
-        self.assertIn("separate commands to check, calibrate and run SMoA", final_message)
+        self.assertIn("generated and copied to the clipboard", final_message)
+        self.assertIn("ready to paste into your preferred assistant", final_message)
         self.assertNotIn("zsh", final_message)
         self.assertEqual(set(self.root.rglob("*")), before)
         self.assertFalse(self.target.parent.exists())

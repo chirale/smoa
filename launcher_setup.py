@@ -4,7 +4,6 @@ from __future__ import annotations
 import os
 import json
 from pathlib import Path
-import shlex
 import shutil
 import stat
 import subprocess
@@ -55,8 +54,8 @@ def handoff(target, repo, launcher):
     print("Setup prompt copied to the clipboard. Paste it into your preferred assistant."
           if copied else "Clipboard unavailable: copy the setup prompt below into your preferred assistant.")
     print("--- BEGIN SMOA SETUP PROMPT ---\n" + prompt + "\n--- END SMOA SETUP PROMPT ---")
-    print("After the assistant saves the validated configuration, rerun:")
-    print(shlex.join(["zsh", str(launcher), str(target)]))
+    print("Preparation complete. The assistant will provide the separate commands to check, "
+          "calibrate and run SMoA after saving the configuration.")
 
 
 def _text(value):
@@ -163,7 +162,7 @@ def add_commands(modes):
     prompt = modes.add_parser("setup-prompt", help="Print and copy an executable assistant setup prompt without scanning")
     prompt.add_argument("--out", type=Path, required=True)
     prompt.add_argument("--repo", type=Path, default=Path.cwd())
-    prompt.add_argument("--launcher", type=Path, required=True, help="Path of the actual zsh launcher to rerun")
+    prompt.add_argument("--launcher", type=Path, required=True, help="Path of the install_prompt.zsh script that prepared this session")
     check_parser = modes.add_parser("launcher-check", help="Validate saved setup and show its machine/model card without inference")
     check_parser.add_argument("config", type=Path)
     check_parser.add_argument("--quiet", action="store_true", help="Return validity only, without collecting hardware details")

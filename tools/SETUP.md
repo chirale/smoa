@@ -1,7 +1,7 @@
 # Local setup utilities
 
 The generated setup prompt supplies the absolute Python and `smoa.py` paths,
-the launcher's actual path, its working directory, and literal argument arrays.
+the setup script's actual path, its working directory, and literal argument arrays.
 Run the arrays directly with stdin closed. No shell activation is necessary.
 
 | Command | Purpose |
@@ -133,4 +133,9 @@ Search limits are inventory boundaries, not proof that an engine is absent.
 Use the known installation/model paths to narrow a subsequent scan. Keep the
 assistant's own model service running during setup. Resolve missing facts in
 that same assistant and write the validated configuration there. The final
-handoff is the exact launcher command for the user to run manually.
+handoff provides exact CLI commands for the user: `launcher-check` for the saved
+configuration, then `benchmark` for calibration and interactive role confirmation.
+The subsequent `run` must use the path printed as `Confirmed configuration`, not
+the setup configuration with `sequence={}`. Do not execute these commands during
+setup. `install_prompt.zsh` takes no arguments and only repeats preparation and
+prompt generation; it does not run inference or calibrate.

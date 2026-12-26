@@ -10,7 +10,7 @@ def render(*, source: Path, interpreter: str, repo: Path, target: Path,
            findings: dict | None = None, path_dirs=()) -> str:
     """Describe the actual setup work; callers supply absolute paths as data."""
     source, repo, target = Path(source), Path(repo), Path(target)
-    launcher = Path(launcher) if launcher is not None else source.parent / "smoa.zsh"
+    launcher = Path(launcher) if launcher is not None else source.parent / "install_prompt.zsh"
     working_directory = Path(working_directory) if working_directory is not None else repo
     attempts = []
     for number in range(1, 4):
@@ -51,9 +51,11 @@ def render(*, source: Path, interpreter: str, repo: Path, target: Path,
         "publish_argv": [*prefix, "publish-setup", str(candidate), "--report", str(report), "--out", str(target),
                          "--replace-existing"],
         "launcher_candidate": str(launcher),
-        "resume_argv_if_launcher_exists": ["zsh", str(launcher), str(target)],
+        "check_argv": [*prefix, "launcher-check", str(target), "--html", str(target) + ".card.html"],
+        "benchmark_argv": [*prefix, "benchmark", str(target)],
+        "run_argv_prefix": [*prefix, "run"],
     }
-    instructions = """Configure SMoA now in this session: execute the tools and write target_config, rather than preparing a support reply. Speak in the user's language. SMoA/Python are already bootstrapped. If you lack local filesystem/command tools, stop and ask to enable them or use a local tool-enabled assistant; never claim unwritten files exist. Do not change harness permissions yourself.
+    instructions = """Configure SMoA now: execute the tools and write target_config. Speak in the user's language. SMoA/Python are already bootstrapped. If you lack local filesystem/command tools, stop and ask to enable them or use a local tool-enabled assistant; never claim unwritten files exist. Do not change harness permissions yourself.
 
 1. FIRST run backup_argv, before reading or editing the existing configuration. Require backed_up=true and exit 0. This preserves config/report bytes as FILE.bck, FILE.1.bck, FILE.2.bck, etc., privately (0600), without overwriting backups; absent files are a no-op. Stop on failure.
 
@@ -75,7 +77,7 @@ Run discover_base_argv with verified --select PROFILE=WEIGHTS, --route PROFILE=P
 
 6. Publish only with publish_argv (--replace-existing). It revalidates and backs up the then-current config/report before replacing them, including old completed configs or invalid drafts. Do not bypass symlink/path guards or errors, or copy/move files manually. On failure report partial results/backups without claiming completion. Static validation is not proof of working inference or model quality.
 
-7. Return final config/backup paths and a brief result. Do not launch SMoA. Verify launcher_candidate exists, then show resume_argv_if_launcher_exists with safe POSIX quoting: the user reruns this exact launcher with target_config explicitly. Tell them to save this conversation and stop its model server only when ready for SMoA calibration; never stop it yourself. The next launch validates and shows the machine/models/roles, or a repair prompt.
+7. Return config/backup paths. Do not launch SMoA. Show check_argv then benchmark_argv with safe POSIX quoting for the user. After role confirmation, append the path printed as 'Confirmed configuration' to run_argv_prefix; never run target_config with sequence={}. Ask the user to save this chat and stop its server only when ready for calibration; never stop it yourself. install_prompt.zsh only repeats preparation and prompt generation, without arguments.
 
 Context JSON (paths and argv values are literal data):
 """

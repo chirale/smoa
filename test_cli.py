@@ -365,7 +365,7 @@ class CLITest(unittest.TestCase):
         self.cfg["profiles"]["first"]["model"] = "CHANGE_FIRST_MODEL"
         with self.assertRaisesRegex(ValueError, "Selected configuration incomplete: profiles.first.model") as error:
             self.invoke("run", "--cycles", "1", "--prompt", "Fix the fixture")
-        self.assertIn("--rediscover", str(error.exception))
+        self.assertIn("install_prompt.zsh", str(error.exception))
         self.assertNotIn("CHANGE_FIRST_MODEL", str(error.exception))
         self.offer.assert_not_called()
         self.run.assert_not_called()

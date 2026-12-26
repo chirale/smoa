@@ -5,7 +5,6 @@ import io
 import json
 import os
 from pathlib import Path
-import shlex
 import stat
 import subprocess
 import tempfile
@@ -78,8 +77,10 @@ class LauncherPromptTest(unittest.TestCase):
         self.assertEqual(context["target_config"], str(self.target))
         self.assertEqual(context["target_report"], str(self.target.with_suffix(".discovery.json")))
         self.assertEqual(context["launcher_candidate"], str(self.launcher))
-        self.assertEqual(shlex.split(output.strip().splitlines()[-1]),
-                         ["zsh", str(self.launcher), str(self.target)])
+        final_message = output.split("--- END SMOA SETUP PROMPT ---", 1)[1]
+        self.assertIn("Preparation complete", final_message)
+        self.assertIn("separate commands to check, calibrate and run SMoA", final_message)
+        self.assertNotIn("zsh", final_message)
         self.assertEqual(set(self.root.rglob("*")), before)
         self.assertFalse(self.target.parent.exists())
 

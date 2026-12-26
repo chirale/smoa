@@ -848,7 +848,7 @@ def main():
             raise diagnostics.DiagnosticError(
                 "Selected configuration incomplete: " + ", ".join(missing) +
                 f". Configuration: {args.config}. "
-                "Repeat discovery with the launcher --rediscover option, or use "
+                "Generate a new setup prompt with install_prompt.zsh, or use "
                 "discover --with-history --out NEW-CONFIG.json. "
                 "An existing draft is not refreshed automatically.",
                 discovery.configuration_issues(dict(cfg, profiles=draft["profiles"]),

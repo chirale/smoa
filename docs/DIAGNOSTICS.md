@@ -28,8 +28,8 @@ Add `--strict` when a tool needs an exit status: zero means these static checks
 passed; status 1 means gaps remain. This does not start inference or verify Metal.
 
 Discovery records `diagnostic_code` and `issues` in its JSON report and prints the
-combined number. The launcher prints findings before offering a setup or repair
-prompt for an invalid configuration. Supported runtime failures also carry a code.
+combined number. The independent `launcher-check` command shows findings for a
+saved configuration. Supported runtime failures also carry a code.
 Send the **last code from the attempt you want to diagnose**.
 
 ## Copyable support prompt
@@ -37,10 +37,10 @@ Send the **last code from the attempt you want to diagnose**.
 The legacy text output of discovery, configuration diagnosis and supported runtime
 errors includes a block between `BEGIN SMOA SUPPORT PROMPT` and
 `END SMOA SUPPORT PROMPT` for nonzero codes. It is an optional way to collect facts
-for someone investigating an error. It does not configure SMoA. The zsh launcher
-uses the actionable [assistant setup prompt](#assistant-setup-and-repair) instead;
-its check and prompt commands do not emit this support block. Assistant-driven
-`discover --json` also omits it.
+for someone investigating an error. It does not configure SMoA. `install_prompt.zsh`
+uses the actionable [assistant setup prompt](#assistant-setup-and-repair).
+The independent check and setup-prompt commands do not emit this support block.
+Assistant-driven `discover --json` also omits it.
 
 Generate just that prompt for an earlier code, without reading local files:
 
@@ -72,12 +72,16 @@ prompt; unknown diagnostic versions or flags are rejected.
 
 ## Assistant setup and repair
 
-When the configuration is absent or invalid, `smoa.zsh` asks one yes/no question:
-produce the setup prompt for your preferred assistant? **Yes** prints it, copies
-it to the macOS clipboard and exits. **No** or **Enter** exits without changing
-the configuration. `--rediscover` requests this handoff for the same target even
-when it is valid. The launcher performs no discovery and creates no placeholder
-configuration during this handoff.
+Run `zsh ./install_prompt.zsh` without flags or positional arguments. It always
+follows the same preparation, whether `~/.config/smoa/mac.json` is absent, invalid
+or complete. The initial yes/no question asks whether to prepare the setup prompt
+for your preferred assistant. **Yes** prepares Python and SMoA, shows credential
+setup for Unsloth Studio and oMLX, then prints the prompt, copies it to the macOS
+clipboard and exits. Saved credential choices are shown and reused; missing
+choices are requested separately for each engine. **No** or **Enter** exits
+without changes. The script asks no configuration-overwrite questions and
+performs no discovery, calibration or inference. Configuration changes happen
+inside the assistant session.
 
 Paste the prompt into an assistant with filesystem and terminal tools. It directs
 that assistant to complete setup there: back up existing files first, inspect the
@@ -141,42 +145,53 @@ as update a completed configuration. Without a replacement flag, occupied target
 are refused. The legacy `--replace-scaffold` flag remains limited to a verified
 awaiting-agent scaffold pair. Failed publication must be resolved rather than
 bypassed with an overwriting copy. The assistant reports the actual saved paths
-and gives the exact launcher command to run manually; it never starts SMoA itself.
+and gives commands with absolute interpreter, source and configuration paths for
+the separate check and benchmark steps; it never starts inference itself.
 
 History permission is separate. The assistant must request missing project
 checks, ambiguous model/route choices or inaccessible facts, and must not install
 engines, download weights or start additional inference. Without file tools, it
 must explain that setup cannot be completed in that environment and must not claim
-to have saved a configuration. Rerun the launcher with the absolute launcher and
-configuration paths in the handoff after finishing the conversation. Stop its
-inference server when ready for SMoA calibration.
+to have saved a configuration. Keep its inference server running during setup
+and stop it only when ready for SMoA calibration. Rerunning `install_prompt.zsh`
+prepares another setup prompt; it does not continue into calibration or a task.
 
-On rerun, the launcher freshly validates the saved configuration, report and local
-dependencies. Invalid files lead to the same repair-prompt question and exit.
-Valid files produce a terminal card showing the machine, engines, models and
-provisional I/P/M roles, followed by calibration and role confirmation when needed.
-Saved valid selections can be reused. To perform only the launcher check:
+Use the independent CLI to freshly validate the saved configuration, report and
+local dependencies and display the machine/model card. For unassigned roles,
+follow that static check with a benchmark and confirm or change the proposed
+mapping in the terminal:
 
 ```sh
 python3 smoa.py launcher-check /path/to/mac.json
+python3 smoa.py benchmark /path/to/mac.json
+# Use the path printed as "Confirmed configuration" after role confirmation:
+python3 smoa.py run /path/to/selected-config.json
 ```
 
-Its exit status is 0 for a valid static setup or 1 for findings. `--quiet`
+`launcher-check` exits with status 0 for a valid static setup or 1 for findings. `--quiet`
 suppresses output. `--report-for ORIGINAL` validates a saved selected configuration
 against the discovery report belonging to the original configuration. Static
 validation does not start inference or prove runtime Metal use.
 
+`benchmark` asks before starting calibration. Without `--out`, benchmark and run
+create a fresh working directory and print its location. Confirming the mapping
+creates `selected-config.json` there; declining confirmation leaves the roles
+unchanged and creates no selected configuration. A setup with `sequence={}` needs
+that role assignment before `run`. Reuse the confirmed file for later tasks, or
+invoke `benchmark` explicitly for a new calibration.
+
 For a handoff without the interactive menu:
 
 ```sh
-python3 smoa.py setup-prompt --repo /path/to/project --out /path/to/mac.json --launcher /absolute/path/smoa.zsh
+python3 smoa.py setup-prompt --repo /path/to/project --out /path/to/mac.json --launcher /absolute/path/install_prompt.zsh
 ```
 
 This command prints and copies the prompt without discovery or configuration
-creation. Unlike the code-only support prompt, it contains supplied local paths.
+creation. `--launcher` records the originating setup script as context. Unlike the
+code-only support prompt, it contains supplied local paths.
 The older `discover --assistant-setup` option still creates or reuses a private
 scaffold and prints the setup prompt. That legacy option cannot be combined with
-history options or `--inventory-only`; the zsh launcher no longer uses it.
+history options or `--inventory-only`; `install_prompt.zsh` does not use it.
 
 ## Limits of the code
 

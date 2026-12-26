@@ -49,19 +49,25 @@ class SetupPromptTest(unittest.TestCase):
         self.assertEqual(data["machine_argv"], [*prefix, "machine-info"])
         self.assertEqual(data["existing_validate_argv"], [*prefix, "validate-setup", str(target),
                                                          "--report", data["target_report"], "--json"])
+        self.assertEqual(data["launcher_candidate"], str(args["source"].parent / "install_prompt.zsh"))
 
     def test_custom_target_and_original_launcher_are_used_everywhere(self):
         target = Path('/Users/Test User/config/special.profile.json')
         launcher = Path('/Users/Test User/bin/my launcher.zsh')
         directory = Path('/Users/Test User/work from here')
         findings = {"valid": False, "findings": [{"field": "checks", "action": "Choose a real check"}]}
-        _, _, data, _ = self.render(target=target, launcher=launcher, working_directory=directory, findings=findings)
+        _, _, data, args = self.render(target=target, launcher=launcher, working_directory=directory, findings=findings)
         self.assertEqual(data["target_config"], str(target))
         self.assertEqual(data["candidate_config"], str(target.with_name("special.profile.assistant-candidate-1.json")))
         self.assertEqual(data["target_report"], str(target.with_name("special.profile.discovery.json")))
         self.assertEqual(data["launcher_candidate"], str(launcher))
         self.assertEqual(data["working_directory"], str(directory))
-        self.assertEqual(data["resume_argv_if_launcher_exists"], ["zsh", str(launcher), str(target)])
+        prefix = [args["interpreter"], "-B", str(args["source"])]
+        self.assertEqual(data["check_argv"], [*prefix, "launcher-check", str(target),
+                                             "--html", str(target) + ".card.html"])
+        self.assertEqual(data["benchmark_argv"], [*prefix, "benchmark", str(target)])
+        self.assertEqual(data["run_argv_prefix"], [*prefix, "run"])
+        self.assertNotIn("resume_argv_if_launcher_exists", data)
         self.assertEqual(data["validation_findings"], findings)
 
     def test_paths_with_quotes_and_shell_syntax_remain_only_json_data(self):
@@ -176,6 +182,10 @@ class SetupPromptTest(unittest.TestCase):
         self.assertIn("Keep the hosting assistant/model service running", instructions)
         self.assertIn("or run tests, inference or calibration", instructions)
         self.assertIn("safe POSIX quoting", instructions)
+        self.assertIn("Show check_argv then benchmark_argv", instructions)
+        self.assertIn("'Confirmed configuration' to run_argv_prefix", instructions)
+        self.assertIn("never run target_config with sequence={}", instructions)
+        self.assertIn("only repeats preparation and prompt generation, without arguments", instructions)
 
 
 if __name__ == "__main__":

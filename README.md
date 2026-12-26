@@ -32,45 +32,47 @@ SMoA is an orchestration harness for serial local coding agents: its supervisor 
 
 ## Guided installation
 
-### Standalone macOS launcher
+### Standalone macOS setup
 
-Download [`smoa.zsh`](smoa.zsh) to your Mac's home directory and run it from a native Apple Silicon terminal:
+Download [`install_prompt.zsh`](install_prompt.zsh) to your Mac's home directory and run it from a native Apple Silicon terminal:
 
 ```zsh
-curl -fL https://raw.githubusercontent.com/chirale/smoa/master/smoa.zsh -o "$HOME/smoa.zsh"
-zsh ~/smoa.zsh
+curl -fL https://raw.githubusercontent.com/chirale/smoa/master/install_prompt.zsh -o "$HOME/install_prompt.zsh"
+zsh ~/install_prompt.zsh
 ```
 
-On the **first launch**, an initial yes/no question asks whether to prepare the setup prompt for your preferred assistant. Answer **yes** to continue with runtime preparation and the per-engine credential choices below. Answer **no** or press **Enter** to exit without changes. After credential setup, the launcher copies the prompt to the macOS clipboard, displays it in the terminal and exits. Paste it into an environment such as OpenCode or Unsloth Studio with filesystem and terminal tools. The launcher creates no configuration draft and asks no discovery questions. If clipboard access fails, the prompt remains visible for manual copying.
+The script takes **no flags or positional arguments** and follows the same interactive preparation on every invocation, including when a configuration already exists. An initial yes/no question asks whether to prepare the setup prompt for your preferred assistant. Answer **yes** to continue with runtime preparation and the per-engine credential choices below. Answer **no** or press **Enter** to exit without changes. After credential setup, the script copies the prompt to the macOS clipboard, displays it in the terminal and exits. Paste it into an environment such as OpenCode or Unsloth Studio with filesystem and terminal tools. Configuration changes belong to that assistant session: the script creates no draft and asks no discovery or file-overwrite questions. If clipboard access fails, the prompt remains visible for manual copying.
 
-After you accept, the launcher prepares Python and SMoA if needed. It uses Python 3.11+ already on PATH, preserving an activated virtual environment or version manager, and appends fallback locations for asdf, local tools and Homebrew. If Python is unavailable, it installs [uv](https://docs.astral.sh/uv/getting-started/installation/) and Python 3.14. An installed SMoA is reused only when its `credentials --help` exposes the current `--all-supported` contract; otherwise the standalone script runs source from `~/.cache/smoa/launcher-source-v3/`, cloning it when needed and preserving older caches. Git is required for that clone. Running `zsh ./smoa.zsh` inside a checkout always uses the adjacent source. The selected runtime path is displayed, and the terminal's original directory and absolute launcher path are included in the prompt.
+After you accept, the script prepares Python and SMoA if needed. It uses Python 3.11+ already on PATH, preserving an activated virtual environment or version manager, and appends fallback locations for asdf, local tools and Homebrew. If Python is unavailable, it installs [uv](https://docs.astral.sh/uv/getting-started/installation/) and Python 3.14. An installed SMoA is reused only when its help exposes the current all-services credential setup and identifies `install_prompt.zsh` as the setup script; otherwise the standalone script runs source from `~/.cache/smoa/launcher-source-v4/`, cloning it when needed and preserving older caches. Git is required for that clone. Running `zsh ./install_prompt.zsh` inside a checkout always uses the adjacent source. The selected runtime path is displayed, and the terminal's original directory and absolute setup-script path are included in the prompt.
 
 Credential setup displays **1/2 — Unsloth Studio**, then **2/2 — oMLX**. With no saved choices, answer a separate question for each engine; your first answer applies only to the engine named above it. Menus appear one at a time. A saved default or Keychain entry is shown and reused without another question, so later runs can ask one question or none. DwarfStar and the engines managed through oMLX have explanatory entries instead of extra personal-key questions. The initial yes/no handoff question is separate from these credential choices.
 
 The assistant **executes the setup in that environment**. Its first action backs up any existing configuration and report as `.bck`, `.1.bck`, `.2.bck`, and so on. It then inspects installed engines, model weights, OpenCode routes and the project, asking only for missing facts or ambiguous choices. History access requires separate consent inside the assistant. It generates and validates candidates, then publishes the completed configuration with another protected backup of the files it replaces. The [setup utilities guide](tools/SETUP.md) describes the local commands included in the prompt. An assistant without local tools must explain that limitation; it cannot complete setup by returning a support reply.
 
-At the end, the assistant gives the exact command to rerun, including the absolute launcher and configuration paths. On that launch, SMoA checks the configuration, companion report and current local files. It shows a compact technical card for the machine, engines and models, including any unresolved profiles, and saves an offline HTML card beside the configuration as `CONFIG.card.html` (for example `mac.json.card.html`). Open that file in a browser to expand paths, routes, metadata sources and the unselected inventory; SMoA does not open a browser itself. If problems remain, it offers the same single question to copy a repair prompt and exits. If validation passes, it proceeds to calibration and role confirmation. Saved role assignments are identified separately from unassigned candidates. Static validation does not establish model quality or runtime Metal use.
+At the end, the assistant gives exact commands with absolute interpreter, source and configuration paths for static checking and calibration. These are separate Python CLI commands; rerunning `install_prompt.zsh` prepares another setup prompt. The check shows a compact technical card for the machine, engines and models and can save an offline HTML card beside the configuration as `CONFIG.card.html` (for example `mac.json.card.html`). Open that file in a browser to expand paths, routes, metadata sources and the unselected inventory. Static validation does not establish model quality or runtime Metal use.
 
-On **later launches**, a valid saved selection is reused and SMoA asks for a new task. Calibration and role selection are not repeated. The task uses the saved cycle count (two by default). Results and the reusable `selected-config.json` are under `~/.local/share/smoa/launcher-runs/`; a small `.launcher-selected` file beside the input configuration remembers your selection. Changes to the input configuration or missing or invalid saved files trigger setup again. Each explicit configuration has its own saved selection.
+For a configuration whose roles are still unassigned, run `benchmark`, authorize calibration in the terminal, then confirm or change the proposed assignments. SMoA prints **Confirmed configuration** with the path of the resulting `selected-config.json`. Use that path for `run` and later tasks. The setup configuration with `sequence={}` cannot be passed directly to `run`.
 
-To recalibrate, for example after changing models or engines, run:
-
-```zsh
-zsh ~/smoa.zsh --recalibrate
-# Or: zsh ~/smoa.zsh --recalibrate /path/to/mac.json
-```
-
-**Keep the assistant's inference service running while completing the setup prompt. Stop it and other inference servers when ready to return to the terminal for SMoA calibration.** The hosting model can differ from SMoA's selected models. The launcher prepares SMoA's Python runtime; inference engines, models and OpenCode remain separate installations. Installing Unsloth Studio alone does not supply every model, provider route or project check. The default configuration is `~/.config/smoa/mac.json`, with diagnostics in `mac.discovery.json` beside it. Pass a custom path, existing or new, with `zsh ~/smoa.zsh /path/to/mac.json`.
-
-If the tools are installed but an earlier discovery left `CHANGE_...` placeholders, run the launcher from the updated clone:
+For example, from a checkout with the prepared Python interpreter:
 
 ```zsh
-zsh ./smoa.zsh
+python3 -B smoa.py launcher-check "$HOME/.config/smoa/mac.json" --html "$HOME/.config/smoa/mac.json.card.html"
+python3 -B smoa.py benchmark "$HOME/.config/smoa/mac.json"
+# Replace this path with the one printed after confirming the role mapping:
+python3 -B smoa.py run /path/to/selected-config.json
 ```
 
-For an older incomplete configuration, answer **yes** to copy the repair prompt. Existing files stay in place until the assistant backs them up and publishes a validated replacement. This also handles old awaiting-agent scaffolds. Declining preserves the configuration and exits.
+Prefer the assistant's absolute commands when Python or SMoA is outside PATH. Without `--out`, each benchmark or run creates a fresh working directory and prints its location. If you decline role confirmation, no selected configuration is created. To repeat calibration later, use the separate `benchmark` command again. The setup script never performs calibration, inference or task execution.
 
-Use `zsh ./smoa.zsh --rediscover` to request a new setup prompt for the **same configuration path**, even when it is already valid. To create a separate configuration, pass a new path: `zsh ./smoa.zsh /path/to/new-mac.json`. For a complete configuration, `--recalibrate` alone does not repeat discovery. If you choose to authorize history inside the assistant, first save pending zsh history with `fc -AI` in the original terminal; discovery cannot read unsaved history from its parent shell.
+**Keep the assistant's inference service running while completing the setup prompt. Stop it and other inference servers when ready to return to the terminal for SMoA calibration.** The hosting model can differ from SMoA's selected models. The script prepares SMoA's Python runtime; inference engines, models and OpenCode remain separate installations. Installing Unsloth Studio alone does not supply every model, provider route or project check. The setup script always targets `~/.config/smoa/mac.json`, with diagnostics in `mac.discovery.json` beside it. The independent Python CLI supports custom paths.
+
+To prepare setup again, including repair of an earlier discovery with `CHANGE_...` placeholders, run the same command from the updated clone:
+
+```zsh
+zsh ./install_prompt.zsh
+```
+
+Existing files stay in place until the assistant backs them up and publishes a validated replacement. This also handles old awaiting-agent scaffolds. Declining the initial question preserves the configuration and exits. If you choose to authorize history inside the assistant, first save pending zsh history with `fc -AI` in the original terminal; discovery cannot read unsaved history from its parent shell.
 
 ### Direct installation and discovery
 
@@ -80,7 +82,7 @@ Real inference currently targets **macOS on Apple Silicon with a verified Metal 
 python3 smoa.py install
 ```
 
-When a configuration is needed, the first question asks how to proceed. These choices belong to direct `install` and `discover` commands; the zsh launcher uses the initial yes/no handoff and per-engine credential setup described above.
+When a configuration is needed, the first question asks how to proceed. These choices belong to direct `install` and `discover` commands; `install_prompt.zsh` uses the initial yes/no handoff and per-engine credential setup described above.
 
 **How should SMoA discover local services and models?**
 
@@ -133,9 +135,9 @@ the detected issue categories without paths or credentials. Decode it with
 legend](docs/DIAGNOSTICS.md). A new discovery provides more detail than an old
 placeholder file; code `0` is not a successful inference or Metal test.
 
-Legacy diagnostic commands can also print a code-specific support prompt that collects facts in a structured JSON reply. For an earlier error, use `python3 smoa.py decode NUMBER --prompt`; on macOS, append `| pbcopy` to copy it. This optional [support workflow](docs/DIAGNOSTICS.md#copyable-support-prompt) does not update configuration. The zsh launcher instead generates an actionable setup or repair prompt and does not print that support block.
+Legacy diagnostic commands can also print a code-specific support prompt that collects facts in a structured JSON reply. For an earlier error, use `python3 smoa.py decode NUMBER --prompt`; on macOS, append `| pbcopy` to copy it. This optional [support workflow](docs/DIAGNOSTICS.md#copyable-support-prompt) does not update configuration. The setup script generates an actionable setup or repair prompt and does not print that support block.
 
-To generate the actionable prompt directly, use `python3 smoa.py setup-prompt --out /path/to/mac.json --repo /path/to/project --launcher /absolute/path/smoa.zsh`. It prints and copies the prompt without scanning or creating configuration files. `python3 smoa.py launcher-check /path/to/mac.json` performs the same static verification and technical-card display as the launcher; `--quiet` suppresses its display.
+To generate the actionable prompt directly, use `python3 smoa.py setup-prompt --out /path/to/mac.json --repo /path/to/project --launcher /absolute/path/install_prompt.zsh`. It prints and copies the prompt without scanning or creating configuration files; `--launcher` records the originating setup script as context. `python3 smoa.py launcher-check /path/to/mac.json` performs static verification and shows the technical card; `--quiet` suppresses its display.
 
 The system card uses one snapshot for the terminal, JSON and HTML. Selected weight metadata comes from the current validation when available; other inventory entries are explicitly marked as recorded in the discovery report. Missing or partial metadata is distinct from missing weights. Sizes are weight files on disk, not runtime memory requirements, and context values are configured limits. Project checks are shown without executing them. Display/export does not start inference or repeat the broad discovery.
 
@@ -216,7 +218,7 @@ python3 smoa.py discover --repo "$HOME/Developer/my-project" \
 - The program does not extract API keys from history. It can reuse `apiKey` from the matched local OpenCode provider/model, including `{env:NAME}` and `{file:PATH}` references. Configurations store only source paths and route identifiers; keys are read into memory when needed and are not written to SMoA configurations or reports. Relative credential files resolve against the defining OpenCode config directory. Missing references are reported as local credential-setup issues.
 - Existing SMoA profiles with missing `OMLX_API_KEY` or `UNSLOTH_API_KEY` automatically look for a matching OpenCode credential. `key_env` and OpenCode `{env:NAME}` references resolve an explicit environment value first, then SMoA's native macOS Keychain entry. Selected credentials are passed in memory to the engine and OpenCode subprocesses; the parent shell is not changed. Do not attach history or keys to a chat.
 
-Before validation or generating the assistant prompt, `smoa.zsh` runs terminal credential setup for **both Unsloth Studio and oMLX**, even if they are absent, stopped or not selected in the current configuration. These supported services have API-key authentication; DwarfStar does not need a personal key and DFlash uses its hosting engine's authentication. The menu shows public defaults and their conditions, or lets you enter a personal key with hidden input. Personal keys use macOS Security.framework and the system Keychain (`org.smoa.api-keys`); they never enter process arguments, SMoA JSON, shell startup files or prompts. No extra secret-storage package or custom encryption is used. Inventory and validation can retrieve them through the same Python executable in a separate assistant process without shell exports. Locked or denied Keychain access is reported locally rather than treated as a missing key.
+Before generating the assistant prompt, `install_prompt.zsh` runs terminal credential setup for **both Unsloth Studio and oMLX**, even if they are absent, stopped or not selected in the current configuration. These supported services have API-key authentication; DwarfStar does not need a personal key and DFlash uses its hosting engine's authentication. The menu shows public defaults and their conditions, or lets you enter a personal key with hidden input. Personal keys use macOS Security.framework and the system Keychain (`org.smoa.api-keys`); they never enter process arguments, SMoA JSON, shell startup files or prompts. No extra secret-storage package or custom encryption is used. Inventory and validation can retrieve them through the same Python executable in a separate assistant process without shell exports. Locked or denied Keychain access is reported locally rather than treated as a missing key.
 
 **Default choice → no secret saved in Keychain. Personal API key → Keychain.** Choosing option **1** records only a non-sensitive preference in `CONFIG.credentials.json`; public placeholders such as `not-needed` and `omlx` are not stored as keys by that option. DwarfStar's placeholder and Splash's default no-key mode likewise need no personal secret. Use the personal-key options for your own credentials instead of the documented defaults.
 

@@ -6,7 +6,7 @@ import os
 from pathlib import Path
 import tempfile
 import unittest
-from unittest.mock import patch
+from unittest.mock import call, patch
 
 import credential_probe
 import credential_setup
@@ -21,7 +21,6 @@ class CredentialSetupTest(unittest.TestCase):
         self.enterContext(patch.object(self.stderr, "isatty", return_value=True))
         self.enterContext(patch("pathlib.Path.home", return_value=self.root))
         self.enterContext(patch.dict(os.environ, {}, clear=True))
-        self.enterContext(patch("credential_setup.shutil.which", return_value=None))
         self.store = {}
         self.read = self.enterContext(patch("credential_setup.credential_store.read", side_effect=self.store.get))
         self.write = self.enterContext(patch("credential_setup.credential_store.write", side_effect=self.store.__setitem__))
@@ -38,6 +37,11 @@ class CredentialSetupTest(unittest.TestCase):
         return True
 
     def configure(self, engine="unsloth", **extra):
+        # Isolate a service's path while the other supported service already
+        # has its own saved key. Whole-menu tests start with an empty store.
+        for other, variable in (("unsloth", "UNSLOTH_API_KEY"), ("omlx", "OMLX_API_KEY")):
+            if engine in {"unsloth", "omlx"} and other != engine:
+                self.store[variable] = "saved-other-service-key"
         profile = dict(engine=engine, port=8888, opencode_model=f"{engine}/coder", **extra)
         self.cfg.write_text(json.dumps({"profiles": {"selected": profile}}))
         return profile
@@ -76,18 +80,35 @@ class CredentialSetupTest(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "required API key"):
             credential_setup.main(self.args)
 
-    def test_first_run_without_config_uses_known_installed_unsloth(self):
+    def test_first_run_without_installations_offers_and_saves_both_defaults(self):
         self.args.config = None
-        with patch("credential_setup.shutil.which", side_effect=lambda n: "/bin/unsloth" if n == "unsloth" else None):
-            self.run_setup()
-        self.prompt.assert_called_once_with("UNSLOTH_API_KEY")
-
-    def test_selected_dwarfstar_does_not_prompt_for_installed_unsloth(self):
-        self.configure("dwarfstar")
-        with patch("credential_setup.shutil.which", return_value="/bin/unsloth"):
-            self.run_setup()
+        self.answer.return_value = "1"
+        self.probe.return_value = {"state": "offline"}
+        self.run_setup()
+        target = self.root / ".config/smoa/mac.json"
+        self.assertEqual(self.answer.call_count, 2)
+        self.assertEqual(credential_setup.read_defaults(target), [
+            dict(engine="unsloth", port=8888, default="not-needed", state="unverified"),
+            dict(engine="omlx", port=8000, default="omlx", state="unverified")])
+        self.assertIn("Use documented default 'not-needed'", self.stderr.getvalue())
+        self.assertIn("client placeholder: omlx", self.stderr.getvalue())
+        self.assertNotIn("default verified", self.stderr.getvalue())
         self.prompt.assert_not_called()
-        self.read.assert_not_called()
+        self.write.assert_not_called()
+        self.answer.reset_mock()
+        self.run_setup()
+        self.answer.assert_not_called()
+
+    def test_selected_dwarfstar_still_offers_both_services_without_personal_keys(self):
+        self.configure("dwarfstar")
+        self.answer.return_value = "1"
+        self.probe.return_value = {"state": "offline"}
+        self.run_setup()
+        self.assertEqual(self.answer.call_count, 2)
+        self.assertEqual({row["engine"] for row in credential_setup.read_defaults(self.cfg)}, {"unsloth", "omlx"})
+        self.assertIn("DwarfStar: no personal API key required", self.stderr.getvalue())
+        self.assertIn("DFlash: no separate API key", self.stderr.getvalue())
+        self.prompt.assert_not_called()
 
     def test_omlx_without_auth_offers_documented_public_default(self):
         self.configure("omlx")
@@ -96,8 +117,30 @@ class CredentialSetupTest(unittest.TestCase):
         self.run_setup()
         self.prompt.assert_not_called()
         self.probe.assert_called_once_with("omlx", 8888, "omlx")
-        self.assertIn("default 'omlx'", self.stderr.getvalue())
+        self.assertIn("without an API key (server default; client placeholder: omlx)", self.stderr.getvalue())
         self.assertIn(credential_probe.SOURCES["omlx"], self.stderr.getvalue())
+
+    def test_active_and_offline_services_keep_separate_verification_results(self):
+        self.answer.return_value = "1"
+        self.probe.side_effect = lambda engine, port, key: {
+            "state": "verified" if engine == "unsloth" else "offline"}
+        self.run_setup()
+        rows = credential_setup.read_defaults(self.cfg)
+        self.assertEqual([(row["engine"], row["state"]) for row in rows],
+                         [("unsloth", "verified"), ("omlx", "unverified")])
+        self.assertEqual(self.probe.call_args_list,
+                         [call("unsloth", 8888, "not-needed"), call("omlx", 8000, "omlx")])
+
+    def test_existing_keychain_skips_only_its_service(self):
+        self.store["UNSLOTH_API_KEY"] = "saved-secret"
+        self.answer.return_value = "1"
+        self.probe.return_value = {"state": "offline"}
+        self.run_setup()
+        self.assertEqual(self.answer.call_count, 1)
+        self.probe.assert_called_once_with("omlx", 8000, "omlx")
+        self.assertNotIn("unsloth (local port", self.stderr.getvalue())
+        self.assertIn("omlx (local port", self.stderr.getvalue())
+        self.prompt.assert_not_called()
 
     def test_explicit_omlx_variable_still_requires_choice(self):
         self.configure("omlx", key_env="OMLX_API_KEY")
@@ -237,7 +280,7 @@ class CredentialSetupTest(unittest.TestCase):
         self.run_setup()
         self.probe.assert_called_once_with("unsloth", 8888, "not-needed")
         self.answer.assert_not_called()
-        self.read.assert_not_called()
+        self.assertNotIn(call("UNSLOTH_API_KEY"), self.read.call_args_list)
 
     def test_invalid_config_default_never_echoes_value(self):
         self.configure(auth_default="private-value")
@@ -254,6 +297,27 @@ class CredentialSetupTest(unittest.TestCase):
         self.run_setup()
         self.answer.assert_not_called()
         self.probe.assert_not_called()
+
+    def test_default_preference_follows_new_port_without_reusing_verification(self):
+        self.configure("omlx")
+        credential_setup._write_defaults(self.cfg, [
+            dict(engine="omlx", port=8000, default="omlx", state="verified")])
+        self.probe.return_value = {"state": "offline"}
+        self.run_setup()
+        self.answer.assert_not_called()
+        self.probe.assert_called_once_with("omlx", 8888, "omlx")
+        self.assertEqual(credential_setup.read_defaults(self.cfg), [
+            dict(engine="omlx", port=8000, default="omlx", state="verified"),
+            dict(engine="omlx", port=8888, default="omlx", state="unverified")])
+
+    def test_missing_service_uses_its_known_route_before_fallback_port(self):
+        self.configure("dwarfstar")
+        self.route("omlx", value=None, port=11436)
+        self.answer.return_value = "1"
+        self.probe.return_value = {"state": "offline"}
+        self.run_setup()
+        self.assertEqual(self.probe.call_args_list,
+                         [call("unsloth", 8888, "not-needed"), call("omlx", 11436, "omlx")])
 
     def test_public_choices_reject_secret_or_unknown_fields(self):
         self.cfg.with_suffix(".credentials.json").write_text(json.dumps({

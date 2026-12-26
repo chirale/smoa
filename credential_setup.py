@@ -1,11 +1,10 @@
-"""Terminal-only credentials and verified public authentication defaults."""
+"""Terminal-only credential choices for every supported service."""
 from __future__ import annotations
 
 import json
 import os
 from pathlib import Path
 import re
-import shutil
 import stat
 import sys
 
@@ -13,6 +12,8 @@ import credential_store
 import local_providers
 import omlx_installation
 
+# Supported SMoA runtimes with user-configurable API authentication. Splash
+# behind oMLX has a separate internal key managed by oMLX, not by this menu.
 _NAMES = {"unsloth": "UNSLOTH_API_KEY", "omlx": "OMLX_API_KEY"}
 _LIMIT = 4 * 1024 * 1024
 
@@ -56,16 +57,8 @@ def _selected(path):
             raise ValueError
         return [p for p in profiles.values() if isinstance(p, dict) and p.get("engine") in _NAMES]
     except ValueError:
-        print("The draft cannot select credential services yet; checking known installed services.", file=sys.stderr)
+        print("The draft cannot supply service details yet; offering all supported services.", file=sys.stderr)
         return None
-
-
-def _installed(engine, home):
-    if shutil.which(engine):
-        return True
-    paths = {"unsloth": (home / ".local/bin/unsloth",),
-             "omlx": (home / ".omlx/bin/omlx", home / ".local/bin/omlx")}
-    return any(p.is_file() and os.access(p, os.X_OK) for p in paths[engine])
 
 
 def _omlx_settings(profile, home):
@@ -112,18 +105,21 @@ def _reference(profile, files):
 
 
 def _requirements(config, repo, home):
-    profiles = _selected(config)
+    selected = _selected(config) or []
     files = local_providers.config_files(home, repo)
     if len(files) > 128:
         raise ValueError("Too many local OpenCode sources for credential setup")
-    if profiles is None:
-        routes = local_providers.read(files, compatible_only=True)
-        profiles = [dict(engine=r["engine"], port=r["port"],
-                         opencode_model=r["provider"] + "/" + r["model"])
-                    for r in routes if r.get("engine") in _NAMES]
-        for engine in _NAMES:
-            if not any(p["engine"] == engine for p in profiles) and _installed(engine, home):
-                profiles.append(dict(engine=engine))
+    routes = local_providers.read(files, compatible_only=True)
+    profiles = []
+    for engine in _NAMES:
+        known = [p for p in selected if p["engine"] == engine]
+        if not known:
+            known = [dict(engine=engine, port=r["port"],
+                          opencode_model=r["provider"] + "/" + r["model"])
+                     for r in routes if r.get("engine") == engine]
+        # Presence and activity are evidence for endpoints, never prerequisites
+        # for asking the user's authentication preference for a supported engine.
+        profiles.extend(known or [dict(engine=engine)])
     required = []
     for profile in profiles:
         engine = profile["engine"]
@@ -247,6 +243,11 @@ def _ensure(item, defaults):
         if saved["state"] == "unverified":
             _verify_default(engine, port, public, defaults)
         return
+    if any(row["engine"] == engine for row in defaults):
+        # A remembered engine preference also applies when discovery later finds
+        # its real port. Verification is endpoint-specific and must not transfer.
+        _verify_default(engine, port, public, defaults)
+        return
     if item["profile"].get("auth_default") == public:
         _verify_default(engine, port, public, defaults)
         return
@@ -256,11 +257,13 @@ def _ensure(item, defaults):
     if value is None and os.environ.get(name):
         value, source = credential_store.resolve(name), "current environment"
     # A documented compatibility string is public metadata, never a secret to
-    # save in Keychain. It still needs successful verification on this server.
+    # save in Keychain. The user's choice is retained even while the server is off.
     if value == public:
         value, source = None, None
-    print(f"{engine} on local port {port}:\n"
-          f"  1) Verify documented default '{public}'\n"
+    default_choice = ("Use local oMLX without an API key (server default; client placeholder: omlx)"
+                      if engine == "omlx" else f"Use documented default '{public}'")
+    print(f"{engine} (local port {port}, if available):\n"
+          f"  1) {default_choice}\n"
           "  2) Enter a personal API key (hidden; saved in macOS Keychain)", file=sys.stderr)
     print("     " + credential_probe.CONDITIONS[engine], file=sys.stderr)
     print("     Source: " + credential_probe.SOURCES[engine], file=sys.stderr)
@@ -303,11 +306,16 @@ def main(args):
     defaults = read_defaults(config)
     before = list(defaults)
     requirements = _requirements(config, repo, Path.home())
+    print("Choose authentication for all supported services, including those not installed or running.\n"
+          "DwarfStar: no personal API key required (public client placeholder: dsv4-local).\n"
+          "DFlash: no separate API key; it uses its hosting service's authentication.\n"
+          "Splash through oMLX: internal authentication is managed by oMLX; no separate key is requested.",
+          file=sys.stderr)
     for requirement in requirements:
         _ensure(requirement, defaults)
         if defaults != before:
             _write_defaults(config, defaults)
             before = list(defaults)
-    print("Credential setup complete. Personal keys stay in Keychain; public defaults and verification status are recorded separately."
-          if requirements else "No API keys are required by the selected or detected services.", file=sys.stderr)
+    print("Credential setup complete. Personal keys stay in Keychain; public defaults and verification status are recorded separately.",
+          file=sys.stderr)
     return 0

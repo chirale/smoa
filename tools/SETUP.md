@@ -18,8 +18,11 @@ Run the arrays directly with stdin closed. No shell activation is necessary.
 
 Personal keys are resolved by SMoA from the environment or native macOS Keychain,
 including OpenCode `{env:NAME}` references. Never ask for key values or permanent
-shell exports in chat. Read `credential_choices` when present: its public defaults
-are explicitly selected, scoped to engine/port and recorded without secrets.
+shell exports in chat. Terminal setup offers both Unsloth and oMLX regardless of
+installation or activity. Read `credential_choices`: public defaults are user
+preferences for each engine, independent of whether it is present or running.
+Reuse them without asking again. Verification is specific to the recorded port;
+when discovery finds a different port, retain the preference but verify anew.
 Only `verified` proves past successful API access; `unverified` means the service
 was offline. Recheck a known active endpoint without stopping the assistant's server.
 No health-only result proves authentication. A selected offline default may be
@@ -27,8 +30,13 @@ carried into a template as `auth_default`, clearly noting that runtime access is
 unverified; do not turn a rejected response into a successful choice.
 
 Public values: Unsloth `not-needed` requires keyless **full** access (the default
-policy is off); oMLX `omlx` applies to an open local server; DwarfStar `dsv4-local`
+policy is off); oMLX defaults to no server key, with `omlx` only a client
+placeholder (its OpenCode integration can omit `apiKey`); DwarfStar `dsv4-local`
 is just a client placeholder. DFlash uses its host engine's authentication.
+Standalone Splash supports optional API-key authentication and defaults to no key
+on loopback; when launched by oMLX, its internal key is managed automatically.
+SMoA has no direct Splash runtime, so do not ask for a separate Splash key for
+the oMLX integration or infer standalone compatibility from the command name.
 The terminal shows source URLs and conditions. Bind `auth_default` to the exact
 selected route; otherwise keep `key_env`/`opencode_auth` references. SMoA supplies
 keys to each subprocess in memory and does not export them into the parent shell.

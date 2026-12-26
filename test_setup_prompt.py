@@ -116,6 +116,8 @@ class SetupPromptTest(unittest.TestCase):
         self.assertIn("GET only, no inference/start/stop", instructions)
         self.assertIn("Only state=verified proves access", instructions)
         self.assertIn("auth_default", instructions)
+        self.assertIn("reuse defaults even offline/absent", instructions)
+        self.assertIn("New ports start unverified", instructions)
 
     def test_unconfigured_commands_and_captured_paths_are_included_as_literal_data(self):
         paths = ["/custom bin/$(literal)", "/another 'bin'"]

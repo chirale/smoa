@@ -16,7 +16,7 @@ SOURCES = {
 }
 CONDITIONS = {
     "unsloth": "Public placeholder; requires Keyless API Access with full scope on loopback for SMoA management calls. Off by default.",
-    "omlx": "Public client fallback for an open loopback server without a configured key, or with authentication explicitly disabled.",
+    "omlx": "Server default: no API key on loopback. 'omlx' is only a public client placeholder; a configured server key is not replaced by it.",
     "dwarfstar": "Public client placeholder; ds4-server itself does not require an API key.",
 }
 _ENDPOINTS = {

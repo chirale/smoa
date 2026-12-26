@@ -60,7 +60,9 @@ smoa_command=("$launcher")
 installed_current=false
 if [[ "$checkout" == false && -x "$launcher" ]]; then
     cli_help=$("$launcher" --help 2>/dev/null) || cli_help=''
-    if [[ "$cli_help" == *launcher-check* && "$cli_help" == *setup-prompt* ]]; then
+    card_help=$("$launcher" launcher-check --help 2>/dev/null) || card_help=''
+    if [[ "$cli_help" == *launcher-check* && "$cli_help" == *setup-prompt* &&
+          "$cli_help" == *credentials* && "$cli_help" == *credential-probe* && "$card_help" == *--html* ]]; then
         installed_current=true
     fi
 fi
@@ -90,14 +92,25 @@ if [[ "$installed_current" == false ]]; then
     [[ -f "$source_dir/smoa.py" ]] || fail "Incomplete checkout: $source_dir"
     smoa_command=("$python_bin" "$source_dir/smoa.py")
     cli_help=$("${smoa_command[@]}" --help 2>/dev/null) || cli_help=''
-    [[ "$cli_help" == *launcher-check* && "$cli_help" == *setup-prompt* ]] ||
+    card_help=$("${smoa_command[@]}" launcher-check --help 2>/dev/null) || card_help=''
+    [[ "$cli_help" == *launcher-check* && "$cli_help" == *setup-prompt* &&
+       "$cli_help" == *credentials* && "$cli_help" == *credential-probe* && "$card_help" == *--html* ]] ||
         fail "This source lacks the current setup commands. Run smoa.zsh from an updated clone: $source_dir"
     printf 'SMoA source: %s\n' "$source_dir"
 fi
 
+# Collect missing service keys locally before validation or the assistant handoff.
+# This command uses the native Keychain and never prints or exports secret values.
+"${smoa_command[@]}" credentials --config "$config" --repo "$starting_dir" ||
+    fail 'Credential setup is incomplete. Resolve the reported issue locally before continuing.'
+
 if [[ "$handoff" == false ]]; then
     # Validation produces findings, never a support interview or another prompt.
-    if ! "${smoa_command[@]}" launcher-check "$config"; then
+    if "${smoa_command[@]}" launcher-check "$config" --html "$config.card.html"; then
+        :
+    else
+        check_status=$?
+        [[ "$check_status" == 1 ]] || fail 'The system card could not be generated. Resolve the reported error before continuing.'
         ask_setup_prompt
         handoff=true
     fi

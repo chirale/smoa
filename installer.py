@@ -13,8 +13,9 @@ import discovery
 VERSION = "0.4"
 SOURCE = Path(__file__).resolve().parent
 FILES = (
+    "credential_store.py", "credential_setup.py", "credential_probe.py",
     "smoa.py", "installer.py", "method.py", "demo.py", "opencode_client.py", "diagnostics.py", "setup_prompt.py", "setup_scaffold.py",
-    "setup_validation.py", "setup_tools.py", "launcher_setup.py", "discovery_summary.py", "omlx_installation.py", "tools/SETUP.md",
+    "setup_validation.py", "setup_tools.py", "launcher_setup.py", "system_card.py", "system_card_html.py", "discovery_summary.py", "omlx_installation.py", "tools/SETUP.md",
     "runtime_profiles.py", "discovery.py", "local_providers.py", "model_inventory.py", "executable_inventory.py",
     "history_hints.py", "path_inventory.py", "supervision.py", "thermal.py", "metal.py", "calibration.py", "calibration_exchange.py", "role_selection.py",
     "model_catalog.py", "models.toml", "mac.example.json", "README.md", "LICENSE",

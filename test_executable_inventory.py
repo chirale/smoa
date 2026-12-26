@@ -107,6 +107,38 @@ class ExecutableInventoryTest(unittest.TestCase):
             with self.subTest(options=options), self.assertRaises(ValueError):
                 scan_dwarfstar(self.home, **options)
 
+    def test_detailed_inventory_explains_depth_and_entry_limits(self):
+        self.executable("first/second/ds4-server")
+        result = scan_dwarfstar(self.home, max_depth=0, detailed=True)
+        self.assertEqual(result["truncation_reasons"], ["depth_limit"])
+        self.assertEqual(result["truncation_details"], [
+            {"reason": "depth_limit", "path": str(self.home / "first")}])
+        self.assertEqual(result["counts"]["entries_seen"], 1)
+        self.assertEqual(result["counts"]["directories_scanned"], 1)
+        self.executable("other")
+        result = scan_dwarfstar(self.home, max_entries=1, detailed=True)
+        self.assertEqual(result["truncation_reasons"], ["entry_limit"])
+        self.assertEqual(result["candidates"], [])
+        self.assertEqual(result["limits"], {"max_depth": 6, "max_entries": 1})
+
+    @unittest.skipUnless(os.name == "posix", "Requires POSIX executable permission bits")
+    def test_detailed_nonexecutable_evidence_is_bounded(self):
+        for index in range(25):
+            self.executable(f"ds4-server-{index:02d}", executable=False)
+        result = scan_dwarfstar(self.home, detailed=True)
+        self.assertEqual(result["candidates"], [])
+        self.assertFalse(result["truncated"])
+        self.assertEqual(len(result["not_executable"]), 20)
+        self.assertEqual(result["not_executable_omitted"], 5)
+        self.assertEqual(result["counts"]["not_executable"], 25)
+
+    def test_detailed_root_failure_retains_requested_path(self):
+        absent = self.home / "absent"
+        result = scan_dwarfstar(absent, detailed=True)
+        self.assertEqual(result["roots"], [{"path": str(absent), "resolved_path": None}])
+        self.assertEqual(result["truncation_reasons"], ["root_unavailable"])
+        self.assertEqual(result["counts"]["entries_seen"], 0)
+
 
 if __name__ == "__main__":
     unittest.main()

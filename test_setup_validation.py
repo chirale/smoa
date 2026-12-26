@@ -1,5 +1,6 @@
 """Agent publication requires fresh files, paths, routes and weight bindings."""
 import copy
+from datetime import datetime, timezone
 import json
 from pathlib import Path
 import unittest
@@ -18,10 +19,15 @@ class SetupValidationTest(unittest.TestCase):
         self.cfg = json.loads(self.fixture.cfg.read_text())
         self.report = json.loads(self.fixture.report.read_text())
 
-    def result(self, cfg=None, report=None):
+    def result(self, cfg=None, report=None, *, include_evidence=False):
         self.fixture.cfg.write_text(json.dumps(self.cfg if cfg is None else cfg))
         self.fixture.report.write_text(json.dumps(self.report if report is None else report))
-        return setup_validation.validate(self.fixture.cfg, self.fixture.report)
+        return setup_validation.load_and_validate(
+            self.fixture.cfg, self.fixture.report, include_evidence=include_evidence)[2]
+
+    def profile_evidence(self, result, alias):
+        index = list(self.cfg["profiles"]).index(alias) + 1
+        return result["evidence"]["profiles"][str(index)]
 
     def test_valid_static_candidate_reads_no_history_and_executes_nothing(self):
         with patch("subprocess.Popen", side_effect=AssertionError("Unexpected execution")), \
@@ -36,6 +42,129 @@ class SetupValidationTest(unittest.TestCase):
         self.assertEqual(report, self.report)
         for value in ("local-secret", "private-key", str(self.fixture.home), "U_MG15"):
             self.assertNotIn(value, json.dumps(result))
+
+    def test_evidence_is_opt_in_and_reuses_each_existing_weight_scan(self):
+        baseline = self.result()
+        self.assertNotIn("evidence", baseline)
+        scan = setup_validation.model_inventory.scan
+        with patch("setup_validation.model_inventory.scan", wraps=scan) as observed:
+            result = self.result(include_evidence=True)
+        evidence = result.pop("evidence")
+        self.assertEqual(result, baseline)
+        selected = {row["selected"] for row in self.report["profiles"].values()}
+        self.assertEqual(observed.call_count, len(selected))
+        self.assertEqual({str(call.args[0][0]) for call in observed.call_args_list}, selected)
+        self.assertEqual(datetime.fromisoformat(evidence["checked_at"]).utcoffset(), timezone.utc.utcoffset(None))
+        self.assertTrue(all(row["weights_checked"] and row["route_available"]
+                            for row in evidence["profiles"].values()))
+
+    def test_evidence_uses_fresh_weights_instead_of_recorded_metadata(self):
+        selected = Path(self.report["profiles"]["X_I2M"]["selected"])
+        (selected / "config.json").write_text(json.dumps({
+            "model_type": "fresh-architecture", "quantization": {"bits": 6, "group_size": 64}}))
+        (selected / "model.safetensors").write_bytes(b"fresh-weight-fixture")
+        result = self.result(include_evidence=True)
+        self.assertTrue(result["valid"], result)
+        weights = self.profile_evidence(result, "X_I2M")["weights"]
+        self.assertEqual(weights["bytes"], len(b"fresh-weight-fixture"))
+        self.assertEqual(weights["metadata"]["architecture"], "fresh-architecture")
+        self.assertEqual(weights["metadata"]["quantization"], {"bits": 6, "group_size": 64})
+        self.assertEqual(weights["metadata"]["provenance"]["quantization.bits"], "quantization.bits")
+        recorded = next(row for row in self.report["models"] if row["path"] == str(selected))
+        self.assertEqual(recorded["metadata"]["architecture"], "demo")
+
+    def test_evidence_distinguishes_scanned_missing_from_unchecked_weights(self):
+        alias = "D_M5N"
+        selected = Path(self.report["profiles"][alias]["selected"])
+        selected.unlink()
+        result = self.result(include_evidence=True)
+        row = self.profile_evidence(result, alias)
+        self.assertTrue(row["weights_checked"])
+        self.assertIsNone(row["weights"])
+        self.assertIn("weights_missing", result["issues"])
+        self.report["profiles"][alias]["selected"] = "relative.gguf"
+        result = self.result(include_evidence=True)
+        row = self.profile_evidence(result, alias)
+        self.assertFalse(row["weights_checked"])
+        self.assertIsNone(row["weights"])
+        self.report["profiles"][alias]["selected"] = str(selected)
+        scan = setup_validation.model_inventory.scan
+
+        def fail_selected(paths):
+            if paths == [selected]:
+                raise OSError("private-scan-error")
+            return scan(paths)
+
+        with patch("setup_validation.model_inventory.scan", side_effect=fail_selected):
+            result = self.result(include_evidence=True)
+        row = self.profile_evidence(result, alias)
+        self.assertFalse(row["weights_checked"])
+        self.assertIsNone(row["weights"])
+        self.assertNotIn("private-scan-error", json.dumps(result))
+
+    def test_evidence_filters_arbitrary_fields_paths_and_metadata(self):
+        scan = setup_validation.model_inventory.scan
+
+        def contaminated_scan(paths):
+            rows = scan(paths)
+            for row in rows:
+                row.update(apiKey="private-injected-secret", aliases=["private-injected-secret"],
+                           name="x" * 257)
+                row["metadata"].update(
+                    token="private-injected-secret", source="relative/private-injected-secret",
+                    architecture="unsafe\x1b[31m", status="private-injected-secret",
+                    quantization={"file_type": 32, "version": 2, "bits": True,
+                                  "password": "private-injected-secret", "method": "unsafe\0method"},
+                    provenance={"architecture": "private-injected-secret",
+                                "quantization.file_type": "general.file_type",
+                                "token": "private-injected-secret"})
+            return rows
+
+        with patch("setup_validation.model_inventory.scan", side_effect=contaminated_scan):
+            result = self.result(include_evidence=True)
+        self.assertTrue(result["valid"], result)
+        payload = json.dumps(result)
+        for value in ("private-injected-secret", "local-secret", "private-key", "unsafe", "x" * 257):
+            self.assertNotIn(value, payload)
+        weights = self.profile_evidence(result, "D_M5N")["weights"]
+        self.assertIsNone(weights["name"])
+        self.assertIsNone(weights["metadata"]["architecture"])
+        self.assertIsNone(weights["metadata"]["source"])
+        self.assertEqual(weights["metadata"]["status"], "unknown")
+        self.assertEqual(weights["metadata"]["quantization"], {"file_type": 32, "version": 2})
+        self.assertEqual(weights["metadata"]["provenance"], {"quantization.file_type": "general.file_type"})
+
+    def test_evidence_records_mount_failure_and_current_route_availability(self):
+        target = self.fixture.home / "mounted/oMLX.app/Contents/MacOS/omlx-cli"
+        mount = self.fixture.home / "mounted"
+        inspected = {"available": False, "mounted_volume": True,
+                     "reason": "missing_mount_target", "target_path": str(target), "mount_point": str(mount)}
+        with patch("omlx_installation.inspect_cli", return_value=inspected):
+            result = self.result(include_evidence=True)
+        row = self.profile_evidence(result, "X_I2M")
+        self.assertEqual(row["executable"], {
+            "available": False, "requires_mount": True, "reason": "missing_mount_target",
+            "target_path": str(target), "mount_point": str(mount)})
+        self.assertTrue(row["route_available"])
+        self.assertIn("omlx_missing", result["issues"])
+        self.fixture.providers["omlx"]["settings"]["baseURL"] = "http://127.0.0.1:8999/v1"
+        self.fixture.update_config()
+        inspected.update(reason="private-cli-error", target_path="relative", mount_point="bad\0path")
+        with patch("omlx_installation.inspect_cli", return_value=inspected):
+            result = self.result(include_evidence=True)
+        row = self.profile_evidence(result, "X_I2M")
+        self.assertFalse(row["route_available"])
+        self.assertIsNone(row["executable"]["reason"])
+        self.assertIsNone(row["executable"]["target_path"])
+        self.assertIsNone(row["executable"]["mount_point"])
+        self.assertNotIn("private-cli-error", json.dumps(result))
+
+    def test_evidence_is_partial_when_configuration_cannot_be_read(self):
+        _, _, result = setup_validation.load_and_validate(
+            self.fixture.home / "missing.json", self.fixture.report, include_evidence=True)
+        self.assertFalse(result["valid"])
+        self.assertEqual(result["evidence"]["profiles"], {})
+        self.assertIsNotNone(datetime.fromisoformat(result["evidence"]["checked_at"]).tzinfo)
 
     def test_missing_executable_and_cwd_do_not_pass_stale_complete_report(self):
         self.cfg["profiles"]["D_M5N"]["start"][0] = str(self.fixture.home / "missing/ds4-server")

@@ -8,6 +8,8 @@ from pathlib import Path
 import re
 from urllib.parse import urlsplit
 
+import credential_store
+
 _EOL = re.compile(r"[\r\n]")
 
 
@@ -46,6 +48,24 @@ def _unique(items):
             raise ValueError("Duplicate key")
         result[key] = value
     return result
+
+
+def credential_environment(reference: dict, *, default=None) -> dict:
+    """Environment substitutions for the selected local route's client only."""
+    resolve_credential(reference, default=default)
+    row = _credential_row([Path(path) for path in reference["files"]], reference)
+    value, _ = row["_credential"]
+    return {match[2]: default or credential_store.resolve(match[2])
+            for match in _SUBSTITUTION.finditer(value) if match[1] == "env"}
+
+
+def credential_variables(reference: dict) -> list[str]:
+    """Names only, without retrieving a secret or requiring it to exist yet."""
+    if credential_reference([Path(path) for path in reference["files"]], reference) != reference:
+        raise ValueError("Invalid OpenCode credential reference")
+    row = _credential_row([Path(path) for path in reference["files"]], reference)
+    value, _ = row["_credential"]
+    return sorted({match[2] for match in _SUBSTITUTION.finditer(value) if match[1] == "env"})
 
 
 def _jsonc(path):
@@ -250,7 +270,7 @@ def credential_reference(files: list[Path], route: dict) -> dict | None:
                 model=row["model"], port=row["port"])
 
 
-def resolve_credential(reference: dict) -> str:
+def resolve_credential(reference: dict, *, default=None) -> str:
     """Resolve in memory after confirming that the saved route is still local."""
     if (not isinstance(reference, dict) or not _identifier(reference.get("provider"))
             or "/" in reference["provider"] or not _identifier(reference.get("model"))
@@ -262,6 +282,10 @@ def resolve_credential(reference: dict) -> str:
     row = _credential_row([Path(path) for path in reference["files"]], reference)
     if row is None or row.get("_credential") is None:
         raise ValueError("OpenCode credential or matching local route is unavailable; repeat discovery")
+    if default is not None:
+        from credential_probe import DEFAULTS
+        if default != DEFAULTS.get(row.get("engine")):
+            raise ValueError("Invalid documented authentication default")
     value, source = row["_credential"]
     if not _supported_credential(value):
         raise ValueError("OpenCode apiKey is empty or uses an unsupported value")
@@ -269,9 +293,9 @@ def resolve_credential(reference: dict) -> str:
     def substitute(match):
         kind, target = match.groups()
         if kind == "env":
-            result = os.environ.get(target, "")
+            result = default or credential_store.resolve(target)
             if not result:
-                raise ValueError("Missing environment variable referenced by OpenCode: " + target)
+                raise ValueError("Credential unavailable; run smoa credentials in a terminal: " + target)
             return result
         try:
             path = Path(target).expanduser()
@@ -288,6 +312,8 @@ def resolve_credential(reference: dict) -> str:
             raise ValueError("OpenCode credential file is unavailable or invalid") from None
 
     result = _SUBSTITUTION.sub(substitute, value)
+    if default is not None and result != default:
+        raise ValueError("OpenCode apiKey does not match the selected public default; use that placeholder or an environment reference")
     if (not result.strip() or len(result) > _CREDENTIAL_LIMIT or not result.isascii()
             or re.search(r"[\x00-\x1f\x7f]", result)):
         raise ValueError("OpenCode apiKey is empty or invalid")

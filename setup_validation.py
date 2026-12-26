@@ -1,10 +1,12 @@
 """Fresh static validation of agent setup candidates; never execute their commands."""
 from __future__ import annotations
 
+from datetime import datetime, timezone
 import json
 import os
 from pathlib import Path
 import stat
+import unicodedata
 
 import diagnostics
 import discovery
@@ -19,6 +21,19 @@ _SECRET_FIELDS = {"apikey", "api_key", "token", "password", "authorization",
                   "access_token", "secret_key", "headers", "environment", "env"}
 _SECRET_OPTIONS = {"--api-key", "--token", "--password", "--key", "--auth",
                    "--authorization", "--header", "--headers"}
+_CLI_REASONS = {"disk_image", "app_gui", "missing", "missing_mount_target",
+                "not_regular_file", "not_executable", "unresolved_app_shim",
+                "missing_app_cli", "invalid_app_cli", "invalid_path"}
+_PROVENANCE = {
+    "architecture": {"general.architecture", "model_type", "architectures[0]"},
+    "quantization.file_type": {"general.file_type"},
+    "quantization.version": {"general.quantization_version"},
+    "quantization.label": {"models.toml:quantizations.gguf_file_type"},
+    "quantization.bits": {"quantization.bits", "quantization_config.bits"},
+    "quantization.group_size": {"quantization.group_size", "quantization_config.group_size"},
+    "quantization.method": {"quantization.mode", "quantization.quant_method",
+                            "quantization_config.mode", "quantization_config.quant_method"},
+}
 
 
 def _unique(items):
@@ -122,9 +137,57 @@ def _option(argv, names):
     return found[0] if len(found) == 1 else None
 
 
-def load_and_validate(config_path: Path, report_path: Path):
+def _evidence_text(value, limit=256):
+    if (not isinstance(value, str) or not 0 < len(value) <= limit
+            or any(unicodedata.category(char).startswith("C") for char in value)):
+        return None
+    return value
+
+
+def _evidence_path(value):
+    value = _evidence_text(value, 4096)
+    return value if value is not None and _absolute(value) else None
+
+
+def _weight_evidence(row):
+    """Keep bounded facts from a fresh scan, never arbitrary report fields."""
+    if not isinstance(row, dict) or _evidence_path(row.get("path")) is None:
+        return None
+    metadata = row.get("metadata") if isinstance(row.get("metadata"), dict) else {}
+    raw_quant = metadata.get("quantization")
+    raw_quant = raw_quant if isinstance(raw_quant, dict) else {}
+    quant = {}
+    for key in ("label", "method"):
+        value = _evidence_text(raw_quant.get(key), 128)
+        if value is not None:
+            quant[key] = value
+    for key, lower, upper in (("bits", 1, 64), ("group_size", 1, 2**20),
+                              ("file_type", 0, 2**32 - 1), ("version", 0, 2**32 - 1)):
+        value = raw_quant.get(key)
+        if type(value) is int and lower <= value <= upper:
+            quant[key] = value
+    provenance = metadata.get("provenance")
+    provenance = provenance if isinstance(provenance, dict) else {}
+    status = metadata.get("status")
+    size = row.get("bytes")
+    return {"path": row["path"], "name": _evidence_text(row.get("name")),
+            "format": row.get("format") if row.get("format") in ("gguf", "safetensors") else None,
+            "bytes": size if type(size) is int and 0 <= size <= 2**63 - 1 else None,
+            "complete": row.get("complete") if type(row.get("complete")) is bool else None,
+            "metadata": {
+                "architecture": _evidence_text(metadata.get("architecture")),
+                "quantization": quant or None,
+                "status": status if status in ("ok", "partial", "unknown", "unreadable") else "unknown",
+                "source": _evidence_path(metadata.get("source")),
+                "provenance": {key: provenance[key] for key, allowed in _PROVENANCE.items()
+                               if isinstance(provenance.get(key), str) and provenance[key] in allowed},
+            }}
+
+
+def load_and_validate(config_path: Path, report_path: Path, *, include_evidence=False):
     """Return parsed files and a secret-free static result, without side effects."""
     findings, warnings, issues, seen = [], [], set(), set()
+    evidence_profiles = {}
 
     def add(issue, field, action, index=None, engine=None):
         issues.add(issue)
@@ -140,11 +203,15 @@ def load_and_validate(config_path: Path, report_path: Path):
 
     def finish(cfg, report):
         code = diagnostics.encode(issues)
-        return cfg, report, {"valid": not issues, "diagnostic_code": code,
+        result = {"valid": not issues, "diagnostic_code": code,
             "issues": diagnostics.decode(code), "findings": findings, "warnings": warnings,
             "runtime_verified": False,
             "needs_user_input": bool(issues & {"repository_missing", "checks_missing", "weights_missing",
                                                 "route_missing", "env_missing", "credential_unavailable"})}
+        if include_evidence:
+            result["evidence"] = {"profiles": evidence_profiles,
+                                  "checked_at": datetime.now(timezone.utc).isoformat()}
+        return cfg, report, result
 
     loaded = []
     for path, field in ((config_path, "configuration.file"), (report_path, "report.file")):
@@ -234,7 +301,7 @@ def load_and_validate(config_path: Path, report_path: Path):
     except (OSError, ValueError, UnicodeError, TypeError, RuntimeError):
         routes = []
 
-    fresh_weights = {}
+    fresh_weights, weights_checked = {}, set()
     for index, (alias, profile) in enumerate(profiles.items(), 1):
         if not isinstance(profile, dict):
             add("config_invalid", "profiles", "Replace the invalid profile with a supported engine profile.", index)
@@ -257,11 +324,23 @@ def load_and_validate(config_path: Path, report_path: Path):
             add("config_invalid", "profiles.backend", "Use a Metal profile without conflicting backend arguments.", index, engine)
         available = _executable(argv[0])
         mounted = _mounted(argv[0])
+        inspected = {}
         if engine == "omlx" and available:
             import omlx_installation
             inspected = omlx_installation.inspect_cli(Path(argv[0]), Path.home())
             available = inspected["available"]
             mounted = mounted or inspected.get("mounted_volume", False)
+        evidence = None
+        if include_evidence:
+            reason = inspected.get("reason")
+            evidence = {"weights_checked": False, "weights": None,
+                        "executable": {
+                            "available": bool(available), "requires_mount": bool(mounted),
+                            "reason": reason if isinstance(reason, str) and reason in _CLI_REASONS else None,
+                            "target_path": _evidence_path(inspected.get("target_path")),
+                            "mount_point": _evidence_path(inspected.get("mount_point")),
+                        }, "route_available": False}
+            evidence_profiles[str(index)] = evidence
         if not available:
             add(engine + "_missing", "profiles.start", "Select an existing absolute server CLI; app shims must point to an available installation.", index, engine)
         if not _same_path(argv[0], binaries.get(engine)):
@@ -301,8 +380,15 @@ def load_and_validate(config_path: Path, report_path: Path):
                 if selected not in fresh_weights:
                     scanable = path.suffix.casefold() == ".gguf" or (path.is_dir() and (path / "config.json").is_file())
                     fresh_weights[selected] = model_inventory.scan([path]) if scanable else []
+                    if scanable:
+                        weights_checked.add(selected)
                 complete = any(item.get("complete") is True and _same_path(item.get("path"), selected)
                                for item in fresh_weights[selected])
+                if evidence is not None:
+                    evidence["weights_checked"] = selected in weights_checked
+                    selected_row = next((item for item in fresh_weights[selected]
+                                         if isinstance(item, dict) and _same_path(item.get("path"), selected)), None)
+                    evidence["weights"] = _weight_evidence(selected_row)
             except (OSError, ValueError, RuntimeError, TypeError):
                 complete = False
             if not complete:
@@ -328,6 +414,8 @@ def load_and_validate(config_path: Path, report_path: Path):
         candidates = [route for route in routes if route_name == route["provider"] + "/" + route["model"]
                       and route["server_id"] == profile.get("model") and route["port"] == profile.get("port")
                       and route.get("engine") in (None, engine)]
+        if evidence is not None:
+            evidence["route_available"] = len(candidates) == 1
         if len(candidates) != 1:
             add("route_missing", "profiles.opencode_model", "Select an existing local route matching this model ID, engine and port.", index, engine)
         reported_routes = row.get("routes")

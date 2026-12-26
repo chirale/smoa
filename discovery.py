@@ -17,6 +17,8 @@ import discovery_summary
 import executable_inventory
 import path_inventory
 import local_providers
+import credential_store
+import credential_probe
 import model_catalog
 import model_inventory
 import setup_prompt
@@ -45,6 +47,8 @@ def add_sources(p):
     g.add_argument("--no-history", action="store_true", help="Automatic discovery only, without history")
     g.add_argument("--assistant-setup", action="store_true", help="Create a placeholder scaffold, print the installation prompt and pause")
     p.add_argument("--models", action="append", type=Path, default=[], help="Additional model weights directory; repeatable")
+    p.add_argument("--engine-dir", action="append", type=Path, default=[], metavar="PATH",
+                   help="Search DwarfStar executables recursively in this explicit directory instead of home; repeatable, metadata only")
     p.add_argument("--opencode-config", action="append", type=Path, help="Alternative JSON/JSONC configuration")
     p.add_argument("--bin", action="append", default=[], metavar="SERVICE=EXECUTABLE", help="Explicit executable")
     p.add_argument("--command", action="append", default=[], metavar="NAME", help="Look up this command across PATH even when the inventory is truncated; does not execute it")
@@ -268,13 +272,16 @@ def configuration_issues(cfg, *, include_project=True):
         if "CHANGE_" in str(profile.get("opencode_bin", "")):
             found.add("opencode_missing")
         reference = profile.get("opencode_auth")
+        default = profile.get("auth_default")
         try:
-            if not reference and profile.get("key_env"):
-                value = os.getenv(profile["key_env"])
+            if default is not None and default != credential_probe.DEFAULTS.get(profile.get("engine")):
+                found.add("credential_unavailable")
+            if not default and not reference and profile.get("key_env"):
+                value = credential_store.resolve(profile["key_env"])
                 if value and (not value.strip() or not value.isascii()
                               or any(ord(char) < 32 or ord(char) == 127 for char in value)):
                     found.add("credential_unavailable")
-            if not reference and profile.get("key_env") and not os.getenv(profile["key_env"]):
+            if not default and not reference and profile.get("key_env") and not credential_store.resolve(profile["key_env"]):
                 repository = cfg.get("repository")
                 repo = Path(repository).expanduser() if isinstance(repository, str) else Path.cwd()
                 files = local_providers.config_files(Path.home(), repo)
@@ -288,7 +295,7 @@ def configuration_issues(cfg, *, include_project=True):
                         or f'{reference.get("provider")}/{reference.get("model")}' != profile.get("opencode_model")):
                     found.add("credential_unavailable")
                 else:
-                    local_providers.resolve_credential(reference)
+                    local_providers.resolve_credential(reference, default=default)
         except (ValueError, OSError, TypeError, AttributeError):
             found.add("credential_unavailable")
         if found:
@@ -350,9 +357,10 @@ def binary(engine, home, overrides, hints=(), *, path_dirs=()):
     return candidates[0] if len(candidates) == 1 else None
 
 
-def find_dwarfstar(home, hints, *, interactive=False):
+def find_dwarfstar(home, hints, *, interactive=False, engine_dirs=()):
     """Use a bounded metadata inventory, with confirmation for uncertain names."""
-    inventory = executable_inventory.scan_dwarfstar(home)
+    inventory = (executable_inventory.scan_dwarfstar_roots(engine_dirs) if engine_dirs
+                 else executable_inventory.scan_dwarfstar(home, detailed=True))
     names = {Path(h.get("relative_exe", h.get("exe", ""))).name
              for h in hints if h["engine"] == "dwarfstar"}
     if "ds4" in names:
@@ -656,7 +664,8 @@ def discover(args):
     if not bins["dwarfstar"] and any(p["engine"] == "dwarfstar" for p in cfg["profiles"].values()):
         bins["dwarfstar"], executable_search["dwarfstar"] = find_dwarfstar(
             home, hints, interactive=sys.stdin.isatty() and not (
-                getattr(args, "inventory_only", False) or getattr(args, "json", False)))
+                getattr(args, "inventory_only", False) or getattr(args, "json", False)),
+            engine_dirs=getattr(args, "engine_dir", ()))
     hints = resolve_relative_history(hints, bins, home)
     configs = ([abs_path(f) for f in args.opencode_config] if args.opencode_config
                else local_providers.config_files(home,repo))
@@ -721,6 +730,7 @@ def discover(args):
 
     for alias,p in cfg["profiles"].items():
         engine = p["engine"]
+        previous_route = (p.get("port"), p.get("opencode_model"))
         # A new selection must not inherit credentials for an old route.
         p.pop("opencode_auth", None)
         chooser = choose_interactive if sys.stdin.isatty() and not (
@@ -764,6 +774,8 @@ def discover(args):
                 p["opencode_auth"] = credential
         else:
             p["model"]=p["opencode_model"]="CHANGE_ROUTE_"+alias
+        if previous_route != (p["port"], p["opencode_model"]):
+            p.pop("auth_default", None)
         p["opencode_bin"]=bins["opencode"] or "CHANGE_OPENCODE_BIN"
         exe=bins[engine] or "CHANGE_BIN_"+engine
         common=["--host","127.0.0.1","--port",str(port)]
@@ -810,8 +822,8 @@ def discover(args):
                             else str(Path(exe).resolve().parent))
             p["start"]=[exe,"-m",m["path"] if m else "CHANGE_GGUF","--metal",*launch_args,*common,"--ctx",str(context)]
     report["required_env"] = sorted({p["key_env"] for p in cfg["profiles"].values()
-                                     if p.get("key_env") and not p.get("opencode_auth")})
-    report["env_missing"] = [k for k in report["required_env"] if not os.getenv(k)]
+                                     if p.get("key_env") and not p.get("opencode_auth") and not p.get("auth_default")})
+    report["env_missing"] = [k for k in report["required_env"] if not credential_store.available(k)]
     report["auth_missing"] = {}
     for alias, p in cfg["profiles"].items():
         profile_issues = report["profiles"][alias]["issues"]
@@ -819,7 +831,7 @@ def discover(args):
             profile_issues.append("env_missing")
         if p.get("opencode_auth"):
             try:
-                local_providers.resolve_credential(p["opencode_auth"])
+                local_providers.resolve_credential(p["opencode_auth"], default=p.get("auth_default"))
             except ValueError as exc:
                 report["auth_missing"][alias] = str(exc)
                 profile_issues.append("credential_unavailable")

@@ -74,6 +74,26 @@ def summarize(config, report, *, report_path=None):
                 "mounted_volume", "mount_point", "reason")}
                 for row in bounded(rows, "installations." + name, CHOICE_LIMIT)]
     for service in SERVICES:
+        scan = report.get("executable_search", {}).get(service, {})
+        if scan.get("roots"):
+            prefix = "executable_search." + service + "."
+            search = {
+                "roots": [{key: row.get(key) for key in ("path", "resolved_path")}
+                          for row in bounded(scan.get("roots", []), prefix + "roots", CHOICE_LIMIT)],
+                "truncated": scan.get("truncated", False),
+                "truncation_reasons": bounded(scan.get("truncation_reasons", []), prefix + "truncation_reasons"),
+                "truncation_details": [{key: row.get(key) for key in ("reason", "path")}
+                    for row in bounded(scan.get("truncation_details", []), prefix + "truncation_details", CHOICE_LIMIT)],
+                "not_executable": bounded(scan.get("not_executable", []), prefix + "not_executable", CHOICE_LIMIT),
+                "counts": {key: scan.get("counts", {}).get(key) for key in
+                           ("entries_seen", "directories_scanned", "candidates", "not_executable")},
+                "limits": {key: scan.get("limits", {}).get(key) for key in ("max_depth", "max_entries")},
+            }
+            for field in ("truncation_details", "not_executable"):
+                extra = scan.get(field + "_omitted", 0)
+                if type(extra) is int and extra > 0:
+                    omitted[prefix + field] = omitted.get(prefix + field, 0) + extra
+            result.setdefault("executable_search", {})[service] = search
         hints = set(report.get("binary_hints", {}).get(service, []))
         hints.update(report.get("executable_search", {}).get(service, {}).get("candidates", []))
         if hints:

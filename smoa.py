@@ -29,6 +29,9 @@ import launcher_setup
 import local_providers
 import installer
 import opencode_client
+import credential_store
+import credential_setup
+import credential_probe
 import method
 import metal
 import runtime_profiles
@@ -78,11 +81,11 @@ def stop(proc, grace):
         raise RuntimeError("The process group is still running. Transition stopped.")
 
 
-def job(argv, repo, timeout, log, stdin=None, *, monitor=None):
+def job(argv, repo, timeout, log, stdin=None, *, monitor=None, env=None):
     """Run a client or check with its own process group and timeout."""
     with log.open("ab") as err:
         proc = sp.Popen(argv, cwd=repo, stdin=sp.PIPE if stdin is not None else sp.DEVNULL,
-                        stdout=sp.PIPE, stderr=err, start_new_session=True)
+                        stdout=sp.PIPE, stderr=err, start_new_session=True, env=env)
         try:
             if monitor is not None:
                 return monitor(proc)
@@ -110,21 +113,34 @@ def profile_error(p, message, category):
 
 def profile_key(p):
     """Resolve credentials in memory; never add a secret to a saved profile."""
-    if p.get("opencode_auth"):
-        reference = p["opencode_auth"]
-        if (not isinstance(reference, dict) or reference.get("port") != p["port"]
-                or f'{reference.get("provider")}/{reference.get("model")}' != p.get("opencode_model")):
-            raise profile_error(p, "OpenCode credential reference does not match the profile; repeat discovery",
-                                "credential_unavailable")
+    reference = p.get("opencode_auth")
+    if reference and (not isinstance(reference, dict) or reference.get("port") != p["port"]
+                      or f'{reference.get("provider")}/{reference.get("model")}' != p.get("opencode_model")):
+        raise profile_error(p, "OpenCode credential reference does not match the profile; repeat discovery",
+                            "credential_unavailable")
+    if p.get("auth_default") is not None:
+        value = p["auth_default"]
+        if value != credential_probe.DEFAULTS.get(p.get("engine")):
+            raise profile_error(p, "Invalid documented authentication default", "credential_unavailable")
+        if reference:
+            try:
+                local_providers.resolve_credential(reference, default=value)
+            except ValueError as exc:
+                raise profile_error(p, str(exc), "credential_unavailable") from None
+        return value
+    if reference:
         try:
             return local_providers.resolve_credential(reference)
         except ValueError as exc:
             raise profile_error(p, str(exc), "credential_unavailable") from None
     if p.get("key_env"):
-        key = os.getenv(p["key_env"])
+        try:
+            key = credential_store.resolve(p["key_env"])
+        except ValueError as exc:
+            raise profile_error(p, str(exc), "credential_unavailable") from None
         if not key:
-            raise profile_error(p, "Missing variable " + p["key_env"] +
-                                "; configure apiKey in OpenCode or set this variable", "env_missing")
+            raise profile_error(p, "Credential unavailable: " + p["key_env"] +
+                                "; run smoa credentials in a terminal", "env_missing")
         if not key.strip() or not key.isascii() or any(ord(char) < 32 or ord(char) == 127 for char in key):
             raise profile_error(p, "Invalid API key in environment variable " + p["key_env"],
                                 "credential_unavailable")
@@ -447,7 +463,7 @@ def validate_run(cfg, mode, *, all_profiles=False):
             raise ValueError("Specify studio_model_path for loading before OpenCode")
         if p["engine"] == "omlx":
             p["omlx_check_residency"] = True
-        if p.get("key_env") and not p.get("opencode_auth") and not os.getenv(p["key_env"]):
+        if p.get("key_env") and not p.get("opencode_auth") and not p.get("auth_default") and not os.getenv(p["key_env"]):
             # Existing mac.json / selected-config.json files can reuse OpenCode
             # without forcing the user through discovery and calibration again.
             files = local_providers.config_files(Path.home(), Path(cfg.get("repository", Path.cwd())))
@@ -511,9 +527,13 @@ def service(cfg, alias, prefix, out, emit, mode):
         thermal.wait_until_cool(cfg.get("thermal_timeout", 300), emit)
     assert_idle(cfg)
     environment = None
-    if p.get("opencode_auth") and p.get("key_env"):
+    if p.get("key_env"):
         environment = dict(os.environ)
-        environment[p["key_env"]] = profile_key(p)
+        if p.get("auth_default"):
+            # Public client placeholders must never enable/change server auth.
+            environment.pop(p["key_env"], None)
+        else:
+            environment[p["key_env"]] = profile_key(p)
     with (out / (prefix+".server.log")).open("wb") as stream:
         proc = sp.Popen(p["start"], stdin=sp.DEVNULL, stdout=stream, stderr=sp.STDOUT,
                         cwd=p.get("cwd",str(out)), start_new_session=True, env=environment)
@@ -542,7 +562,16 @@ def agent_result(cfg, repo, profile, phase, prompt, log, server, window, emit, s
         code, text = job(DEMO+["agent",phase],repo,cfg.get("agent_timeout",1800),log,prompt.encode())
     else:
         argv = opencode_client.command(profile,phase,prompt)
+        environment = dict(os.environ)
+        provider_environment = {}
+        if profile.get("opencode_auth"):
+            provider_environment = local_providers.credential_environment(
+                profile["opencode_auth"], default=profile.get("auth_default"))
+            environment.update(provider_environment)
+        if profile.get("key_env") and profile["key_env"] not in provider_environment:
+            environment[profile["key_env"]] = profile_key(profile)
         code, text = job(argv,repo,cfg.get("agent_timeout",1800),log,
+                         env=environment,
                          monitor=lambda client: supervision.watch(client,server,cfg,window,emit))
     if server.poll() is not None:
         raise supervision.Retryable("server_exit")
@@ -716,6 +745,8 @@ def main():
     diagnostics.add_command(modes)
     setup_tools.add_commands(modes)
     launcher_setup.add_commands(modes)
+    credential_setup.add_command(modes)
+    credential_probe.add_command(modes)
     diagnose = modes.add_parser("diagnose", help="Print a shareable code for existing configuration gaps")
     diagnose.add_argument("config", nargs="?", type=Path, default=installer.config_path())
     diagnose.add_argument("--strict", action="store_true", help="Exit with status 1 when configuration gaps remain")
@@ -744,6 +775,13 @@ def main():
             p.add_argument("--yes",action="store_true",help="Authorize calibration without a prompt")
     args = parser.parse_args()
     os.umask(0o077)
+    if args.mode == "credentials":
+        return credential_setup.main(args)
+    if args.mode == "credential-probe":
+        code = credential_probe.main(args)
+        if code:
+            raise SystemExit(code)
+        return 0
     if args.mode=="install":
         return installer.main(args)
     if args.mode=="discover":

@@ -121,6 +121,29 @@ class SummaryBoundsTest(unittest.TestCase):
         self.assertEqual(report, before)
         self.assertEqual(summary, discovery_summary.summarize(config, report))
 
+    def test_executable_search_explains_scope_limits_and_nonexecutable_candidates(self):
+        config, report = self.inventory()
+        report["executable_search"]["dwarfstar"].update(
+            roots=[{"path": f"/search/{i}", "resolved_path": f"/resolved/{i}", "private": "secret-root"}
+                   for i in range(8)],
+            truncation_reasons=["depth_limit", "entry_limit"],
+            truncation_details=[{"reason": "depth_limit", "path": f"/deep/{i}", "private": "secret-detail"}
+                                for i in range(8)], truncation_details_omitted=2,
+            not_executable=[f"/engine-{i}/ds4-server" for i in range(9)], not_executable_omitted=3,
+            counts={"entries_seen": 50000, "directories_scanned": 19, "candidates": 1,
+                    "not_executable": 12, "private": "secret-count"},
+            limits={"max_depth": 6, "max_entries": 50000})
+        summary = discovery_summary.summarize(config, report)
+        search = summary["executable_search"]["dwarfstar"]
+        self.assertEqual(search["roots"][0], {"path": "/search/0", "resolved_path": "/resolved/0"})
+        self.assertEqual(search["truncation_reasons"], ["depth_limit", "entry_limit"])
+        self.assertEqual(search["counts"]["not_executable"], 12)
+        self.assertEqual(search["not_executable"][0], "/engine-0/ds4-server")
+        self.assertEqual(summary["omitted"]["executable_search.dwarfstar.roots"], 3)
+        self.assertEqual(summary["omitted"]["executable_search.dwarfstar.truncation_details"], 5)
+        self.assertEqual(summary["omitted"]["executable_search.dwarfstar.not_executable"], 7)
+        self.assertNotIn("secret-", json.dumps(summary))
+
     def test_selected_weights_and_routes_are_visible_before_unselected_entries(self):
         config, report = self.inventory()
         summary = discovery_summary.summarize(config, report)

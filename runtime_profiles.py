@@ -40,7 +40,7 @@ def prepare(p, api, left):
     """Start loading from disk in Studio before querying the catalog."""
     if p.get("engine") != "unsloth" or not p.get("studio_model_path"):
         return
-    if not p.get("key_env") and not p.get("opencode_auth"):
+    if not p.get("key_env") and not p.get("opencode_auth") and not p.get("auth_default"):
         raise ValueError("Explicit Studio loading requires key_env or OpenCode credentials")
     path = Path(p["studio_model_path"])
     if not path.is_absolute() or not (path.is_file() or path.is_dir()):

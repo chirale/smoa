@@ -85,6 +85,11 @@ class InstallTest(unittest.TestCase):
                     input="2\n",capture_output=True,text=True,timeout=10)
         self.assertEqual(proc.returncode,0,proc.stderr)
         self.assertEqual(json.loads(self.details.read_text())["history_files"],0)
+        card_help = sp.run([self.launcher, "launcher-check", "--help"],
+                           capture_output=True, text=True, timeout=5)
+        self.assertEqual(card_help.returncode, 0, card_help.stderr)
+        self.assertIn("--html", card_help.stdout)
+        self.assertIn("--json", card_help.stdout)
 
     def test_does_not_replace_other_program(self):
         self.launcher.parent.mkdir(parents=True)

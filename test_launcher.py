@@ -49,7 +49,11 @@ class LauncherTest(unittest.TestCase):
         self.command.write_bytes(b'''#!/bin/sh
 set -eu
 if [ "$1" = --help ]; then
-    printf 'launcher-check setup-prompt benchmark run\\n'
+    printf 'launcher-check setup-prompt credentials credential-probe benchmark run\\n'
+    exit 0
+fi
+if [ "$1" = launcher-check ] && [ "${2:-}" = --help ]; then
+    printf '%s\\n' '--html --details --inventory --json --quiet'
     exit 0
 fi
 if [ "$1" = launcher-check ] && [ "${2:-}" = --quiet ]; then
@@ -58,6 +62,11 @@ else
     printf '%s\\n' "$1" >> "$HOME/calls"
 fi
 case "$1" in
+credentials)
+    shift
+    printf '%s\\n' "$@" > "$HOME/credential-arguments"
+    [ ! -f "$HOME/fail-credentials" ] || exit 5
+    ;;
 launcher-check)
     shift
     if [ "$1" = --quiet ]; then
@@ -66,6 +75,8 @@ launcher-check)
         [ ! -f "$HOME/invalid-selection" ] || exit 1
     else
         printf '%s\\n' "$1" > "$HOME/checked-config"
+        printf '%s\\n' "$@" > "$HOME/card-arguments"
+        [ ! -f "$HOME/fail-card-export" ] || exit 2
         if grep -q -e CHANGE_ -e broken "$1"; then
             printf 'Configuration needs repair.\\n'
             exit 1
@@ -145,7 +156,7 @@ exec /bin/sh "$@"
         self.config.unlink()
         stdout = self.launch(input_text="yes\n")
         self.assert_handoff(stdout)
-        self.assertEqual(self.calls(), ["setup-prompt"])
+        self.assertEqual(self.calls(), ["credentials", "setup-prompt"])
         self.assertFalse(self.config.exists())
         self.assertFalse(self.config.with_suffix(".discovery.json").exists())
         self.assertEqual(self.setup_args(), ["--out", shell_path(self.config),
@@ -167,7 +178,7 @@ exec /bin/sh "$@"
         self.config.write_text(draft)
         stdout = self.launch(input_text="sì\n")
         self.assert_handoff(stdout)
-        self.assertEqual(self.calls(), ["launcher-check", "setup-prompt"])
+        self.assertEqual(self.calls(), ["credentials", "launcher-check", "setup-prompt"])
         self.assertEqual(self.config.read_text(), draft)
         self.assertLess(stdout.index("Configuration needs repair"), stdout.index("[y/N] >"))
 
@@ -176,24 +187,65 @@ exec /bin/sh "$@"
         report = self.config.with_suffix(".discovery.json")
         report.write_text('{"old": true}')
         stdout = self.launch(input_text="no\n")
-        self.assertEqual(self.calls(), ["launcher-check"])
+        self.assertEqual(self.calls(), ["credentials", "launcher-check"])
         self.assertNotIn("BEGIN SMOA SETUP PROMPT", stdout)
         self.assertEqual(self.config.read_text(), '{broken JSON')
         self.assertEqual(report.read_text(), '{"old": true}')
         self.assertFalse((self.home / ".local/share/smoa/launcher-runs").exists())
 
+    def test_launcher_requests_an_adjacent_html_card_without_opening_a_browser(self):
+        self.launch()
+        self.assertEqual((self.home / "card-arguments").read_text().splitlines(),
+                         [shell_path(self.config), "--html", shell_path(self.config) + ".card.html"])
+
+    def test_credentials_receive_exact_config_and_repository_before_validation(self):
+        project = self.home / "project with spaces"
+        project.mkdir()
+        target = project / "custom config.json"
+        target.write_text('{}\n')
+        self.launch("custom config.json", cwd=project)
+        args = (self.home / "credential-arguments").read_text().splitlines()
+        self.assertEqual(args[::2], ["--config", "--repo"])
+        self.assertEqual(native_path(args[1]), target)
+        self.assertEqual(native_path(args[3]), project)
+        self.assertEqual(self.calls()[:2], ["credentials", "launcher-check"])
+
+    def test_failed_credentials_stop_before_handoff_validation_or_inference(self):
+        (self.home / "fail-credentials").touch()
+        for state in ("valid", "invalid", "missing"):
+            with self.subTest(state=state):
+                self.log.unlink(missing_ok=True)
+                if state == "missing":
+                    self.config.unlink()
+                else:
+                    self.config.write_text('{}' if state == "valid" else '{broken JSON')
+                before = self.config.read_bytes() if self.config.exists() else None
+                output = self.launch(input_text="yes\n", success=False)
+                self.assertEqual(self.calls(), ["credentials"])
+                self.assertNotIn("BEGIN SMOA SETUP PROMPT", output)
+                self.assertNotIn("Initial prompt", output)
+                self.assertFalse((self.home / ".local/share/smoa/launcher-runs").exists())
+                self.assertEqual(self.config.read_bytes() if self.config.exists() else None, before)
+
+    def test_card_export_failure_does_not_trigger_a_setup_interview_or_inference(self):
+        (self.home / "fail-card-export").touch()
+        output = self.launch(success=False)
+        self.assertEqual(self.calls(), ["credentials", "launcher-check"])
+        self.assertNotIn("[y/N]", output)
+        self.assertNotIn("Initial prompt", output)
+
     def test_repeat_unfinished_setup_offers_one_handoff_each_time(self):
         self.config.write_text('{"model": "CHANGE_MODEL"}')
         self.assert_handoff(self.launch(input_text="yes\n"))
         self.assert_handoff(self.launch(input_text="yes\n"))
-        self.assertEqual(self.calls(), ["launcher-check", "setup-prompt"] * 2)
+        self.assertEqual(self.calls(), ["credentials", "launcher-check", "setup-prompt"] * 2)
 
     def test_rerun_after_assistant_finishes_validates_then_shows_card_and_runs(self):
         self.config.unlink()
         self.assert_handoff(self.launch(input_text="yes\n"))
         self.config.write_text('{"cycles": 2}\n')
         stdout = self.launch()
-        self.assertEqual(self.calls(), ["setup-prompt", "launcher-check", "benchmark", "run"])
+        self.assertEqual(self.calls(), ["credentials", "setup-prompt", "credentials", "launcher-check", "benchmark", "run"])
         self.assertIn("suggested I-P-M roles", stdout)
         self.assertNotIn("[y/N] >", stdout)
         self.assertLess(stdout.index("suggested I-P-M roles"), stdout.index("Initial prompt >"))
@@ -214,8 +266,8 @@ exec /bin/sh "$@"
     def test_first_launch_then_reuse_validates_source_and_saved_selection(self):
         self.assertIn("first launch", self.launch())
         self.assertIn("welcome back", self.launch())
-        self.assertEqual(self.calls(), ["launcher-check", "benchmark", "run",
-                                      "launcher-check", "launcher-check-selected", "run"])
+        self.assertEqual(self.calls(), ["credentials", "launcher-check", "benchmark", "run",
+                                      "credentials", "launcher-check", "launcher-check-selected", "run"])
         self.assertEqual((self.home / "received-prompt").read_text(), "Fix the bug\n")
         selected = Path(str(self.config) + ".launcher-selected").read_text().strip()
         self.assertEqual((self.home / "selected-check-arguments").read_text().splitlines(),
@@ -226,27 +278,27 @@ exec /bin/sh "$@"
         self.config.write_text('{"cycles": 3}\n')
         self.assertIn("configuration changed", self.launch())
         self.assertIn("recalibration requested", self.launch("--recalibrate"))
-        self.assertEqual(self.calls(), ["launcher-check", "benchmark", "run"] * 3)
+        self.assertEqual(self.calls(), ["credentials", "launcher-check", "benchmark", "run"] * 3)
 
     def test_missing_selected_file_restarts_setup(self):
         self.launch()
         selected = Path(str(self.config) + ".launcher-selected").read_text().strip()
         native_path(selected).unlink()
         self.assertIn("saved setup missing", self.launch())
-        self.assertEqual(self.calls(), ["launcher-check", "benchmark", "run"] * 2)
+        self.assertEqual(self.calls(), ["credentials", "launcher-check", "benchmark", "run"] * 2)
 
     def test_invalid_selected_file_does_not_run_without_recalibration(self):
         self.launch()
         (self.home / "invalid-selection").touch()
         self.assertIn("saved setup missing or invalid", self.launch())
-        self.assertEqual(self.calls(), ["launcher-check", "benchmark", "run",
-                                      "launcher-check", "launcher-check-selected", "benchmark", "run"])
+        self.assertEqual(self.calls(), ["credentials", "launcher-check", "benchmark", "run",
+                                      "credentials", "launcher-check", "launcher-check-selected", "benchmark", "run"])
 
     def test_unconfirmed_setup_is_not_saved(self):
         (self.home / "unconfirmed").touch()
         self.launch(success=False)
         self.assertFalse(Path(str(self.config) + ".launcher-selected").exists())
-        self.assertEqual(self.calls(), ["launcher-check", "benchmark"])
+        self.assertEqual(self.calls(), ["credentials", "launcher-check", "benchmark"])
 
     def test_failed_recalibration_preserves_previous_selection(self):
         self.launch()
@@ -256,8 +308,8 @@ exec /bin/sh "$@"
         self.launch("--recalibrate", success=False)
         self.assertEqual(marker.read_bytes(), before)
         self.assertIn("welcome back", self.launch())
-        self.assertEqual(self.calls(), ["launcher-check", "benchmark", "run", "launcher-check", "benchmark",
-                                      "launcher-check", "launcher-check-selected", "run"])
+        self.assertEqual(self.calls(), ["credentials", "launcher-check", "benchmark", "run", "credentials", "launcher-check", "benchmark",
+                                      "credentials", "launcher-check", "launcher-check-selected", "run"])
 
     def test_custom_configuration_has_separate_selection(self):
         self.launch()
@@ -265,8 +317,8 @@ exec /bin/sh "$@"
         other.write_text('{}\n')
         self.assertIn("first launch", self.launch(shell_path(other)))
         self.assertIn("welcome back", self.launch())
-        self.assertEqual(self.calls(), ["launcher-check", "benchmark", "run"] * 2 +
-                         ["launcher-check", "launcher-check-selected", "run"])
+        self.assertEqual(self.calls(), ["credentials", "launcher-check", "benchmark", "run"] * 2 +
+                         ["credentials", "launcher-check", "launcher-check-selected", "run"])
 
     def test_checkout_uses_caller_python_and_bypasses_installed_copy(self):
         self.checkout()
@@ -278,20 +330,20 @@ exec /bin/sh "$@"
         wrong_python.chmod(0o700)
         self.command.write_bytes(b"#!/bin/sh\nexit 42\n")
         self.assertIn("SMoA source:", self.launch())
-        self.assertEqual(self.calls(), ["launcher-check", "benchmark", "run"])
+        self.assertEqual(self.calls(), ["credentials", "launcher-check", "benchmark", "run"])
 
     def test_configured_checkout_does_not_require_installed_launcher(self):
         self.checkout()
         self.command.unlink()
         self.launch()
-        self.assertEqual(self.calls(), ["launcher-check", "benchmark", "run"])
+        self.assertEqual(self.calls(), ["credentials", "launcher-check", "benchmark", "run"])
 
     def test_checkout_missing_config_hands_off_without_install_or_discovery(self):
         self.checkout()
         self.config.unlink()
         self.command.write_bytes(b"#!/bin/sh\nexit 42\n")
         self.assert_handoff(self.launch(input_text="yes\n"))
-        self.assertEqual(self.calls(), ["setup-prompt"])
+        self.assertEqual(self.calls(), ["credentials", "setup-prompt"])
         self.assertFalse(self.config.exists())
 
     def test_checkout_falls_back_to_uv_when_python_is_unusable(self):
@@ -313,7 +365,7 @@ fi
         self.launch()
         self.assertEqual((self.home / "uv-calls").read_text().splitlines(),
                          ["python install 3.14", "python find 3.14"])
-        self.assertEqual(self.calls(), ["launcher-check", "benchmark", "run"])
+        self.assertEqual(self.calls(), ["credentials", "launcher-check", "benchmark", "run"])
 
     def test_rediscovery_hands_off_same_target_and_preserves_selection(self):
         self.launch()
@@ -328,7 +380,7 @@ fi
         self.assertEqual(marker.read_bytes(), selection)
         self.assertEqual(self.setup_args()[1], shell_path(self.config))
         self.assertEqual(list(self.config.parent.glob("rediscovery.*")), [])
-        self.assertEqual(self.calls(), ["launcher-check", "benchmark", "run", "setup-prompt"])
+        self.assertEqual(self.calls(), ["credentials", "launcher-check", "benchmark", "run", "credentials", "setup-prompt"])
 
     def test_declined_rediscovery_is_immediate(self):
         self.command.unlink()
@@ -346,7 +398,7 @@ fi
         self.command.write_bytes(b"#!/bin/sh\nprintf 'old CLI help\\n'\n")
         self.config.unlink()
         self.assert_handoff(self.launch(input_text="yes\n"))
-        self.assertEqual(self.calls(), ["setup-prompt"])
+        self.assertEqual(self.calls(), ["credentials", "setup-prompt"])
         self.assertEqual(self.setup_args()[-1], shell_path(self.script))
         self.assertFalse(self.config.exists())
 
@@ -361,11 +413,30 @@ fi
         self.assertEqual(self.calls(), [])
         self.assertNotIn("BEGIN SMOA SETUP PROMPT", stdout)
 
+    def test_checkout_requires_both_credential_capabilities(self):
+        self.checkout()
+        source = self.script.with_name("smoa.py")
+        current = source.read_bytes()
+        for missing in (b" credentials", b" credential-probe"):
+            with self.subTest(missing=missing):
+                source.write_bytes(current.replace(missing, b"", 1))
+                self.launch(success=False)
+                self.assertEqual(self.calls(), [])
+
+    def test_installed_copy_without_credentials_uses_current_cached_source(self):
+        self.checkout()
+        cache = self.home / ".cache/smoa/launcher-source-v2"
+        cache.mkdir(parents=True)
+        self.script.with_name("smoa.py").rename(cache / "smoa.py")
+        self.command.write_bytes(self.command.read_bytes().replace(b" credentials", b"", 1))
+        self.assertIn("SMoA source:", self.launch())
+        self.assertEqual(self.calls(), ["credentials", "launcher-check", "benchmark", "run"])
+
     def test_prompt_generation_failure_never_changes_existing_config(self):
         self.config.write_text('{"model": "CHANGE_OLD"}')
         (self.home / "fail-prompt").touch()
         self.launch(input_text="yes\n", success=False)
-        self.assertEqual(self.calls(), ["launcher-check", "setup-prompt"])
+        self.assertEqual(self.calls(), ["credentials", "launcher-check", "setup-prompt"])
         self.assertEqual(self.config.read_text(), '{"model": "CHANGE_OLD"}')
 
 

@@ -6,6 +6,7 @@ import json
 import os
 from pathlib import Path
 import shlex
+import stat
 import subprocess
 import tempfile
 import unittest
@@ -162,19 +163,19 @@ class LauncherValidationTest(unittest.TestCase):
         self.assertEqual(status, 0, output)
         self.assertEqual(errors, "")
         for expected in ("Mac-test", "Apple test chip", "32.0 GiB", "CPU cores: 10",
-                         "GPU cores: 16", "Static validation passed", "provisional"):
+                         "GPU cores: 16", "Static validation passed", "Configured context"):
             self.assertIn(expected, output)
         for profile in self.cfg["profiles"].values():
             self.assertIn(profile["engine"], output)
             self.assertIn(profile["model"], output)
-            self.assertIn(profile["opencode_model"], output)
-        self.assertEqual(output.count("candidate for Investigation / Plan / Make; to calibrate"),
+            self.assertNotIn(profile["opencode_model"], output)
+        self.assertEqual(output.count("unassigned; to calibrate"),
                          len(self.cfg["profiles"]))
         self.assertNotIn("BEGIN SMOA SUPPORT PROMPT", output)
         self.assertNotIn("local-secret", output)
         self.assertEqual(self.fixture.cfg.read_bytes(), original)
 
-    def test_missing_or_malformed_config_and_report_produce_concise_repair_findings(self):
+    def test_missing_or_malformed_inputs_show_unavailable_card_without_hardware_probe(self):
         f = self.fixture
         originals = {f.cfg: f.cfg.read_bytes(), f.report: f.report.read_bytes()}
         for path, content in ((f.cfg, None), (f.cfg, b"invalid JSON"),
@@ -190,19 +191,25 @@ class LauncherValidationTest(unittest.TestCase):
                     status, output, errors = command("launcher-check", f.cfg)
                 self.assertEqual(status, 1)
                 self.assertEqual(errors, "")
-                self.assertIn("Configuration needs completion or repair", output)
-                self.assertIn("configuration.file" if path == f.cfg else "report.file", output)
+                self.assertIn("Setup unavailable", output)
+                self.assertIn("Use a new regular JSON object file", output)
                 self.assertNotIn("SUPPORT PROMPT", output)
                 self.assertNotIn("SETUP PROMPT", output)
-                self.assertLess(len(output.splitlines()), 8)
+                self.assertNotIn("Static validation passed", output)
 
     def test_a_stale_successful_report_does_not_hide_deleted_weights(self):
         selected = Path(self.report["profiles"]["D_M5N"]["selected"])
         selected.unlink()
-        with patch("calibration.machine", side_effect=AssertionError("Invalid setup has no card")):
-            status, output, errors = command("launcher-check", self.fixture.cfg)
+        with patch("calibration.machine", return_value=HOST) as hardware:
+            status, output, errors = command("launcher-check", self.fixture.cfg, "--json")
         self.assertEqual(status, 1)
         self.assertEqual(errors, "")
+        card = json.loads(output)
+        profile = next(row for row in card["profiles"] if row["alias"] == "D_M5N")
+        self.assertEqual(profile["state"], "blocked")
+        self.assertFalse(profile["weights"]["complete"])
+        self.assertIsNone(profile["weights"]["architecture"])
+        hardware.assert_called_once()
         self.assertIn("profiles.weights", output)
         self.assertNotIn("SUPPORT PROMPT", output)
 
@@ -211,7 +218,9 @@ class LauncherValidationTest(unittest.TestCase):
             with self.subTest(valid=valid):
                 if not valid:
                     self.fixture.report.unlink()
-                with patch("calibration.machine", side_effect=AssertionError("Quiet check collected hardware")):
+                with patch("calibration.machine", side_effect=AssertionError("Quiet check collected hardware")), \
+                        patch("launcher_setup.write_html_card", side_effect=AssertionError("Quiet check wrote HTML")), \
+                        patch("system_card.build_snapshot", side_effect=AssertionError("Quiet check built a card")):
                     status, output, errors = command("launcher-check", self.fixture.cfg, "--quiet")
                 self.assertEqual(status, 0 if valid else 1)
                 self.assertEqual(output, "")
@@ -241,6 +250,81 @@ class LauncherValidationTest(unittest.TestCase):
             self.assertNotIn(control, output)
         self.assertIn("saved assignments", output)
         self.assertEqual(cfg, before)
+
+    def test_json_and_html_share_one_fresh_snapshot_without_another_discovery(self):
+        weights = Path(self.report["profiles"]["X_I2M"]["selected"])
+        (weights / "config.json").write_text(json.dumps({
+            "model_type": "fresh-architecture", "quantization": {"bits": 6, "group_size": 64}}))
+        (weights / "model.safetensors").write_bytes(b"fresh-weight-content")
+        output_path = self.fixture.home / "system-card.html"
+        render = launcher_setup.system_card_html.render_html
+        scan = launcher_setup.setup_validation.model_inventory.scan
+        with patch("calibration.machine", return_value=HOST) as hardware, \
+                patch("launcher_setup.system_card_html.render_html", wraps=render) as html_render, \
+                patch("setup_validation.model_inventory.scan", wraps=scan) as observed, \
+                patch("discovery.discover", side_effect=AssertionError("Unexpected broad discovery")), \
+                patch("subprocess.Popen", side_effect=AssertionError("Unexpected inference or browser")), \
+                patch("socket.socket", side_effect=AssertionError("Unexpected network")), \
+                patch("history_hints.collect", side_effect=AssertionError("Unexpected history")):
+            status, output, errors = command("launcher-check", self.fixture.cfg, "--json", "--html", output_path)
+        self.assertEqual(status, 0, output)
+        card = json.loads(output)
+        hardware.assert_called_once()
+        html_render.assert_called_once_with(card)
+        self.assertEqual(observed.call_count, len({row["selected"] for row in self.report["profiles"].values()}))
+        fresh = next(row for row in card["profiles"] if row["alias"] == "X_I2M")
+        self.assertEqual(fresh["weights"]["source"], "current_validation")
+        self.assertEqual(fresh["weights"]["architecture"], "fresh-architecture")
+        self.assertEqual(fresh["weights"]["bytes"], len(b"fresh-weight-content"))
+        self.assertIn("6-bit", fresh["weights"]["quantization_label"])
+        html = output_path.read_text(encoding="utf-8")
+        self.assertIn("fresh-architecture", html)
+        self.assertIn(card["captured_at"], html)
+        self.assertIn("Offline system card:", errors)
+        self.assertNotIn("local-secret", output + errors + html)
+
+    def test_invalid_configuration_can_export_a_card_without_claiming_success(self):
+        weights = Path(self.report["profiles"]["D_M5N"]["selected"])
+        weights.unlink()
+        output_path = self.fixture.home / "incomplete.html"
+        with patch("calibration.machine", return_value=HOST):
+            status, output, errors = command("launcher-check", self.fixture.cfg, "--html", output_path)
+        self.assertEqual(status, 1, output)
+        self.assertEqual(errors, "")
+        self.assertTrue(output_path.is_file())
+        self.assertIn("Setup needs attention", output)
+        self.assertNotIn("Static validation passed", output)
+        self.assertIn("Setup needs attention", output_path.read_text(encoding="utf-8"))
+
+    def test_details_and_inventory_are_explicit_views_of_the_same_evidence(self):
+        with patch("calibration.machine", return_value=HOST):
+            status, output, errors = command("launcher-check", self.fixture.cfg, "--details", "--inventory")
+        self.assertEqual((status, errors), (0, ""))
+        self.assertIn("Executable:", output)
+        self.assertIn("Metadata file:", output)
+        self.assertIn("Route:", output)
+        self.assertIn("Unselected inventory", output)
+        self.assertIn("Gemma-4-4bit", output)
+
+    def test_quiet_rejects_all_display_and_export_options_before_work(self):
+        output_path = self.fixture.home / "should-not-exist.html"
+        for extra in (("--details",), ("--inventory",), ("--json",), ("--html", output_path)):
+            with self.subTest(extra=extra), \
+                    patch("setup_validation.load_and_validate", side_effect=AssertionError("Unexpected validation")), \
+                    patch("calibration.machine", side_effect=AssertionError("Unexpected hardware read")), \
+                    self.assertRaisesRegex(ValueError, "--quiet cannot"):
+                command("launcher-check", self.fixture.cfg, "--quiet", *extra)
+        self.assertFalse(output_path.exists())
+
+    def test_export_failure_preserves_json_stdout_and_returns_output_error(self):
+        output_path = self.fixture.home / "existing.html"
+        output_path.write_bytes(b"user-owned page")
+        with patch("calibration.machine", return_value=HOST):
+            status, output, errors = command("launcher-check", self.fixture.cfg, "--json", "--html", output_path)
+        self.assertEqual(status, 2)
+        self.assertTrue(json.loads(output)["status"]["valid"])
+        self.assertIn("Could not save the system card", errors)
+        self.assertEqual(output_path.read_bytes(), b"user-owned page")
 
     def test_json_discovery_writes_parseable_diagnostics_without_support_or_questions(self):
         alternate = self.fixture.home / "Local MLX/Inkling-2-Mini-4bit"
@@ -279,6 +363,72 @@ class LauncherValidationTest(unittest.TestCase):
             command("discover", "--json", "--assistant-setup", "--out", target)
         self.assertFalse(target.exists())
         self.assertFalse(target.with_suffix(".discovery.json").exists())
+
+
+class HtmlPublicationTest(unittest.TestCase):
+    def setUp(self):
+        tree = tempfile.TemporaryDirectory()
+        self.addCleanup(tree.cleanup)
+        self.root = Path(tree.name).resolve()
+
+    def test_new_and_existing_generated_card_are_published_privately(self):
+        path = self.root / "nested" / "card.html"
+        saved = launcher_setup.write_html_card(path, "<html>first</html>")
+        self.assertEqual(saved, path)
+        self.assertEqual(path.read_bytes(), launcher_setup._CARD_MARKER + b"<html>first</html>")
+        launcher_setup.write_html_card(path, "<html>updated</html>")
+        self.assertEqual(path.read_bytes(), launcher_setup._CARD_MARKER + b"<html>updated</html>")
+        if os.name == "posix":
+            self.assertEqual(stat.S_IMODE(path.stat().st_mode), 0o600)
+        self.assertFalse(list(path.parent.glob(".smoa-card-*.tmp")))
+
+    def test_unrelated_output_and_protected_inputs_are_not_replaced(self):
+        path = self.root / "existing.html"
+        path.write_bytes(b"unrelated HTML")
+        with self.assertRaisesRegex(ValueError, "not a generated"):
+            launcher_setup.write_html_card(path, "replacement")
+        self.assertEqual(path.read_bytes(), b"unrelated HTML")
+        path.write_bytes(launcher_setup._CARD_MARKER + b"protected input")
+        with self.assertRaisesRegex(ValueError, "configuration or report"):
+            launcher_setup.write_html_card(path, "replacement", protected=(path,))
+        self.assertTrue(path.read_bytes().endswith(b"protected input"))
+        with self.assertRaisesRegex(ValueError, "extension"):
+            launcher_setup.write_html_card(self.root / "config.json", "replacement")
+        self.assertFalse((self.root / "config.json").exists())
+
+    def test_protected_hardlink_cannot_be_overwritten(self):
+        source = self.root / "source.json"
+        source.write_bytes(launcher_setup._CARD_MARKER + b"configuration")
+        target = self.root / "linked.html"
+        try:
+            os.link(source, target)
+        except OSError as exc:
+            self.skipTest(f"Hardlinks unavailable: {exc}")
+        with self.assertRaisesRegex(ValueError, "configuration or report"):
+            launcher_setup.write_html_card(target, "replacement", protected=(source,))
+        self.assertEqual(target.read_bytes(), source.read_bytes())
+
+    def test_symlink_output_is_rejected_without_touching_target(self):
+        source = self.root / "source.html"
+        source.write_bytes(launcher_setup._CARD_MARKER + b"keep")
+        target = self.root / "link.html"
+        try:
+            target.symlink_to(source)
+        except OSError as exc:
+            self.skipTest(f"Symlinks unavailable: {exc}")
+        with self.assertRaisesRegex(ValueError, "symlink"):
+            launcher_setup.write_html_card(target, "replacement")
+        self.assertTrue(source.read_bytes().endswith(b"keep"))
+
+    def test_failed_replace_preserves_previous_card_and_removes_temporary(self):
+        path = self.root / "card.html"
+        launcher_setup.write_html_card(path, "first")
+        previous = path.read_bytes()
+        with patch("launcher_setup.os.replace", side_effect=OSError("Simulated replacement failure")), \
+                self.assertRaises(OSError):
+            launcher_setup.write_html_card(path, "second")
+        self.assertEqual(path.read_bytes(), previous)
+        self.assertFalse(list(self.root.glob(".smoa-card-*.tmp")))
 
 
 if __name__ == "__main__":

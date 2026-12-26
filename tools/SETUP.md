@@ -13,6 +13,34 @@ Run the arrays directly with stdin closed. No shell activation is necessary.
 | `validate-setup CANDIDATE --report REPORT --json` | Recheck files, executables, weights, routes and credential references; exit 0 means statically valid. |
 | `publish-setup CANDIDATE --report REPORT --out CONFIG --replace-existing` | Revalidate, preserve current files in numbered backups and publish the configuration/report pair. |
 | `launcher-check CONFIG` | Validate a saved pair and display hardware, models, engines and candidate I/P/M roles. Starts no inference. |
+| `credentials --config CONFIG --repo PROJECT` | Terminal-only selection of documented defaults or hidden personal-key input into native macOS Keychain. Runs before the assistant handoff. Never run this interactive command through chat tools. |
+| `credential-probe --engine ENGINE --port PORT --default` | Bounded GET checks of an already running loopback service using its documented public client value. Use `--key-env NAME` instead for a Keychain/environment reference. No service lifecycle or inference. |
+
+Personal keys are resolved by SMoA from the environment or native macOS Keychain,
+including OpenCode `{env:NAME}` references. Never ask for key values or permanent
+shell exports in chat. Read `credential_choices` when present: its public defaults
+are explicitly selected, scoped to engine/port and recorded without secrets.
+Only `verified` proves past successful API access; `unverified` means the service
+was offline. Recheck a known active endpoint without stopping the assistant's server.
+No health-only result proves authentication. A selected offline default may be
+carried into a template as `auth_default`, clearly noting that runtime access is
+unverified; do not turn a rejected response into a successful choice.
+
+Public values: Unsloth `not-needed` requires keyless **full** access (the default
+policy is off); oMLX `omlx` applies to an open local server; DwarfStar `dsv4-local`
+is just a client placeholder. DFlash uses its host engine's authentication.
+The terminal shows source URLs and conditions. Bind `auth_default` to the exact
+selected route; otherwise keep `key_env`/`opencode_auth` references. SMoA supplies
+keys to each subprocess in memory and does not export them into the parent shell.
+Existing plaintext provider/settings files and backups are not automatically
+migrated or erased. Static setup validation is separate from these live GET checks.
+
+`launcher-check` also displays incomplete profiles and their blockers. Use
+`--details` for paths/routes and `--inventory` for unselected saved entries.
+`--html PATH.html` saves a self-contained offline card from the same snapshot;
+`--json` prints that snapshot. These views reuse the current selected-file
+validation without repeating discovery. Unknown metadata is not evidence that
+weights are absent. Exit `1` means setup issues; exit `2` means an export error.
 
 For focused discovery, pass known directories with `--models PATH`, executable
 paths with `--bin SERVICE=PATH`, and OpenCode configuration paths with
@@ -21,6 +49,17 @@ paths with `--bin SERVICE=PATH`, and OpenCode configuration paths with
 command with `--check COMMAND`. Each check is parsed into arguments, without
 a shell; do not use pipes or redirects. Read `discover --help` only when an option
 is unclear. Read other documentation only for a specific unresolved issue.
+
+If DwarfStar's executable is unresolved, use repeatable `--engine-dir PATH`
+with a known installation directory. These explicit roots replace the fallback
+home search, not PATH lookup or explicit `--bin` choices. They can be anywhere
+accessible, including outside home; no directory name such as `AI` is assumed.
+An explicitly supplied directory link is resolved once, while internal links
+cannot broaden the scan outside its root. The report distinguishes executable
+candidates, matching files without execute permission and incomplete searches.
+Inspect the reported limit/cause instead of treating a truncated scan as absence.
+Locate `ds4-server` separately from large GGUF weights; disk-usage tools are not
+required for this metadata-only lookup and nothing found is executed.
 
 Start with summary output. It includes totals and omitted-item counts so a
 bounded view cannot be mistaken for a complete inventory. Read only the needed

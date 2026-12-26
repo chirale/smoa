@@ -15,6 +15,7 @@ import smoa
 
 class DiscoveryTest(unittest.TestCase):
     def setUp(self):
+        self.enterContext(patch("credential_store.read", return_value=None))
         tree=tempfile.TemporaryDirectory()
         self.addCleanup(tree.cleanup)
         home=self.home=Path(tree.name).resolve()

@@ -225,6 +225,7 @@ __marimo__/
 # SMoA local files
 mac.json
 *.discovery.json
+*.credentials.json
 *.calibration.json
 calibration.json
 calibration-reference.json
@@ -238,5 +239,6 @@ selected-config.json
 *.assistant-candidate-*.json
 *.assistant-template-*.json
 *.launcher-selected
+*.card.html
 prova-ipm/
 ipm-demo/

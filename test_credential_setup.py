@@ -1,0 +1,296 @@
+"""Synthetic credential sources, terminal answers, probes and Keychain."""
+import argparse
+import io
+import json
+import os
+from pathlib import Path
+import tempfile
+import unittest
+from unittest.mock import patch
+
+import credential_probe
+import credential_setup
+
+
+class CredentialSetupTest(unittest.TestCase):
+    def setUp(self):
+        self.root = Path(self.enterContext(tempfile.TemporaryDirectory())).resolve()
+        self.enterContext(patch("credential_setup.sys.platform", "darwin"))
+        self.enterContext(patch("credential_setup.sys.stdin.isatty", return_value=True))
+        self.stderr = self.enterContext(patch("credential_setup.sys.stderr", io.StringIO()))
+        self.enterContext(patch.object(self.stderr, "isatty", return_value=True))
+        self.enterContext(patch("pathlib.Path.home", return_value=self.root))
+        self.enterContext(patch.dict(os.environ, {}, clear=True))
+        self.enterContext(patch("credential_setup.shutil.which", return_value=None))
+        self.store = {}
+        self.read = self.enterContext(patch("credential_setup.credential_store.read", side_effect=self.store.get))
+        self.write = self.enterContext(patch("credential_setup.credential_store.write", side_effect=self.store.__setitem__))
+        self.prompt = self.enterContext(patch("credential_setup.credential_store.prompt", side_effect=self.save_prompt))
+        self.probe = self.enterContext(patch("credential_probe.probe", return_value={"state": "verified"}))
+        self.answer = self.enterContext(patch("builtins.input", return_value="2"))
+        self.cfg = self.root / "mac.json"
+        self.provider = self.root / ".config/opencode/opencode.json"
+        self.provider.parent.mkdir(parents=True)
+        self.args = argparse.Namespace(config=self.cfg, repo=self.root, set_name=None)
+
+    def save_prompt(self, name):
+        self.store[name] = "synthetic-input-secret"
+        return True
+
+    def configure(self, engine="unsloth", **extra):
+        profile = dict(engine=engine, port=8888, opencode_model=f"{engine}/coder", **extra)
+        self.cfg.write_text(json.dumps({"profiles": {"selected": profile}}))
+        return profile
+
+    def route(self, engine="unsloth", value="synthetic-provider-secret", port=8888):
+        options = dict(baseURL=f"http://127.0.0.1:{port}/v1")
+        if value is not None:
+            options["apiKey"] = value
+        self.provider.write_text(json.dumps({"provider": {engine: {
+            "options": options, "models": {"coder": {}}}}}))
+
+    def run_setup(self):
+        self.assertEqual(credential_setup.main(self.args), 0)
+        for secret in ("synthetic-input-secret", "synthetic-provider-secret", "synthetic-settings-secret"):
+            self.assertNotIn(secret, self.stderr.getvalue())
+
+    def test_existing_keychain_never_prompts(self):
+        self.configure()
+        self.store["UNSLOTH_API_KEY"] = "saved-secret"
+        self.run_setup()
+        self.prompt.assert_not_called()
+        self.answer.assert_not_called()
+        self.write.assert_not_called()
+
+    def test_missing_unsloth_offers_full_access_key_and_documented_default(self):
+        self.configure()
+        self.run_setup()
+        self.prompt.assert_called_once_with("UNSLOTH_API_KEY")
+        self.assertIn("full access", self.stderr.getvalue())
+        self.assertIn("not-needed", self.stderr.getvalue())
+
+    def test_skipped_required_key_stops(self):
+        self.configure()
+        self.prompt.side_effect = None
+        self.prompt.return_value = False
+        with self.assertRaisesRegex(ValueError, "required API key"):
+            credential_setup.main(self.args)
+
+    def test_first_run_without_config_uses_known_installed_unsloth(self):
+        self.args.config = None
+        with patch("credential_setup.shutil.which", side_effect=lambda n: "/bin/unsloth" if n == "unsloth" else None):
+            self.run_setup()
+        self.prompt.assert_called_once_with("UNSLOTH_API_KEY")
+
+    def test_selected_dwarfstar_does_not_prompt_for_installed_unsloth(self):
+        self.configure("dwarfstar")
+        with patch("credential_setup.shutil.which", return_value="/bin/unsloth"):
+            self.run_setup()
+        self.prompt.assert_not_called()
+        self.read.assert_not_called()
+
+    def test_omlx_without_auth_offers_documented_public_default(self):
+        self.configure("omlx")
+        self.route("omlx", value=None)
+        self.answer.return_value = "1"
+        self.run_setup()
+        self.prompt.assert_not_called()
+        self.probe.assert_called_once_with("omlx", 8888, "omlx")
+        self.assertIn("default 'omlx'", self.stderr.getvalue())
+        self.assertIn(credential_probe.SOURCES["omlx"], self.stderr.getvalue())
+
+    def test_explicit_omlx_variable_still_requires_choice(self):
+        self.configure("omlx", key_env="OMLX_API_KEY")
+        self.run_setup()
+        self.prompt.assert_called_once_with("OMLX_API_KEY")
+
+    def test_provider_key_is_copied_only_after_local_confirmation(self):
+        self.configure()
+        self.route()
+        before = self.provider.read_bytes()
+        self.answer.return_value = "3"
+        self.run_setup()
+        self.write.assert_called_once_with("UNSLOTH_API_KEY", "synthetic-provider-secret")
+        self.assertEqual(self.provider.read_bytes(), before)
+        self.assertIn("original source", self.stderr.getvalue())
+        self.assertIn("{env:UNSLOTH_API_KEY}", self.stderr.getvalue())
+        self.prompt.assert_not_called()
+
+    def test_cancel_stops_without_writing(self):
+        self.configure()
+        self.route()
+        self.answer.return_value = ""
+        with self.assertRaisesRegex(ValueError, "cancelled"):
+            credential_setup.main(self.args)
+        self.write.assert_not_called()
+
+    def test_exact_provider_variable_is_requested(self):
+        self.configure()
+        self.route(value="{env:ACTUAL_KEY}")
+        self.run_setup()
+        self.prompt.assert_called_once_with("ACTUAL_KEY")
+
+    def test_other_port_credential_is_never_copied(self):
+        self.configure()
+        self.route(port=8999)
+        self.run_setup()
+        self.write.assert_not_called()
+        self.prompt.assert_called_once_with("UNSLOTH_API_KEY")
+
+    def test_omlx_settings_key_is_offered_without_modification(self):
+        self.configure("omlx")
+        settings = self.root / ".omlx/settings.json"
+        settings.parent.mkdir()
+        settings.write_text(json.dumps({"auth": {"api_key": "synthetic-settings-secret"}}))
+        before = settings.read_bytes()
+        self.answer.return_value = "3"
+        self.run_setup()
+        self.write.assert_called_once_with("OMLX_API_KEY", "synthetic-settings-secret")
+        self.assertEqual(settings.read_bytes(), before)
+
+    def test_bad_settings_error_does_not_echo_content(self):
+        self.configure("omlx")
+        settings = self.root / ".omlx/settings.json"
+        settings.parent.mkdir()
+        settings.write_text('{"synthetic-settings-secret": broken')
+        with self.assertRaisesRegex(ValueError, "oMLX authentication") as error:
+            credential_setup.main(self.args)
+        self.assertNotIn("synthetic-settings-secret", str(error.exception))
+
+    def test_noninteractive_command_rejects_before_reading_keychain(self):
+        with patch("credential_setup.sys.stdin.isatty", return_value=False), self.assertRaisesRegex(ValueError, "interactive terminal"):
+            credential_setup.main(self.args)
+        self.read.assert_not_called()
+
+    def test_explicit_set_rotates_without_inspecting_sources(self):
+        self.args.set_name = "CUSTOM_KEY"
+        self.store["CUSTOM_KEY"] = "previous-secret"
+        self.run_setup()
+        self.prompt.assert_called_once_with("CUSTOM_KEY")
+        self.read.assert_not_called()
+
+    def test_other_platform_is_rejected(self):
+        with patch("credential_setup.sys.platform", "win32"), self.assertRaisesRegex(ValueError, "native macOS"):
+            credential_setup.main(self.args)
+        self.read.assert_not_called()
+
+    def test_default_requires_successful_read_only_probe_and_is_public_only(self):
+        self.configure()
+        self.route(value="not-needed")
+        self.answer.return_value = "1"
+        self.run_setup()
+        self.probe.assert_called_once_with("unsloth", 8888, "not-needed")
+        self.assertEqual(credential_setup.read_defaults(self.cfg), [
+            dict(engine="unsloth", port=8888, default="not-needed", state="verified")])
+        self.prompt.assert_not_called()
+        self.write.assert_not_called()
+
+    def test_rejected_default_is_not_saved(self):
+        self.configure()
+        self.answer.return_value = "1"
+        self.probe.return_value = {"state": "rejected", "untrusted": "synthetic-response-secret"}
+        with self.assertRaisesRegex(ValueError, "rejected") as error:
+            credential_setup.main(self.args)
+        self.assertNotIn("synthetic-response-secret", str(error.exception))
+        self.assertFalse(self.cfg.with_suffix(".credentials.json").exists())
+
+    def test_offline_default_is_saved_as_explicit_unverified_choice(self):
+        self.configure()
+        self.answer.return_value = "1"
+        self.probe.return_value = {"state": "offline"}
+        self.run_setup()
+        self.assertEqual(credential_setup.read_defaults(self.cfg), [
+            dict(engine="unsloth", port=8888, default="not-needed", state="unverified")])
+        self.assertNotIn("default verified", self.stderr.getvalue())
+        self.prompt.assert_not_called()
+
+    def test_unverified_saved_choice_is_rechecked_without_prompt(self):
+        self.configure()
+        self.answer.return_value = "1"
+        self.probe.return_value = {"state": "offline"}
+        self.run_setup()
+        self.answer.reset_mock()
+        self.probe.return_value = {"state": "verified"}
+        self.run_setup()
+        self.answer.assert_not_called()
+        self.assertEqual(credential_setup.read_defaults(self.cfg)[0]["state"], "verified")
+
+    def test_explicit_config_default_can_remain_offline(self):
+        self.configure(auth_default="not-needed")
+        self.probe.return_value = {"state": "offline"}
+        self.run_setup()
+        self.answer.assert_not_called()
+        self.prompt.assert_not_called()
+        self.assertEqual(credential_setup.read_defaults(self.cfg)[0]["state"], "unverified")
+
+    def test_unsupported_response_still_blocks_default_choice(self):
+        self.configure()
+        self.answer.return_value = "1"
+        self.probe.return_value = {"state": "unsupported_response"}
+        with self.assertRaisesRegex(ValueError, "unsupported_response"):
+            credential_setup.main(self.args)
+        self.assertFalse(self.cfg.with_suffix(".credentials.json").exists())
+
+    def test_explicit_config_default_is_verified_without_requesting_a_key(self):
+        self.configure(auth_default="not-needed")
+        self.store["UNSLOTH_API_KEY"] = "old-personal-key"
+        self.run_setup()
+        self.probe.assert_called_once_with("unsloth", 8888, "not-needed")
+        self.answer.assert_not_called()
+        self.read.assert_not_called()
+
+    def test_invalid_config_default_never_echoes_value(self):
+        self.configure(auth_default="private-value")
+        with self.assertRaisesRegex(ValueError, "unsupported") as error:
+            credential_setup.main(self.args)
+        self.assertNotIn("private-value", str(error.exception))
+
+    def test_verified_choice_is_reused_for_exact_engine_and_port(self):
+        self.configure()
+        self.answer.return_value = "1"
+        self.run_setup()
+        self.answer.reset_mock()
+        self.probe.reset_mock()
+        self.run_setup()
+        self.answer.assert_not_called()
+        self.probe.assert_not_called()
+
+    def test_public_choices_reject_secret_or_unknown_fields(self):
+        self.cfg.with_suffix(".credentials.json").write_text(json.dumps({
+            "schema": "smoa-credential-defaults-v1", "defaults": [{
+                "engine": "unsloth", "port": 8888, "default": "private-value", "state": "verified"}]}))
+        with self.assertRaisesRegex(ValueError, "public credential choices") as error:
+            credential_setup.read_defaults(self.cfg)
+        self.assertNotIn("private-value", str(error.exception))
+
+    def test_public_choices_allow_symlinked_parent_directory(self):
+        # Emulate /var -> /private/var without requiring symlink privileges on
+        # Windows-hosted test runtimes, some of which copy instead of linking.
+        folder = self.root / "config-folder"
+        folder.mkdir()
+        config = folder / "mac.json"
+        rows = [dict(engine="omlx", port=8000, default="omlx", state="unverified")]
+        with patch.object(Path, "is_symlink", lambda path: path == folder):
+            credential_setup._write_defaults(config, rows)
+        self.assertEqual(credential_setup.read_defaults(config), rows)
+        self.assertTrue((folder / "mac.credentials.json").is_file())
+
+    def test_public_choices_reject_destination_symlink(self):
+        link = self.cfg.with_suffix(".credentials.json")
+        link.write_text("unrelated content")
+        rows = [dict(engine="omlx", port=8000, default="omlx", state="unverified")]
+        with patch.object(Path, "is_symlink", lambda path: path == link), \
+                self.assertRaisesRegex(ValueError, "direct regular-file path"):
+            credential_setup._write_defaults(self.cfg, rows)
+        self.assertEqual(link.read_text(), "unrelated content")
+
+    def test_command_arguments(self):
+        parser = argparse.ArgumentParser()
+        credential_setup.add_command(parser.add_subparsers(dest="mode"))
+        result = parser.parse_args(["credentials", "--set", "CUSTOM_KEY"])
+        self.assertEqual(result.set_name, "CUSTOM_KEY")
+        self.assertIsNone(result.config)
+
+
+if __name__ == "__main__":
+    unittest.main()

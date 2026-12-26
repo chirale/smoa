@@ -100,13 +100,22 @@ class SetupPromptTest(unittest.TestCase):
 
     def test_context_is_bounded_and_starts_with_only_the_quick_reference(self):
         prompt, instructions, data, args = self.render()
-        self.assertLess(len(instructions), 5500)
-        self.assertLess(len(prompt), 10500)
+        self.assertLess(len(instructions), 6200)
+        self.assertLess(len(prompt), 11500)
         self.assertEqual(data["documentation"], [str(args["source"].parent / "tools" / "SETUP.md")])
         self.assertIn("Do not read the full README", instructions)
         self.assertIn("Run machine_argv and inventory_argv once", instructions)
         self.assertIn("do not repeat broad inventories, history or documentation", instructions)
         self.assertIn("inspect only needed entries in saved reports", instructions)
+
+    def test_keychain_defaults_and_read_only_probes_are_explicit(self):
+        _, instructions, data, args = self.render()
+        self.assertEqual(data["credential_choices"], str(args["target"].with_suffix(".credentials.json")))
+        self.assertEqual(data["credential_probe_base_argv"][-1], "credential-probe")
+        self.assertIn("never request key values or shell exports in chat", instructions)
+        self.assertIn("GET only, no inference/start/stop", instructions)
+        self.assertIn("Only state=verified proves access", instructions)
+        self.assertIn("auth_default", instructions)
 
     def test_unconfigured_commands_and_captured_paths_are_included_as_literal_data(self):
         paths = ["/custom bin/$(literal)", "/another 'bin'"]

@@ -13,7 +13,7 @@ import setup_scaffold
 import setup_validation
 
 
-_LIMIT = 1024 * 1024
+_LIMIT = 8 * 1024 * 1024
 
 
 class _PublicationError(ValueError):
@@ -64,15 +64,15 @@ def _paths(config, report, target):
 def _snapshot(path):
     before = path.lstat()
     if not stat.S_ISREG(before.st_mode) or before.st_size > _LIMIT:
-        raise _PublicationError("publication.scaffold", "Only a bounded regular launcher-generated scaffold can be replaced.")
+        raise _PublicationError("publication.destination", "Only bounded regular configuration files can be backed up or replaced.")
     fd = os.open(path, os.O_RDONLY | os.O_NONBLOCK | getattr(os, "O_NOFOLLOW", 0))
     with os.fdopen(fd, "rb") as file:
         if _identity(os.fstat(file.fileno())) != _identity(before):
-            raise _PublicationError("publication.changed", "The scaffold changed while being read. Retry after reviewing the files.")
+            raise _PublicationError("publication.changed", "The configuration changed while being read. Retry after reviewing the files.")
         raw = file.read(_LIMIT + 1)
         after = os.fstat(file.fileno())
     if len(raw) > _LIMIT or _identity(after) != _identity(before):
-        raise _PublicationError("publication.changed", "The scaffold changed while being read. Retry after reviewing the files.")
+        raise _PublicationError("publication.changed", "The configuration changed while being read. Retry after reviewing the files.")
     _require_same(path, _identity(before))
     return raw, _identity(before)
 
@@ -128,6 +128,63 @@ def _remove_owned(path, token, *, unchanged=False):
         pass  # Keep a private artifact rather than risk deleting another file.
 
 
+def _numbered_backup(path, raw):
+    """Publish exact private bytes at the first unused Linux-style backup name."""
+    temporary, identity = _private_file(path.parent, "." + path.name + ".backup-", ".tmp", raw)
+    try:
+        number = 0
+        while True:
+            suffix = ".bck" if number == 0 else f".{number}.bck"
+            backup = path.with_name(path.name + suffix)
+            try:
+                os.link(temporary, backup)
+            except FileExistsError:
+                number += 1
+                continue
+            current = _current(backup)
+            if current is None or current[:2] != identity[:2]:
+                raise _PublicationError("publication.changed", "A backup changed during creation. Review the backup files before continuing.")
+            return backup
+    finally:
+        _remove_owned(temporary, identity)
+
+
+def _backup_targets(config_path):
+    target = Path(config_path).expanduser().absolute()
+    details = target.with_name(target.stem + ".discovery.json")
+    seen = set()
+    for path in (target, details):
+        if any(part.is_symlink() for part in (path, *path.parents)):
+            raise _PublicationError("publication.paths", "Use direct regular-file paths, without symlink components.")
+        identity = _current(path)
+        if identity is not None:
+            if not stat.S_ISREG(identity[2]) or identity[:2] in seen:
+                raise _PublicationError("publication.paths", "Configuration and report must be distinct regular files.")
+            seen.add(identity[:2])
+    return target, details
+
+
+def backup(config_path):
+    """Back up existing config/report bytes before the assistant inspects setup."""
+    backups = {}
+    try:
+        target, details = _backup_targets(config_path)
+        identities = {path: _current(path) for path in (target, details)}
+        originals = {path: _snapshot(path) for path, identity in identities.items() if identity is not None}
+        for path, (raw, _) in originals.items():
+            for guarded, identity in identities.items():
+                _require_same(guarded, identity)
+            backups["configuration" if path == target else "report"] = str(_numbered_backup(path, raw))
+        for guarded, identity in identities.items():
+            _require_same(guarded, identity)
+        return {"valid": True, "backed_up": True, "backups": backups,
+                "target": str(target), "report": str(details)}
+    except (_PublicationError, OSError, ValueError, UnicodeError, RecursionError, RuntimeError) as exc:
+        result = _failure(exc.field, exc.action) if isinstance(exc, _PublicationError) else _failure(
+            "publication.io", "Backup did not complete. Review preserved backups and retry before changing the configuration.", issue="runtime_failure")
+        return {**result, "backed_up": False, "backups": backups}
+
+
 def _failure(field, action, previous=None, issue="config_invalid"):
     result = dict(previous or {})
     issues = set(result.get("issues", [])) | {issue}
@@ -139,8 +196,8 @@ def _failure(field, action, previous=None, issue="config_invalid"):
     return result
 
 
-def publish(config_path, report_path, target_path, *, replace_scaffold=False):
-    """Freshly validate, then publish a new pair or replace only our scaffold."""
+def publish(config_path, report_path, target_path, *, replace_scaffold=False, replace_existing=False):
+    """Freshly validate and publish, backing up every explicitly replaced file."""
     temporaries, backups, created, installed = [], {}, {}, {}
     originals = {}
     result = None
@@ -152,11 +209,15 @@ def publish(config_path, report_path, target_path, *, replace_scaffold=False):
             return {**result, "published": False}
         for path, identity in source_identities.items():
             _require_same(path, identity)
-        existing = [_current(path) is not None for path in (target, details)]
+        destinations = {path: _current(path) for path in (target, details)}
+        existing = [identity is not None for identity in destinations.values()]
         if any(existing):
-            if not replace_scaffold or not all(existing):
-                raise _PublicationError("publication.destination", "An output file already exists. Choose a new output name, or replace only a complete launcher-generated scaffold pair.")
-            originals = _scaffold(target, details)
+            if replace_existing:
+                originals = {path: _snapshot(path) for path, identity in destinations.items() if identity is not None}
+            elif replace_scaffold and all(existing):
+                originals = _scaffold(target, details)
+            else:
+                raise _PublicationError("publication.destination", "An output file already exists. Choose a new output name, or explicitly authorize backed-up replacement with --replace-existing (--replace-scaffold only replaces a marked scaffold pair).")
         target.parent.mkdir(parents=True, mode=0o700, exist_ok=True)
         payloads = {details: (json.dumps(data, ensure_ascii=False, indent=2) + "\n").encode("utf-8"),
                     target: (json.dumps(cfg, ensure_ascii=False, indent=2) + "\n").encode("utf-8")}
@@ -167,15 +228,14 @@ def publish(config_path, report_path, target_path, *, replace_scaffold=False):
             staged[path] = (temp, identity)
         if originals:
             for path, (raw, _) in originals.items():
-                backup, _ = _private_file(path.parent, path.name + ".before-setup-", ".backup.json", raw)
-                backups[path] = backup
-        guards = {**source_identities, **{path: entry[1] for path, entry in originals.items()}}
+                backups[path] = _numbered_backup(path, raw)
+        guards = {**source_identities, **destinations}
         for path in (details, target):
             for guarded, identity in guards.items():
                 _require_same(guarded, identity)
             temp, identity = staged[path]
             _require_same(temp, identity)
-            if originals:
+            if path in originals:
                 os.replace(temp, path)
             else:
                 # Atomic no-replace publication of a complete private file.
@@ -183,7 +243,7 @@ def publish(config_path, report_path, target_path, *, replace_scaffold=False):
             published_identity = _current(path)
             if published_identity is None or published_identity[:2] != identity[:2]:
                 raise _PublicationError("publication.changed", "An output changed during publication. Review the destinations and preserved backups before retrying.")
-            (installed if originals else created)[path] = published_identity
+            (installed if path in originals else created)[path] = published_identity
             guards[path] = published_identity
         for path, identity in guards.items():
             _require_same(path, identity)
@@ -205,7 +265,7 @@ def publish(config_path, report_path, target_path, *, replace_scaffold=False):
         if isinstance(exc, _PublicationError):
             result = _failure(exc.field, exc.action, result)
         else:
-            result = _failure("publication.io", "Publication did not complete. Review the destinations and any preserved scaffold backups before retrying.", result, "runtime_failure")
+            result = _failure("publication.io", "Publication did not complete. Review the destinations and any preserved backups before retrying.", result, "runtime_failure")
         if backups:
             result["backups"] = [str(path) for path in backups.values()]
         return result
@@ -215,6 +275,8 @@ def publish(config_path, report_path, target_path, *, replace_scaffold=False):
 
 
 def add_commands(modes):
+    backup_parser = modes.add_parser("backup-setup", help="Back up existing configuration and report to numbered .bck files")
+    backup_parser.add_argument("config", type=Path)
     validate = modes.add_parser("validate-setup", help="Freshly validate setup files without starting services")
     validate.add_argument("config", type=Path)
     validate.add_argument("--report", type=Path, required=True)
@@ -223,12 +285,18 @@ def add_commands(modes):
     publish_parser.add_argument("config", type=Path)
     publish_parser.add_argument("--report", type=Path, required=True)
     publish_parser.add_argument("--out", type=Path, required=True)
-    publish_parser.add_argument("--replace-scaffold", action="store_true",
+    replacement = publish_parser.add_mutually_exclusive_group()
+    replacement.add_argument("--replace-scaffold", action="store_true",
                                 help="Back up and replace only a verified awaiting-agent scaffold pair")
+    replacement.add_argument("--replace-existing", action="store_true",
+                             help="Back up and replace existing configuration/report files")
 
 
 def main(args):
-    if args.mode == "validate-setup":
+    if args.mode == "backup-setup":
+        result = backup(args.config)
+        print(json.dumps(result, ensure_ascii=False))
+    elif args.mode == "validate-setup":
         result = setup_validation.load_and_validate(args.config, args.report)[2]
         if getattr(args, "json", False):
             print(json.dumps(result, ensure_ascii=False))
@@ -238,6 +306,7 @@ def main(args):
                 print(f'{finding["field"]}: {finding["action"]}')
             print(diagnostics.format_report(result["issues"]))
     else:
-        result = publish(args.config, args.report, args.out, replace_scaffold=args.replace_scaffold)
+        result = publish(args.config, args.report, args.out, replace_scaffold=args.replace_scaffold,
+                         replace_existing=args.replace_existing)
         print(json.dumps(result, ensure_ascii=False))
     return 0 if result["valid"] else 1

@@ -25,6 +25,7 @@ import role_selection
 import discovery
 import diagnostics
 import setup_tools
+import launcher_setup
 import local_providers
 import installer
 import opencode_client
@@ -478,10 +479,10 @@ def calibration_config(cfg):
     return validate_run(calibration_candidates(cfg), "probe", all_profiles=True)
 
 
-def configure_roles(cfg, state, out, *, interactive=False):
+def configure_roles(cfg, state, out, *, interactive=False, reusable=None):
     if state.get("state") not in {"completed", "shared_reference"}:
         return cfg
-    selected = role_selection.configure(cfg, state, out, interactive=interactive)
+    selected = role_selection.configure(cfg, state, out, interactive=interactive, reusable=reusable)
     if selected is not cfg:
         # Keep the original reusable configuration intact. A selected copy is
         # directly usable for subsequent runs and remains private/local.
@@ -490,7 +491,7 @@ def configure_roles(cfg, state, out, *, interactive=False):
         proposal = calibration._read(Path(out) / "role-proposal.json")
         if proposal.get("evidence_usable") is True:
             remembered = dict(state, protocol=calibration.PROTOCOL,
-                              fingerprint=calibration.identity(selected))
+                              fingerprint=calibration.identity(calibration_candidates(selected)))
             calibration._write(calibration.state_path(destination), remembered)
         print(f"Confirmed configuration: {destination}", flush=True)
     return selected
@@ -714,6 +715,7 @@ def main():
     discovery.add_command(modes)
     diagnostics.add_command(modes)
     setup_tools.add_commands(modes)
+    launcher_setup.add_commands(modes)
     diagnose = modes.add_parser("diagnose", help="Print a shareable code for existing configuration gaps")
     diagnose.add_argument("config", nargs="?", type=Path, default=installer.config_path())
     diagnose.add_argument("--strict", action="store_true", help="Exit with status 1 when configuration gaps remain")
@@ -748,7 +750,12 @@ def main():
         return discovery.main(args)
     if args.mode=="decode":
         return diagnostics.main(args)
-    if args.mode in ("validate-setup", "publish-setup"):
+    if args.mode in ("setup-prompt", "launcher-check", "machine-info"):
+        code = launcher_setup.main(args)
+        if code:
+            raise SystemExit(code)
+        return 0
+    if args.mode in ("validate-setup", "publish-setup", "backup-setup"):
         code = setup_tools.main(args)
         if code:
             raise SystemExit(code)
@@ -789,7 +796,7 @@ def main():
         args.mode == "run" and args.prompt_file != "-" and sys.stdin.isatty()))
     if args.mode == "roles":
         configure_roles(calibration_candidates(cfg), {"state": "completed", "report": str(args.report.resolve())},
-                        out, interactive=sys.stdin.isatty())
+                        out, interactive=sys.stdin.isatty(), reusable=cfg)
         return
     if args.mode != "demo":
         selected = calibration_candidates(cfg) if args.mode == "benchmark" else cycle_config(cfg)
@@ -834,7 +841,7 @@ def main():
                 interactive=sys.stdin.isatty() and not (args.mode == "run" and args.prompt_file == "-"),
                 force=args.mode == "benchmark")
             configured = configure_roles(checked, state, out, interactive=(
-                sys.stdin.isatty() and not (args.mode == "run" and args.prompt_file == "-")))
+                sys.stdin.isatty() and not (args.mode == "run" and args.prompt_file == "-")), reusable=cfg)
             if configured is not checked:
                 cfg = configured
             if args.mode == "benchmark":

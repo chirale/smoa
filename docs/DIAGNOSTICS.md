@@ -28,16 +28,19 @@ Add `--strict` when a tool needs an exit status: zero means these static checks
 passed; status 1 means gaps remain. This does not start inference or verify Metal.
 
 Discovery records `diagnostic_code` and `issues` in its JSON report and prints the
-combined number. The launcher prints a code before offering to replace an old
-placeholder configuration. Supported runtime failures also carry a code.
+combined number. The launcher prints findings before offering a setup or repair
+prompt for an invalid configuration. Supported runtime failures also carry a code.
 Send the **last code from the attempt you want to diagnose**.
 
 ## Copyable support prompt
 
-For a nonzero diagnostic, discovery, configuration diagnosis and supported runtime
-errors also print a block between `BEGIN SMOA SUPPORT PROMPT` and
-`END SMOA SUPPORT PROMPT`. Copy its contents into an assistant such as Unsloth,
-then bring the JSON reply back to the assistant helping configure SMoA.
+The legacy text output of discovery, configuration diagnosis and supported runtime
+errors includes a block between `BEGIN SMOA SUPPORT PROMPT` and
+`END SMOA SUPPORT PROMPT` for nonzero codes. It is an optional way to collect facts
+for someone investigating an error. It does not configure SMoA. The zsh launcher
+uses the actionable [assistant setup prompt](#assistant-setup-and-repair) instead;
+its check and prompt commands do not emit this support block. Assistant-driven
+`discover --json` also omits it.
 
 Generate just that prompt for an earlier code, without reading local files:
 
@@ -67,30 +70,62 @@ prompt contains only fixed questions and the code. SMoA does not automatically
 apply an assistant's JSON reply as configuration. Code **0** produces no error
 prompt; unknown diagnostic versions or flags are rejected.
 
-## Assistant setup before discovery
+## Assistant setup and repair
 
-The recommended first choice is **1** or **Enter**: after the environment
-bootstrap, SMoA writes a private placeholder scaffold and its companion report,
-prints the installation prompt and stops. Open your preferred harness with file
-and terminal tools and a model already running, then paste that prompt there.
-The script does not begin calibration or a task at this point.
+When the configuration is absent or invalid, `smoa.zsh` asks one yes/no question:
+produce the setup prompt for your preferred assistant? **Yes** prints it, copies
+it to the macOS clipboard and exits. **No** or **Enter** exits without changing
+the configuration. `--rediscover` requests this handoff for the same target even
+when it is valid. The launcher performs no discovery and creates no placeholder
+configuration during this handoff.
 
-Inside the harness, the agent asks which of OpenCode, Unsloth Studio, oMLX and
-DwarfStar are installed and selected, with yes/no/unsure answers, and how they
-are launched (CLI, venv/uv, app or DMG). The hosting model can differ from SMoA's
-selected models and stays running during setup. Mounted DMGs, GUI launchers and
-persistent CLI installations are distinguished; no mounting or copying is automatic.
+Paste the prompt into an assistant with filesystem and terminal tools. It directs
+that assistant to complete setup there: back up existing files first, inspect the
+environment, resolve missing facts, write and validate a candidate, and publish
+the final configuration. The prompt includes the original working directory,
+absolute command and configuration paths, and the [local setup tools guide](../tools/SETUP.md).
+The assistant can use those validation tools to inspect and repair an existing setup.
 
-The agent creates fresh numbered templates/candidates/reports, runs discovery
-and the validation tool, corrects verified configuration errors and repeats up
-to five times. Missing facts or the same unchanged finding twice cause a compact
-question inside the harness, not a guessed value or an endless retry. Selected
-engines and checks cannot be silently removed to make validation pass.
+The first tool step creates private backups of any existing configuration and
+companion report. For `mac.json`, names are `mac.json.bck`, `mac.json.1.bck`,
+`mac.json.2.bck`, and so on; report backups follow the same convention. Existing
+backups are never overwritten. Missing files need no backup, and an unreadable or
+unsafe existing destination must be resolved before modification.
 
 ```sh
-python3 smoa.py validate-setup candidate.json --report candidate.discovery.json --json
-python3 smoa.py publish-setup candidate.json --report candidate.discovery.json --out mac.json --replace-scaffold
+python3 smoa.py backup-setup /path/to/mac.json
 ```
+
+The assistant inspects installed tools, weights, routes and the project before
+asking questions. It asks only about missing facts, choices that inspection cannot
+resolve, or history permission. The hosting model can differ from SMoA's selected
+models and stays running during setup. Mounted DMGs, GUI launchers and persistent
+server CLIs must be distinguished using local evidence.
+
+PATH command inventory does not depend on OpenCode routes. The prompt preserves
+the originating terminal's directories using `--path-dir`; `--command NAME`
+performs a focused lookup even when the broad scan is truncated. An unfamiliar
+command is recorded without assuming it is a supported inference engine.
+`installations.omlx` distinguishes a found wrapper from its target's availability.
+`missing_mount_target` identifies a missing target under `/Volumes`, with the
+required mountpoint; it does not guess the image filename or prove that the
+volume itself is absent. See the [mount and command guide](../tools/SETUP.md#commands-in-path-and-mounted-applications).
+
+Use fresh templates/candidates/reports for each attempt. Discovery's JSON mode
+provides structured output without terminal menus or a second support prompt;
+pass explicit selections and a documented project check as needed:
+
+```sh
+python3 smoa.py discover --json --summary --no-history --repo /path/to/project --config template.json --out candidate.json
+python3 smoa.py validate-setup candidate.json --report candidate.discovery.json --json
+python3 smoa.py publish-setup candidate.json --report candidate.discovery.json --out /path/to/mac.json --replace-existing
+```
+
+The prompt reads the short local utilities guide first, reuses unchanged findings
+and limits correction attempts. `--summary` bounds stdout while preserving full
+candidate reports on disk; omitted-item counts identify when a targeted read is
+needed. Missing facts or stalled progress lead to one compact question block.
+Selected engines and checks cannot be silently removed to pass validation.
 
 Validation returns `valid`, `diagnostic_code`, `issues`, per-profile `findings`,
 `warnings`, `needs_user_input` and `runtime_verified: false`; exit status is 0 for
@@ -99,29 +134,49 @@ local routes and credential references, and checks configuration/report bindings
 Neither commands, inference, project checks nor history are executed. This is
 stronger than `diagnose --strict`, which remains a lightweight configuration check.
 
-Publication revalidates fresh, writes private files and refuses existing completed
-configurations. `--replace-scaffold` permits only the generated awaiting-agent
-scaffold pair, which is backed up first. It does not authorize replacing an
-arbitrary incomplete file. Failed publication must be resolved rather than bypassed
-with an overwriting copy. The agent then proposes the exact launcher command for
-the user to run manually; it never starts SMoA itself.
+Publication revalidates fresh and writes private files. `--replace-existing`
+backs up the current configuration and report using the next available `.bck`
+names before replacing them; it can repair malformed or incomplete files as well
+as update a completed configuration. Without a replacement flag, occupied targets
+are refused. The legacy `--replace-scaffold` flag remains limited to a verified
+awaiting-agent scaffold pair. Failed publication must be resolved rather than
+bypassed with an overwriting copy. The assistant reports the actual saved paths
+and gives the exact launcher command to run manually; it never starts SMoA itself.
 
 History permission is separate. The assistant must request missing project
 checks, ambiguous model/route choices or inaccessible facts, and must not install
-engines, download weights or start additional inference. With no file tools, it must return
-questions rather than claim to have saved a configuration. Rerun the launcher
-with the explicit configuration path printed in the handoff, after finishing the
-conversation and stopping its inference server when ready; calibration still
-verifies the operational setup before tasks run.
+engines, download weights or start additional inference. Without file tools, it
+must explain that setup cannot be completed in that environment and must not claim
+to have saved a configuration. Rerun the launcher with the absolute launcher and
+configuration paths in the handoff after finishing the conversation. Stop its
+inference server when ready for SMoA calibration.
+
+On rerun, the launcher freshly validates the saved configuration, report and local
+dependencies. Invalid files lead to the same repair-prompt question and exit.
+Valid files produce a terminal card showing the machine, engines, models and
+provisional I/P/M roles, followed by calibration and role confirmation when needed.
+Saved valid selections can be reused. To perform only the launcher check:
+
+```sh
+python3 smoa.py launcher-check /path/to/mac.json
+```
+
+Its exit status is 0 for a valid static setup or 1 for findings. `--quiet`
+suppresses output. `--report-for ORIGINAL` validates a saved selected configuration
+against the discovery report belonging to the original configuration. Static
+validation does not start inference or prove runtime Metal use.
 
 For a handoff without the interactive menu:
 
 ```sh
-python3 smoa.py discover --assistant-setup --repo /path/to/project --out /path/to/new-mac.json
+python3 smoa.py setup-prompt --repo /path/to/project --out /path/to/mac.json --launcher /absolute/path/smoa.zsh
 ```
 
-This mode cannot be combined with history options or `--inventory-only`. Unlike
-the code-only error prompt, the setup prompt contains the supplied local paths.
+This command prints and copies the prompt without discovery or configuration
+creation. Unlike the code-only support prompt, it contains supplied local paths.
+The older `discover --assistant-setup` option still creates or reuses a private
+scaffold and prints the setup prompt. That legacy option cannot be combined with
+history options or `--inventory-only`; the zsh launcher no longer uses it.
 
 ## Limits of the code
 

@@ -60,7 +60,9 @@ class OmlxInstallationTest(unittest.TestCase):
         path = self.executable(self.home / "custom bin/omlx")
         self.assertEqual(installation.inspect_cli(path, self.home),
                          {"available": True, "cli": str(path),
-                          "mounted_volume": False, "reason": None})
+                          "mounted_volume": False, "reason": None,
+                          "command_path": str(path), "command_exists": True,
+                          "target_path": str(path), "target_exists": True, "mount_point": None})
 
     def test_missing_and_nonregular_cli(self):
         for path, reason in ((self.home / "missing", "missing"),
@@ -133,7 +135,101 @@ class OmlxInstallationTest(unittest.TestCase):
         shim = self.shim(Path("/Volumes/SMoA-test-unmounted/oMLX.app/Contents/MacOS/omlx-cli"))
         result = installation.inspect_cli(shim, self.home)
         self.assertTrue(result["mounted_volume"])
-        self.assertEqual(result["reason"], "missing_app_cli")
+        self.assertEqual(result["reason"], "missing_mount_target")
+        self.assertTrue(result["command_exists"])
+        self.assertFalse(result["target_exists"])
+        self.assertEqual(result["mount_point"], "/Volumes/SMoA-test-unmounted")
+
+    @unittest.skipUnless(os.name == "posix", "Requires POSIX /Volumes path semantics")
+    def test_literal_forwarder_on_path_exposes_unmounted_target(self):
+        target = Path("/Volumes/SMoA-test-unmounted/oMLX.app/Contents/MacOS/omlx-cli")
+        wrapper = self.executable(self.home / "arbitrary PATH bin/omlx",
+                                  f'#!/bin/sh\nexec "{target}" "$@"\n')
+        result = installation.inspect_cli(wrapper, self.home)
+        self.assertEqual(result["command_path"], str(wrapper))
+        self.assertTrue(result["command_exists"])
+        self.assertFalse(result["available"])
+        self.assertIsNone(result["cli"])
+        self.assertEqual(result["target_path"], str(target))
+        self.assertFalse(result["target_exists"])
+        self.assertEqual(result["reason"], "missing_mount_target")
+        self.assertEqual(result["mount_point"], "/Volumes/SMoA-test-unmounted")
+        self.assertNotIn("dmg", result)
+
+    def test_literal_path_forwarders_accept_only_complete_supported_scripts(self):
+        target = self.app_cli()
+        wrapper = self.home / "other bin/omlx"
+        for quoting in (f"'{target}'", f'"{target}"'):
+            with self.subTest(quoting=quoting):
+                self.executable(wrapper, f'#!/bin/sh\nexec {quoting} "$@"\n')
+                result = installation.inspect_cli(wrapper, self.home)
+                self.assertTrue(result["available"])
+                self.assertEqual(result["target_path"], str(target))
+                self.assertEqual(result["cli"], str(wrapper))
+        for script in (
+            f'#!/bin/sh\necho extra\nexec \'{target}\' "$@"\n',
+            '#!/bin/sh\nexec "$APP/Contents/MacOS/omlx-cli" "$@"\n',
+            f'#!/bin/sh\nexec \'{target}\' "$@"; touch /tmp/untrusted-marker\n',
+            f'#!/bin/sh\nexec \'{target}\' "$@" --extra\n',
+        ):
+            with self.subTest(script=script):
+                self.executable(wrapper, script)
+                result = installation.inspect_cli(wrapper, self.home)
+                self.assertTrue(result["command_exists"])
+                self.assertFalse(result["available"])
+                self.assertEqual(result["reason"], "unresolved_app_shim")
+
+    @unittest.skipUnless(os.name == "posix", "Requires POSIX /Volumes path semantics")
+    def test_dangling_symlink_retains_mount_target_without_resolving_strictly(self):
+        target = Path("/Volumes/SMoA-test-unmounted/oMLX.app/Contents/MacOS/omlx-cli")
+        link = self.home / "PATH bin/omlx"
+        link.parent.mkdir()
+        link.symlink_to(target)
+        result = installation.inspect_cli(link, self.home)
+        self.assertTrue(result["command_exists"])
+        self.assertFalse(result["target_exists"])
+        self.assertFalse(result["available"])
+        self.assertEqual(result["target_path"], str(target))
+        self.assertEqual(result["mount_point"], "/Volumes/SMoA-test-unmounted")
+        self.assertEqual(result["reason"], "missing_mount_target")
+
+    @unittest.skipUnless(os.name == "posix", "Requires POSIX /Volumes path semantics")
+    def test_relative_link_chain_and_parent_symlink_preserve_missing_mount_evidence(self):
+        target = Path("/Volumes/SMoA-test-unmounted/oMLX.app/Contents/MacOS/omlx-cli")
+        middle = self.home / "middle"
+        middle.symlink_to(target)
+        link = self.home / "omlx"
+        link.symlink_to(Path("middle"))
+        result = installation.inspect_cli(link, self.home)
+        self.assertEqual(result["target_path"], str(target))
+        self.assertEqual(result["reason"], "missing_mount_target")
+        parent = self.home / "app"
+        parent.symlink_to(target.parent, target_is_directory=True)
+        result = installation.inspect_cli(parent / "omlx-cli", self.home)
+        self.assertEqual(result["target_path"], str(target))
+        self.assertEqual(result["reason"], "missing_mount_target")
+
+    def test_long_symlink_chain_is_bounded(self):
+        target = self.app_cli()
+        for number in range(installation._LINK_LIMIT + 1):
+            link = self.home / f"link-{number}"
+            link.symlink_to(target)
+            target = link
+        self.assertFalse(installation.inspect_cli(target, self.home)["available"])
+
+    def test_inventory_preserves_missing_candidates_and_healthy_alternatives(self):
+        target = self.app_cli()
+        shim = self.shim(self.home / "missing/oMLX.app/Contents/MacOS/omlx-cli")
+        alternative = self.executable(self.home / "PATH/omlx")
+        inventory = installation.cli_inventory(self.home, [alternative, shim, alternative])
+        records = {record["command_path"]: record for record in inventory}
+        self.assertEqual(len(inventory), 4)
+        self.assertFalse(records[str(shim)]["available"])
+        self.assertTrue(records[str(shim)]["command_exists"])
+        self.assertFalse(records[str(shim)]["target_exists"])
+        self.assertTrue(records[str(alternative)]["available"])
+        self.assertTrue(records[str(target)]["available"])
+        self.assertEqual(installation.cli_candidates(self.home), [str(target)])
 
     def test_symlinks_validate_target_and_reject_gui(self):
         target = self.app_cli()

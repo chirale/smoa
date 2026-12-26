@@ -8,6 +8,7 @@ import stat
 
 
 _TEXT_LIMIT = 8192
+_LINK_LIMIT = 32
 _SYSTEM_APPLICATIONS = Path("/Applications")
 _APP_CLI = Path("oMLX.app/Contents/MacOS/omlx-cli")
 _SHIM_PREFIX = [
@@ -64,6 +65,33 @@ def _mounted(path):
     return raw == "/Volumes" or raw.startswith("/Volumes/")
 
 
+def _mount_point(path):
+    raw = str(path).replace("\\", "/")
+    if raw.startswith("/Volumes/") and len(raw.split("/")) >= 3:
+        return "/Volumes/" + raw.split("/")[2]
+    return "/Volumes" if raw == "/Volumes" else None
+
+
+def _resolved_target(path):
+    """Follow bounded literal links, retaining missing mounted-volume targets."""
+    current, visited = path, set()
+    for _ in range(_LINK_LIMIT):
+        if current in visited:
+            raise RuntimeError("Symlink cycle")
+        visited.add(current)
+        if current.is_symlink():
+            target = current.readlink()
+            current = target if target.is_absolute() else current.parent / target
+            continue
+        # strict=False also resolves symlinks in parent directories when the
+        # final target is missing. It never mounts a volume or executes a file.
+        resolved = current.resolve(strict=False)
+        if resolved == current:
+            return resolved
+        current = resolved
+    raise RuntimeError("Symlink chain limit")
+
+
 def _gui(path):
     return (path.name.casefold() == "omlx"
             and path.parent.name.casefold() == "macos"
@@ -93,11 +121,12 @@ def _shim_target(path):
     target = _literal_absolute(words[1])
     if target is None or not _app_cli(target):
         return None
-    # Swift's shellQuote always uses single quotes, including this escape for
-    # apostrophes. Requiring that exact expression excludes shell expansion,
-    # substitutions, operators, redirections and added command arguments.
-    quoted = "'" + words[1].replace("'", "'\"'\"'") + "'"
-    if lines[-1] != f'exec {quoted} "$@"':
+    # Accept only equivalent literal quoting forms, not arbitrary shell syntax.
+    # The target already excludes substitutions and expansion characters.
+    single = "'" + words[1].replace("'", "'\"'\"'") + "'"
+    double = '"' + words[1].replace("\\", "\\\\").replace('"', '\\"') + '"'
+    literals = {single, double, shlex.quote(words[1])}
+    if lines[-1] not in {f'exec {quoted} "$@"' for quoted in literals}:
         return None
     return target
 
@@ -110,25 +139,39 @@ def inspect_cli(path, home) -> dict:
     resolved paths and shim targets, so a valid but mounted app is identifiable.
     Failure reasons are fixed identifiers and never contain file contents.
     """
-    result = {"available": False, "cli": None, "mounted_volume": False, "reason": None}
+    result = {"available": False, "cli": None, "mounted_volume": False, "reason": None,
+              "command_path": None, "command_exists": False, "target_path": None,
+              "target_exists": False, "mount_point": None}
 
     def fail(reason):
         result["reason"] = reason
         return result
 
+    def target_evidence(target):
+        result["target_path"] = str(target)
+        result["target_exists"] = target.exists()
+        result["mounted_volume"] |= _mounted(target)
+        result["mount_point"] = _mount_point(target) or result["mount_point"]
+
     try:
         candidate = Path(path).absolute()
         app_shim = Path(home).absolute() / ".omlx/bin/omlx"
+        result["command_path"] = str(candidate)
+        result["command_exists"] = os.path.lexists(candidate)
         result["mounted_volume"] = _mounted(candidate)
+        result["mount_point"] = _mount_point(candidate)
+        target_evidence(candidate)
         if candidate.suffix.casefold() == ".dmg":
             return fail("disk_image")
         if _gui(candidate):
             return fail("app_gui")
         try:
-            resolved = candidate.resolve(strict=True)
+            resolved = _resolved_target(candidate)
         except (OSError, RuntimeError):
             return fail("missing")
-        result["mounted_volume"] |= _mounted(resolved)
+        target_evidence(resolved)
+        if not result["target_exists"]:
+            return fail("missing_mount_target" if result["mounted_volume"] else "missing")
         if resolved.suffix.casefold() == ".dmg":
             return fail("disk_image")
         if _gui(resolved):
@@ -146,14 +189,19 @@ def inspect_cli(path, home) -> dict:
                 is_shim = resolved == app_shim.resolve(strict=True)
             except (OSError, RuntimeError):
                 pass
-        if is_shim and not (candidate.is_symlink() and _app_cli(resolved)):
-            target = _shim_target(candidate)
+        target = _shim_target(candidate)
+        # Literal app forwarders can be placed anywhere on PATH. An untrusted
+        # script mentioning the app CLI still needs full-template recognition.
+        app_forwarder = target is not None or "omlx-cli" in _text(candidate)
+        if (is_shim or app_forwarder) and not (candidate.is_symlink() and _app_cli(resolved)):
             if target is None:
                 return fail("unresolved_app_shim")
-            result["mounted_volume"] |= _mounted(target)
+            target_evidence(target)
             try:
-                target_resolved = target.resolve(strict=True)
-                result["mounted_volume"] |= _mounted(target_resolved)
+                target_resolved = _resolved_target(target)
+                target_evidence(target_resolved)
+                if not result["target_exists"]:
+                    return fail("missing_mount_target" if result["mounted_volume"] else "missing_app_cli")
                 if (_gui(target_resolved) or target_resolved.suffix.casefold() == ".dmg"
                         or not stat.S_ISREG(target_resolved.stat().st_mode)
                         or not os.access(target, os.X_OK)):
@@ -168,12 +216,19 @@ def inspect_cli(path, home) -> dict:
 
 def cli_candidates(home) -> list[str]:
     """Return available known CLI locations, without scanning or mounting DMGs."""
+    return [found["cli"] for found in cli_inventory(home) if found["available"]]
+
+
+def cli_inventory(home, paths=()) -> list[dict]:
+    """Include unavailable known/PATH candidates so stale mounts stay visible."""
     home = Path(home).absolute()
     candidates = [home / ".omlx/bin/omlx", _SYSTEM_APPLICATIONS / _APP_CLI,
-                  home / "Applications" / _APP_CLI]
-    result = []
+                  home / "Applications" / _APP_CLI, *paths]
+    result, seen = [], set()
     for candidate in candidates:
         found = inspect_cli(candidate, home)
-        if found["available"] and found["cli"] not in result:
-            result.append(found["cli"])
+        key = found["command_path"]
+        if key not in seen:
+            result.append(found)
+            seen.add(key)
     return result

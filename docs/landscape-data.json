@@ -1,0 +1,133 @@
+{
+  "schema_version": 1,
+  "title": "SMoA in the agent landscape",
+  "as_of": "2026-12-24",
+  "smoa_commit": "666cb64",
+  "subtitle": "Specific operating modes, qualitative positions. No performance scores or meaningful geometric distances.",
+  "axes": [
+    {
+      "key": "x", "title": "Scope", "negative": "General assistance", "positive": "Specialized procedure",
+      "description": "How tightly the selected application constrains the kind of work and its expected deliverable. This is not a measure of capability.",
+      "levels": {"-2": "General assistant or tool-enabled chat", "-1": "General workspace with a narrower context", "0": "Broad coding agent", "1": "Named coding subworkflow", "2": "Dedicated repository-change or refinement procedure"}
+    },
+    {
+      "key": "y", "title": "Control", "negative": "Prescribed sequence", "positive": "Model-directed sequence",
+      "description": "Who selects the next task step at the controller level named in the mode. Fixed outer schedules can contain adaptive inner agents.",
+      "levels": {"-2": "Caller-coded stage graph and stopping policy", "-1": "Prescribed role handoff within an interactive workflow", "0": "Mixed or explicitly shared sequencing", "1": "Model-directed actions within a narrow routine", "2": "Model-directed tool or delegation loop"}
+    },
+    {
+      "key": "z", "title": "Knowledge continuity", "negative": "Task-local context", "positive": "Cross-task knowledge",
+      "description": "How selected information is carried into later work. Saved logs, KV caches and model weights are not automatically semantic memory.",
+      "levels": {"-2": "Task-bounded context and explicit handoffs", "-1": "Session continuity or explicit history restoration", "0": "Reusable instruction files in the stated configuration", "1": "Selective cross-task notes with limited scope", "2": "Enabled agent-maintained cross-task facts or procedures"}
+    }
+  ],
+  "items": [
+    {
+      "id": "smoa", "label": "SMoA", "mode": "Outer IPM supervisor", "kind": "Dedicated workflow",
+      "xyz": [2, -2, -2], "color": "#087362", "symbol": "diamond",
+      "source_ids": ["smoa-supervisor", "smoa-method", "smoa-calibration"],
+      "rationale": {"x": "Dedicated repository-change protocol with configured acceptance checks.", "y": "Python fixes phase order, cycle budget, retries and final checks.", "z": "Explicit task evidence passes between fresh sessions; no supervisor-owned learning memory."},
+      "note": "Both control and knowledge coordinates describe the outer supervisor. OpenCode remains adaptive and may load project/global instructions. Calibration cache and logs persist separately."
+    },
+    {
+      "id": "openhands-refinement", "label": "OpenHands refinement", "mode": "Documented refactor/critic recipe; learned memory off", "kind": "Dedicated workflow",
+      "xyz": [2, -2, -2], "color": "#b45328", "symbol": "circle-open",
+      "source_ids": ["openhands-refinement", "openhands-memory"],
+      "rationale": {"x": "A specific refactoring and critique procedure.", "y": "Caller code repeats fresh conversations until a critic score or iteration limit.", "z": "Fresh conversations exchange task artifacts; persistent learned memory is not enabled."},
+      "note": "Outer recipe controller, not every possible instruction source in its agents. Coincides with SMoA on these axes; its example uses a critic score while SMoA requires external checks."
+    },
+    {
+      "id": "aider", "label": "Aider architect/editor", "mode": "Architect/editor workflow with ordinary session history", "kind": "Coding client",
+      "xyz": [1, -1, -1], "color": "#608c30", "symbol": "square",
+      "source_ids": ["aider-modes", "aider-testing", "aider-history", "aider-conventions"],
+      "rationale": {"x": "A named planning-to-editing workflow inside a coding assistant.", "y": "The architect/editor handoff is prescribed; interaction and repairs remain part of the client workflow.", "z": "Session history can be restored explicitly; this mode does not imply a learned-memory store."},
+      "note": "Conventions files or other chosen integrations change the memory configuration. Architect/editor is not an independent second review."
+    },
+    {
+      "id": "opencode", "label": "OpenCode Build", "mode": "Build agent with project AGENTS.md instructions", "kind": "Coding client",
+      "xyz": [0, 2, 0], "color": "#3855a8", "symbol": "circle",
+      "source_ids": ["opencode-agents", "opencode-instructions", "opencode-compaction"],
+      "rationale": {"x": "A coding agent supporting many repository tasks rather than one mandatory procedure.", "y": "The model selects tools and can invoke configured subagents.", "z": "Project instructions are reused; compaction and session continuity are separate mechanisms."},
+      "note": "This named configuration includes an instruction file. It does not claim automatic experiential learning. OpenCode is a component used by SMoA."
+    },
+    {
+      "id": "dwarfstar-agent", "label": "DwarfStar native agent", "mode": "ds4-agent with session history/resumption", "kind": "Coding client",
+      "xyz": [0, 2, -1], "color": "#657786", "symbol": "square",
+      "source_ids": ["dwarfstar-readme", "dwarfstar-clients"],
+      "rationale": {"x": "The native coding agent acts on tasks, unlike the separate inference server.", "y": "The agent executes model-selected tools while retaining inference state.", "z": "Transcript search and session resumption provide continuity, not established cross-task fact curation."},
+      "note": "This point describes ds4-agent, not ds4-server. Backend/model support still depends on the selected artifact."
+    },
+    {
+      "id": "hermes", "label": "Hermes Agent", "mode": "Assistant with built-in memory and skills enabled", "kind": "Persistent assistant",
+      "xyz": [-2, 2, 2], "color": "#ac700b", "symbol": "circle",
+      "source_ids": ["hermes-architecture", "hermes-loop", "hermes-memory", "hermes-skills"],
+      "rationale": {"x": "General assistance across tasks and interfaces.", "y": "A model/tool loop normally chooses task actions within host policies.", "z": "Enabled memory and skills carry selected facts and procedures across sessions."},
+      "note": "Learning here means maintained external memory and skills, not retraining model weights. Disabling memory changes the configuration."
+    },
+    {
+      "id": "studio-chat", "label": "Unsloth Studio Chat", "mode": "Built-in tools and AGENTS.md; learned facts disabled", "kind": "Workbench chat",
+      "xyz": [-2, 2, 0], "color": "#8051ab", "symbol": "square",
+      "source_ids": ["studio-chat", "studio-mcp", "studio-instructions", "studio-memory"],
+      "rationale": {"x": "General tool-enabled chat inside the model workbench.", "y": "The application executes model-selected tools subject to permissions.", "z": "Global/project instructions cross chats; learned personal/project facts are disabled in this mode."},
+      "note": "Instruction reuse without an active memory-maintenance procedure. File tools can still edit AGENTS.md. Training, export, plain API and external-agent launch are separate modes."
+    },
+    {
+      "id": "studio-chat-memory", "label": "Studio Chat + memory", "mode": "Optional learned facts enabled; current main implementation", "kind": "Workbench chat",
+      "xyz": [-2, 2, 2], "color": "#8051ab", "symbol": "square-open",
+      "source_ids": ["studio-chat", "studio-memory", "studio-release"],
+      "rationale": {"x": "The same general chat mode.", "y": "Enabling memory does not replace the model/tool loop.", "z": "Optional bounded personal/project facts are supplied to later chats."},
+      "note": "The fact tool retains durable user-stated or user-confirmed information, excluding model guesses and temporary requests. This is not equivalent to learning procedures from experience. Optional current-source capability, not a guarantee about older releases or effectiveness."
+    },
+    {
+      "id": "openhands-memory", "label": "OpenHands + memory", "mode": "SDK coding agent with persistent memory explicitly enabled", "kind": "Coding client",
+      "xyz": [0, 2, 2], "color": "#b45328", "symbol": "circle",
+      "source_ids": ["openhands-agent", "openhands-memory", "openhands-workspace"],
+      "rationale": {"x": "A general coding agent rather than the fixed refinement recipe.", "y": "The model selects subsequent actions from conversation events.", "z": "Opt-in user/project memory supplies retained knowledge to later conversations."},
+      "note": "Persistent memory is documented as off by default. LocalWorkspace and DockerWorkspace have different containment boundaries, not different coordinates here."
+    }
+  ],
+  "unplaced": [
+    {"id": "studio-workbench", "label": "Studio training/export", "kind": "Model workbench", "reason": "Produces or manages model artifacts; not the task-agent controller compared by these axes.", "source_ids": ["studio-overview"]},
+    {"id": "services", "label": "Studio API / oMLX / ds4-server", "kind": "Inference service", "reason": "Plain serving has no task-agent sequencing or semantic-memory policy of its own. These coordinates are N/A, not zero.", "source_ids": ["studio-api", "omlx", "dwarfstar-readme"]},
+    {"id": "omlx-chat", "label": "oMLX built-in chat", "kind": "Workbench chat", "reason": "Chat/MCP are documented; a general cross-task semantic-memory policy is not established by the cited source. No complete point is assigned.", "source_ids": ["omlx"]},
+    {"id": "langgraph", "label": "LangGraph", "kind": "Orchestration runtime", "reason": "A configurable substrate for both workflows and agents. A concrete graph and memory policy are needed before assigning a point.", "source_ids": ["langgraph-overview", "langgraph-patterns", "langgraph-persistence"]},
+    {"id": "deep-agents", "label": "Deep Agents SDK", "kind": "Agent harness toolkit", "reason": "Supplies an opinionated tool/context stack; the application, configured tools and memory backend determine its location.", "source_ids": ["langchain-layers"]},
+    {"id": "evaluation", "label": "lm-eval / SWE-bench harness", "kind": "Evaluation system", "reason": "Measures model outputs or candidate patches. It is not, by itself, the agent that creates the task result.", "source_ids": ["lm-eval", "swebench"]}
+  ],
+  "sources": {
+    "smoa-supervisor": {"title": "SMoA supervisor at commit 666cb64", "url": "https://github.com/chirale/smoa/blob/666cb6450ed87f8f7ff9932a161e43e66e1220af8b9518e8d3b3b50362bc2f09/smoa.py", "accessed": "2026-12-24"},
+    "smoa-method": {"title": "SMoA phase instructions and handoffs", "url": "https://github.com/chirale/smoa/blob/666cb6450ed87f8f7ff9932a161e43e66e1220af8b9518e8d3b3b50362bc2f09/method.py", "accessed": "2026-12-24"},
+    "smoa-calibration": {"title": "SMoA calibration and role selection", "url": "https://github.com/chirale/smoa/blob/666cb6450ed87f8f7ff9932a161e43e66e1220af8b9518e8d3b3b50362bc2f09/docs/CALIBRATION.md", "accessed": "2026-12-24"},
+    "openhands-refinement": {"title": "OpenHands iterative refinement", "url": "https://docs.openhands.dev/sdk/guides/iterative-refinement", "accessed": "2026-12-24"},
+    "openhands-agent": {"title": "OpenHands agent loop", "url": "https://docs.openhands.dev/sdk/arch/agent", "accessed": "2026-12-24"},
+    "openhands-memory": {"title": "OpenHands opt-in persistent memory", "url": "https://docs.openhands.dev/sdk/guides/persistent-memory", "accessed": "2026-12-24"},
+    "openhands-workspace": {"title": "OpenHands workspace boundaries", "url": "https://docs.openhands.dev/sdk/arch/workspace", "accessed": "2026-12-24"},
+    "aider-modes": {"title": "Aider architect/editor mode", "url": "https://aider.chat/docs/usage/modes.html", "accessed": "2026-12-24"},
+    "aider-testing": {"title": "Aider linting and testing", "url": "https://aider.chat/docs/usage/lint-test.html", "accessed": "2026-12-24"},
+    "aider-history": {"title": "Aider history restoration", "url": "https://aider.chat/docs/config/options.html#--restore-chat-history", "accessed": "2026-12-24"},
+    "aider-conventions": {"title": "Aider reusable coding conventions", "url": "https://aider.chat/docs/usage/conventions.html", "accessed": "2026-12-24"},
+    "opencode-agents": {"title": "OpenCode V2 agents and subagents", "url": "https://opencode.ai/docs/agents/", "accessed": "2026-12-24"},
+    "opencode-instructions": {"title": "OpenCode persistent instructions", "url": "https://opencode.ai/docs/instructions/", "accessed": "2026-12-24"},
+    "opencode-compaction": {"title": "OpenCode compaction", "url": "https://opencode.ai/docs/compaction/", "accessed": "2026-12-24"},
+    "dwarfstar-readme": {"title": "DwarfStar server and native agent", "url": "https://github.com/antirez/ds4/blob/main/README.md", "accessed": "2026-12-24"},
+    "dwarfstar-clients": {"title": "DwarfStar external clients", "url": "https://github.com/antirez/ds4/blob/main/docs/CLIENTS.md", "accessed": "2026-12-24"},
+    "hermes-architecture": {"title": "Hermes architecture", "url": "https://hermesagent.com/docs/developer-guide/architecture", "accessed": "2026-12-24"},
+    "hermes-loop": {"title": "Hermes agent loop", "url": "https://hermesagent.com/docs/developer-guide/agent-loop", "accessed": "2026-12-24"},
+    "hermes-memory": {"title": "Hermes persistent memory", "url": "https://hermesagent.com/docs/user-guide/features/memory", "accessed": "2026-12-24"},
+    "hermes-skills": {"title": "Hermes skills", "url": "https://hermesagent.com/docs/user-guide/features/skills", "accessed": "2026-12-24"},
+    "studio-overview": {"title": "Unsloth Studio overview", "url": "https://unsloth.ai/docs/new/studio", "accessed": "2026-12-24"},
+    "studio-chat": {"title": "Studio built-in tool chat", "url": "https://unsloth.ai/docs/new/studio/chat", "accessed": "2026-12-24"},
+    "studio-mcp": {"title": "Studio MCP tools", "url": "https://unsloth.ai/docs/basics/mcp", "accessed": "2026-12-24"},
+    "studio-api": {"title": "Studio API modes", "url": "https://unsloth.ai/docs/basics/api", "accessed": "2026-12-24"},
+    "studio-instructions": {"title": "Studio AGENTS.md implementation", "url": "https://github.com/unslothai/unsloth/blob/main/studio/backend/core/agents_md.py", "accessed": "2026-12-24"},
+    "studio-memory": {"title": "Studio optional learned memory implementation", "url": "https://github.com/unslothai/unsloth/blob/main/studio/backend/core/chat_memory.py", "accessed": "2026-12-24"},
+    "studio-release": {"title": "Unsloth v0.1.941-beta prerelease", "url": "https://github.com/unslothai/unsloth/releases/tag/v0.1.941-beta", "accessed": "2026-12-24"},
+    "omlx": {"title": "oMLX v0.8.9 README", "url": "https://github.com/jundot/omlx/blob/v0.8.9/README.md", "accessed": "2026-12-24"},
+    "langgraph-overview": {"title": "LangGraph runtime overview", "url": "https://docs.langchain.com/oss/python/langgraph/overview", "accessed": "2026-12-24"},
+    "langgraph-patterns": {"title": "LangGraph workflows and agents", "url": "https://docs.langchain.com/oss/python/langgraph/workflows-agents", "accessed": "2026-12-24"},
+    "langgraph-persistence": {"title": "LangGraph thread state and cross-thread stores", "url": "https://docs.langchain.com/oss/python/langgraph/persistence", "accessed": "2026-12-24"},
+    "langchain-layers": {"title": "Runtimes, frameworks and harnesses", "url": "https://docs.langchain.com/oss/python/concepts/products", "accessed": "2026-12-24"},
+    "lm-eval": {"title": "Language Model Evaluation Harness", "url": "https://github.com/EleutherAI/lm-evaluation-harness", "accessed": "2026-12-24"},
+    "swebench": {"title": "SWE-bench evaluation harness", "url": "https://www.swebench.com/SWE-bench/guides/evaluation/", "accessed": "2026-12-24"}
+  }
+}

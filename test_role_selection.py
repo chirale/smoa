@@ -71,6 +71,24 @@ class RoleSelectionTest(unittest.TestCase):
         self.report["profiles"][0]["metal"]["verified"] = False
         self.assertFalse(role_selection.propose(self.cfg, self.report)["phases"]["I1"]["passing_candidates"])
 
+    def test_load_times_require_unambiguous_matching_evidence(self):
+        self.report["profiles"][0]["startup_and_load_seconds"] = 0
+        self.report["profiles"][1]["startup_and_load_seconds"] = 42
+        result = role_selection.propose(self.cfg, self.report)
+        self.assertEqual(result["candidates"]["current"]["startup_and_load_seconds"], 0)
+        self.assertEqual(result["candidates"]["new_local"]["startup_and_load_seconds"], 42)
+        for change in ("model", "engine", "duplicate", "stale"):
+            report = copy.deepcopy(self.report)
+            if change in {"model", "engine"}:
+                report["profiles"][1][change] = "different"
+            elif change == "duplicate":
+                report["profiles"].append(copy.deepcopy(report["profiles"][1]))
+            else:
+                report["evidence_usable"] = False
+            with self.subTest(change=change):
+                result = role_selection.propose(self.cfg, report)
+                self.assertIsNone(result["candidates"]["new_local"]["startup_and_load_seconds"])
+
     @patch("builtins.input", side_effect=AssertionError("No prompt allowed"))
     def test_noninteractive_never_applies_and_writes_readable_evidence(self, ask):
         result = role_selection.configure(self.cfg, self.local_state(), self.out, interactive=False)
@@ -90,6 +108,20 @@ class RoleSelectionTest(unittest.TestCase):
         self.assertEqual(result["fallbacks"], self.cfg["fallbacks"])
         self.assertEqual(self.cfg["sequence"]["I1"], "current")
         self.assertEqual(json.loads((self.out / "role-selection.json").read_text())["state"], "confirmed")
+
+    @patch("builtins.input", return_value="yes")
+    def test_confirm_updates_only_active_phases(self, ask):
+        self.cfg["cycles"] = 1
+        self.cfg["sequence"]["P3"] = "unmeasured"
+        before = copy.deepcopy(self.cfg)
+        result = role_selection.configure(self.cfg, self.local_state(), self.out, interactive=True)
+        self.assertEqual(result["sequence"]["I1"], "new_local")
+        for phase in ("I2", "P2", "M2", "P3"):
+            self.assertEqual(result["sequence"][phase], before["sequence"][phase])
+        self.assertEqual(result["fallbacks"], before["fallbacks"])
+        self.assertEqual(self.cfg, before)
+        saved = json.loads((self.out / "role-selection.json").read_text())
+        self.assertEqual(saved["sequence"], result["sequence"])
 
     @patch("builtins.input", side_effect=["change", "I1", "unmeasured", "yes"])
     def test_user_can_choose_any_configured_profile(self, ask):
@@ -111,6 +143,7 @@ class RoleSelectionTest(unittest.TestCase):
         self.assertFalse((self.out / "role-selection.json").exists())
 
     def test_stale_report_and_shared_missing_roles_remain_unknown(self):
+        self.report["profiles"][0]["startup_and_load_seconds"] = 42
         for state in (self.local_state(stale=True), {"state": "shared_reference", "reference": {
                 "measurements": [{"coding": {"passed": True}, "json": {"passed": True}}]}}):
             with self.subTest(state=state):
@@ -118,6 +151,7 @@ class RoleSelectionTest(unittest.TestCase):
                 proposal = json.loads((self.out / "role-proposal.json").read_text())
                 self.assertFalse(proposal["evidence_usable"])
                 self.assertEqual(proposal["phases"]["I1"]["recommended"], "current")
+                self.assertIsNone(proposal["candidates"]["current"]["startup_and_load_seconds"])
 
     @patch("calibration.calibration_exchange.find_match")
     def test_shared_role_measurements_require_current_match(self, find_match):

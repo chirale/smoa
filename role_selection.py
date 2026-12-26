@@ -44,8 +44,9 @@ def propose(cfg, report):
     usable = report.get("evidence_usable", True) is True
     for alias, profile in cfg["profiles"].items():
         row = rows.get(alias, {})
-        verified = (usable and alias not in duplicated and row.get("engine") == profile.get("engine")
-                    and row.get("model") == profile.get("model") and row.get("state") not in {"blocked", "backend_unverified"}
+        matching = (usable and alias not in duplicated and row.get("engine") == profile.get("engine")
+                    and row.get("model") == profile.get("model"))
+        verified = (matching and row.get("state") not in {"blocked", "backend_unverified"}
                     and isinstance(row.get("metal"), dict) and row["metal"].get("verified") is True
                     and row["metal"].get("backend") == "metal")
         measured = row.get("roles", {}) if verified and isinstance(row.get("roles"), dict) else {}
@@ -59,8 +60,7 @@ def propose(cfg, report):
                                        if isinstance(name, str) and type(result) is bool}
                             if known and isinstance(score.get("checks"), dict) else {},
                             "scope": score.get("scope") if known and isinstance(score.get("scope"), str) else None}
-        weights = row.get("weights", []) if (usable and alias not in duplicated
-                  and row.get("engine") == profile.get("engine") and row.get("model") == profile.get("model")) else []
+        weights = row.get("weights", []) if matching else []
         quant = [weight.get("metadata", {}).get("quantization") for weight in weights
                  if isinstance(weight, dict) and isinstance(weight.get("metadata"), dict)] if isinstance(weights, list) else []
         try:
@@ -74,7 +74,7 @@ def propose(cfg, report):
         candidates[alias] = {"model": profile.get("model"), "engine": profile.get("engine"),
                              "quantization": [value for value in quant if isinstance(value, dict)] or None,
                              "context_tokens": context, "roles": scores,
-                             "startup_and_load_seconds": _seconds(row.get("startup_and_load_seconds"))}
+                             "startup_and_load_seconds": _seconds(row.get("startup_and_load_seconds")) if matching else None}
     choices = {}
     for phase in method.phases(cfg.get("cycles", 2)):
         role = _role(phase)
@@ -189,12 +189,14 @@ def _report(cfg, state):
                 evidence_note=None if usable else "No current matching completed calibration report. Stale, incomplete, or missing role evidence is unknown.")
 
 
-def configure(cfg, state, out, *, interactive=False):
+def configure(cfg, state, out, *, interactive=False, reusable=None):
     """Show a concrete proposal, then apply only an explicit final yes.
 
     Return the original cfg object on noninteractive/keep/EOF. A confirmed
     mapping returns a copy and writes role-selection.json; original files and
-    fallback assignments are not modified.
+    fallback assignments are not modified. When candidates have been filtered,
+    reusable supplies the full configuration to preserve inactive assignments
+    and their profiles; only the displayed phases are updated.
     """
     out = Path(out)
     out.mkdir(parents=True, exist_ok=True)
@@ -236,9 +238,11 @@ def configure(cfg, state, out, *, interactive=False):
             if any(alias not in cfg["profiles"] for alias in selected.values()):
                 print("Every phase needs a configured profile. Choose change to fill unassigned phases.", flush=True)
                 continue
-            chosen = copy.deepcopy(cfg)
-            chosen["sequence"] = selected
-            _write(out / "role-selection.json", json.dumps({"state": "confirmed", "sequence": selected,
+            chosen = copy.deepcopy(cfg if reusable is None else reusable)
+            chosen["cycles"] = cfg.get("cycles", 2)
+            chosen["profiles"].update(copy.deepcopy(cfg["profiles"]))
+            chosen.setdefault("sequence", {}).update(selected)
+            _write(out / "role-selection.json", json.dumps({"state": "confirmed", "sequence": chosen["sequence"],
                    "source": proposal["source"], "fallbacks_unchanged": True}, indent=2) + "\n")
             return chosen
         print("Enter yes, change or keep.", flush=True)

@@ -26,6 +26,10 @@ Use the saved `selected-config.json` to reuse your chosen assignments. Interacti
 
 **Want to see it before setting up models?** [Try the self-contained demo](#quick-demo): it uses simulated services and a small bug that needs a second look. Real model inference currently runs on Apple Silicon Macs with Metal.
 
+## Where SMoA fits
+
+SMoA is an orchestration harness for serial local coding agents: its supervisor prescribes the outer procedure, while OpenCode chooses tool actions inside each phase. The [landscape analysis](docs/LANDSCAPE.md) compares named modes of Hermes, Unsloth Studio, OpenCode, Aider and OpenHands along three axes: scope, control and knowledge continuity. It includes a [3D figure](docs/landscape.svg), an [offline interactive map](docs/landscape.html), primary sources and a proposal for measuring whether extra review cycles justify their cost. The positions describe architecture, not performance or quality scores.
+
 ## Guided installation
 
 ### Standalone macOS launcher
@@ -37,15 +41,15 @@ curl -fL https://raw.githubusercontent.com/chirale/smoa/master/smoa.zsh -o "$HOM
 zsh ~/smoa.zsh
 ```
 
-The launcher uses Python 3.11+ already on PATH, preserving the precedence of an activated virtual environment or version manager. It appends fallback locations for asdf, local tools and Homebrew. If Python is unavailable, it installs [uv](https://docs.astral.sh/uv/getting-started/installation/) and uses it to install Python 3.14. This Python runs SMoA; it does not change the Python environment of your inference engines. Git is required. The standalone script clones and installs SMoA when needed, keeping the terminal's starting directory for project discovery. When run inside a clone with `zsh ./smoa.zsh`, it runs that adjacent source directly, even if an older SMoA is installed. It preserves existing installations and configurations.
+On the **first launch**, one yes/no question asks whether to produce the setup prompt for your preferred assistant. Answer **yes** to copy it automatically to the macOS clipboard and display it in the terminal; then the launcher exits. Answer **no** or press **Enter** to exit without changes. Paste the prompt into an environment such as OpenCode or Unsloth Studio with filesystem and terminal tools. The launcher creates no configuration draft and asks no discovery questions. If clipboard access fails, it reports that and leaves the full prompt visible for manual copying.
 
-On the **first launch**, the recommended flow is: prepare the Python environment, create a private `mac.json` scaffold with placeholders, then copy the installation prompt into your preferred harness. Choose **1** or press **Enter** in the discovery menu. SMoA stops before calibration or a task. Open a graphical harness such as OpenCode or Unsloth Studio with filesystem/terminal tools and your preferred engine/model, then continue there.
+After you accept, the launcher prepares Python and SMoA if needed. It uses Python 3.11+ already on PATH, preserving an activated virtual environment or version manager, and appends fallback locations for asdf, local tools and Homebrew. If Python is unavailable, it installs [uv](https://docs.astral.sh/uv/getting-started/installation/) and Python 3.14. A current installed SMoA can be reused; otherwise the standalone script runs source from `~/.cache/smoa/launcher-source-v2/`, cloning it when needed. Git is required for that clone. Running `zsh ./smoa.zsh` inside a checkout always uses the adjacent source. The terminal's original directory and the absolute launcher path are included in the prompt.
 
-Inside that harness, the agent asks which software is installed and selected, how each component is launched, and which models/project to use. It corrects and revalidates fresh candidates with `validate-setup`, then uses `publish-setup` to replace only the generated scaffold with a backup. It never silently removes a selected engine to pass validation. History requires separate permission. The hosting model can stay active during this conversation and need not be an SMoA candidate. At the end, the agent gives you the exact command to run manually in your terminal. That later launch offers calibration, model-role confirmation, then the task prompt. An assistant without local tools must ask for missing facts rather than claim it wrote the file.
+The assistant **executes the setup in that environment**. Its first action backs up any existing configuration and report as `.bck`, `.1.bck`, `.2.bck`, and so on. It then inspects installed engines, model weights, OpenCode routes and the project, asking only for missing facts or ambiguous choices. History access requires separate consent inside the assistant. It generates and validates candidates, then publishes the completed configuration with another protected backup of the files it replaces. The [setup utilities guide](tools/SETUP.md) describes the local commands included in the prompt. An assistant without local tools must explain that limitation; it cannot complete setup by returning a support reply.
 
-The other menu choices remain available: **2** runs automatic discovery with history for that invocation; **3** runs it without history. A repeated launch of an awaiting-agent scaffold reprints its installation prompt without discarding it.
+At the end, the assistant gives the exact command to rerun, including the absolute launcher and configuration paths. On that launch, SMoA checks the configuration, companion report and current local files. If problems remain, it offers the same single question to copy a repair prompt and exits. If validation passes, it shows a technical card for the machine, engines and models, with provisional I/P/M roles, before calibration and role confirmation. Static validation does not establish model quality or runtime Metal use.
 
-On **later launches**, the same command announces that it is reusing your saved configuration and asks for a new task. Calibration and role selection are not repeated. The task uses the saved cycle count (two by default). Results and the reusable `selected-config.json` are under `~/.local/share/smoa/launcher-runs/`; a small `.launcher-selected` file beside the input configuration remembers your selection. Changes to the input configuration or missing saved files trigger setup again. Each explicit configuration has its own saved selection.
+On **later launches**, a valid saved selection is reused and SMoA asks for a new task. Calibration and role selection are not repeated. The task uses the saved cycle count (two by default). Results and the reusable `selected-config.json` are under `~/.local/share/smoa/launcher-runs/`; a small `.launcher-selected` file beside the input configuration remembers your selection. Changes to the input configuration or missing or invalid saved files trigger setup again. Each explicit configuration has its own saved selection.
 
 To recalibrate, for example after changing models or engines, run:
 
@@ -54,33 +58,35 @@ zsh ~/smoa.zsh --recalibrate
 # Or: zsh ~/smoa.zsh --recalibrate /path/to/mac.json
 ```
 
-**Keep the assistant's inference service running while completing the installation prompt. Stop it and other inference servers when ready to return to the terminal for SMoA calibration.** The environment bootstrap installs SMoA's Python needs; inference engines, models and OpenCode remain separate installations. The agent asks which are available and only configures selected, verified components. Installing Unsloth Studio alone does not supply every model, provider route or project check. Diagnostics are in `~/.config/smoa/mac.discovery.json`. The launcher accepts an existing completed configuration: `zsh ~/smoa.zsh /path/to/mac.json`.
+**Keep the assistant's inference service running while completing the setup prompt. Stop it and other inference servers when ready to return to the terminal for SMoA calibration.** The hosting model can differ from SMoA's selected models. The launcher prepares SMoA's Python runtime; inference engines, models and OpenCode remain separate installations. Installing Unsloth Studio alone does not supply every model, provider route or project check. The default configuration is `~/.config/smoa/mac.json`, with diagnostics in `mac.discovery.json` beside it. Pass a custom path, existing or new, with `zsh ~/smoa.zsh /path/to/mac.json`.
 
 If the tools are installed but an earlier discovery left `CHANGE_...` placeholders, run the launcher from the updated clone:
 
 ```zsh
-fc -AI  # Save pending history in the original interactive zsh terminal.
 zsh ./smoa.zsh
 ```
 
-For an older incomplete configuration, the launcher asks whether to regenerate it. Answer **yes**, then use **1** for the installation prompt, **2** for automatic discovery with history, or **3** without history. An agent handoff creates a separate scaffold and preserves the old draft; use the explicit path in the handoff. Automatic recovery keeps backups of the old configuration and diagnostics. Declining, cancelling or failing leaves the original intact. A marked agent scaffold is resumed directly instead of being regenerated.
+For an older incomplete configuration, answer **yes** to copy the repair prompt. Existing files stay in place until the assistant backs them up and publishes a validated replacement. This also handles old awaiting-agent scaffolds. Declining preserves the configuration and exits.
 
-To create a separate configuration instead of replacing the current one, use `zsh ./smoa.zsh --rediscover`. This writes under `~/.config/smoa/rediscovery.*/` and prints the exact command to reuse it on later launches. For a complete configuration, `--recalibrate` alone does not repeat discovery. For a custom history file, use `discover --history PATH --out NEW-CONFIG.json`, then pass the new configuration to the launcher. Discovery prints how many launch commands it recognized; it cannot read unsaved history from the parent shell.
+Use `zsh ./smoa.zsh --rediscover` to request a new setup prompt for the **same configuration path**, even when it is already valid. To create a separate configuration, pass a new path: `zsh ./smoa.zsh /path/to/new-mac.json`. For a complete configuration, `--recalibrate` alone does not repeat discovery. If you choose to authorize history inside the assistant, first save pending zsh history with `fc -AI` in the original terminal; discovery cannot read unsaved history from its parent shell.
 
-Real inference currently targets **macOS on Apple Silicon with a verified Metal backend**. Python 3.11 or later and Git are required. Static discovery and the simulated demo do not require Metal; the demo and process tests also run on POSIX test systems. To get started, open a terminal in the extracted `smoa` directory and run:
+### Direct installation and discovery
+
+Real inference currently targets **macOS on Apple Silicon with a verified Metal backend**. Python 3.11 or later and Git are required. Static discovery and the simulated demo do not require Metal; the demo and process tests also run on POSIX test systems. The direct CLI retains its discovery menu for manual use. To install the `smoa` command for your account, run:
 
 ```bash
 python3 smoa.py install
 ```
 
-The first question asks which sources to use for discovery.
+When a configuration is needed, the first question asks how to proceed. These choices belong to direct `install` and `discover` commands; the zsh launcher uses the single yes/no flow above.
 
 **How should SMoA discover local services and models?**
 
 | Key | Action |
 | --- | --- |
-| **1** or **Enter** | Automatically discover installed executables, OpenCode settings, and model weights on disk. Shell history is excluded. |
-| **2** | Run the same discovery, with permission to also read zsh and bash history files on disk for this operation only. |
+| **1** or **Enter** | Create a legacy awaiting-agent scaffold and print the setup prompt. |
+| **2** | Discover local executables, settings and weights, with permission to also read zsh and bash history for this operation only. |
+| **3** | Automatically discover installed executables, OpenCode settings, and model weights on disk without history. |
 | **0** | Cancel before discovery and installation. |
 
 The second option helps if you start a service with custom paths or ports. SMoA extracts only hints relevant to configuration. The report may include local paths, model IDs, and port numbers. It does not save original history lines or API key values. Any derived information stays in the two local files. Permission to read history is not retained for future runs.
@@ -125,14 +131,18 @@ the detected issue categories without paths or credentials. Decode it with
 legend](docs/DIAGNOSTICS.md). A new discovery provides more detail than an old
 placeholder file; code `0` is not a successful inference or Metal test.
 
-Errors also print a code-specific support prompt to paste into an assistant and bring back its structured JSON reply. For an earlier error, use `python3 smoa.py decode NUMBER --prompt`; on macOS, append `| pbcopy` to copy it. The prompt asks for relevant facts and evidence, never API key values. See the [support workflow](docs/DIAGNOSTICS.md#copyable-support-prompt).
+Legacy diagnostic commands can also print a code-specific support prompt that collects facts in a structured JSON reply. For an earlier error, use `python3 smoa.py decode NUMBER --prompt`; on macOS, append `| pbcopy` to copy it. This optional [support workflow](docs/DIAGNOSTICS.md#copyable-support-prompt) does not update configuration. The zsh launcher instead generates an actionable setup or repair prompt and does not print that support block.
+
+To generate the actionable prompt directly, use `python3 smoa.py setup-prompt --out /path/to/mac.json --repo /path/to/project --launcher /absolute/path/smoa.zsh`. It prints and copies the prompt without scanning or creating configuration files. `python3 smoa.py launcher-check /path/to/mac.json` performs the same static verification and technical-card display as the launcher; `--quiet` suppresses its display.
 
 Without a terminal, history is excluded by default. The program ignores any answers piped into the menu. The `install` and `discover` commands support these alternative options.
 
 - `--no-history` skips the question and uses automatic discovery only.
-- `--assistant-setup` creates or reuses the private placeholder scaffold and prints the installation prompt, without scanning or launching inference. It cannot be combined with history flags or `--inventory-only`.
+- `--assistant-setup` retains the legacy private scaffold workflow. Prefer `setup-prompt` for a handoff without creating a draft. It cannot be combined with history flags or `--inventory-only`.
 - `--with-history` explicitly authorizes the standard history files for a single run.
 - `--history PATH` authorizes only the specified file. This option can be repeated.
+
+For assistant-driven candidate generation, `discover --json --summary` writes the full candidate and report but emits compact JSON, without support blocks or interactive selection menus. The prompt reads the short [local setup tools](tools/SETUP.md) guide first and requests other documentation only for specific issues. Specify `--no-history` or an explicitly authorized history option, plus verified model, route, executable and check arguments. Omitted inventory entries are counted explicitly; inspect needed fields in the saved full report when necessary.
 
 To remove this version, delete the command and code directory listed in the table. Profiles in the configuration directory are independent and can be kept.
 
@@ -145,6 +155,8 @@ python3 smoa.py discover --repo "$HOME/Developer/my-project"
 ```
 
 Replace the path with your actual project path. If you use a virtual environment or version manager, run the command in the terminal where your executables are normally available. Use `--inventory-only` to display the report in the terminal without creating files.
+
+Command discovery is independent of OpenCode configuration and previous use. The full report includes a bounded PATH inventory with command paths, precedence and broken-link evidence; unfamiliar commands such as `splash` are detected without assuming their role or compatibility. Use `--command NAME` to request an exact lookup even after inventory limits. The generated prompt captures the original terminal's PATH directories and passes them through `--path-dir`, so a different PATH inside Studio does not hide those installations. Shell aliases and functions remain specific to their originating shell; the [setup guide](tools/SETUP.md#commands-in-path-and-mounted-applications) explains how to identify them without executing them.
 
 Discovery runs locally and starts neither OpenCode nor inference engines. It does not execute shell history lines. It reconstructs commands from allowed arguments, binding services to 127.0.0.1. It uses the Python standard library and sends no prompts.
 
@@ -161,7 +173,7 @@ Discovery runs locally and starts neither OpenCode nor inference engines. It doe
 - **mac.json** sets `cycles` to 2. The [bundled example](docs/MODELS.md#example-models-and-execution-environments) reuses four profiles across the default six sessions. The names illustrate model/role logic and can all be replaced. The `commit_paths` field remains empty.
 - **mac.discovery.json** contains the complete inventory, including unassigned variants, weight paths, formats, byte counts, structural checks, architecture and quantization metadata when readable, nominal catalog matches, OpenCode matches, required environment variables, and issues for each profile. The `matches_by_service` and `routes_seen_in_history` fields help distinguish declared configurations from observed commands. `backend_verified: false` records that static discovery has not proved Metal use.
 
-Both files are created with private permissions. The program refuses to overwrite them. For another run, use an option such as `--out mac-2.json`. The configuration is a **draft** if any entries need clarification. The report's `configured` field indicates whether candidate bindings and project settings are complete. `roles_assigned` separately indicates a nonempty sequence; execution validates every active phase. Required but missing variables appear in `env_missing`. Actual model loading is tested separately.
+Both files are created with private permissions. Direct `discover` refuses to overwrite them; use an option such as `--out mac-2.json` for another candidate. The assistant setup workflow uses `backup-setup` and `publish-setup --replace-existing` to replace the target after validation while preserving numbered backups. The configuration is a **draft** if any entries need clarification. The report's `configured` field indicates whether candidate bindings and project settings are complete. `roles_assigned` separately indicates a nonempty sequence; execution validates every active phase. Required but missing variables appear in `env_missing`. Actual model loading is tested separately.
 
 ### Resolving ambiguities
 
@@ -181,7 +193,7 @@ python3 smoa.py discover --repo "$HOME/Developer/my-project" \
 - `--config candidates.json` replaces the example profiles with your own, including models absent from the catalog. A template containing only `{"profiles":{"local_model":{"engine":"dwarfstar"}}}` defers role assignment until after benchmarking. Bind its weights with `--select local_model=…` and its existing provider route with `--route local_model=…`. See the [complete workflow](docs/CALIBRATION.md#models-outside-the-catalog) and [role selection guide](docs/ROLE_GUIDE.md).
 - `--models` adds a specific directory to search. Avoid your entire home directory or the root of a volume. Automatic discovery includes oMLX, Hugging Face, Unsloth Studio, and LM Studio directories, `~/Models`, directories inferred from launch commands, and DwarfStar weights when identifiable. Incomplete models are excluded from assignment. Uncertain entries remain visible in the report.
 - `--bin` accepts the names `unsloth`, `omlx`, `dwarfstar`, and `opencode`, and explicit overrides take precedence. OpenCode prefers the dedicated `~/.opencode/bin/opencode` install before PATH wrappers. Other engines keep PATH precedence. Commands run directly without a shell: shell aliases and a historical custom `opencode -m ...` do not override the selected provider/model.
-- oMLX discovery also checks its valid `~/.omlx/bin/omlx` app shim and the bundled `omlx-cli` in `/Applications/oMLX.app` or `~/Applications/oMLX.app`. It verifies the shim's target without executing it, preserves the app's custom base path, and rejects the GUI executable or DMG as a server command. A CLI under `/Volumes` requires that volume to remain mounted; validation reports this dependency. The [official macOS installation](https://github.com/jundot/omlx#macos-app) copies the app from the DMG into Applications. SMoA does not mount or copy it automatically.
+- oMLX discovery checks known app locations and PATH wrappers, retaining unavailable entries in `installations.omlx`. It distinguishes the command file from its target: a wrapper forwarding to an absent `/Volumes/.../omlx-cli` reports `missing_mount_target`, its target and the required mountpoint, while a working alternative remains selectable. It inspects literal shims without executing them, preserves the app's custom base path, and rejects GUI executables or DMGs as server commands. A mounted CLI requires that volume on later runs. The assistant can help mount a verified existing image with authorization, without launching its app; the discovery utilities never mount or install anything. A persistent installation is another option; see the [official macOS installation](https://github.com/jundot/omlx#macos-app).
 - With history authorized, one existing executable at an absolute historical path is used when PATH lookup fails. DwarfStar recognizes `ds4`, `ds4-server`, service-like `ds4-*` variants, and plain `exec ./ds4 ...`. If it is still unresolved, discovery searches executable `ds4*` files under the home directory, up to 6 directory levels and 50,000 entries. Hidden, cache, Library and system directories are excluded; candidate files are never executed. SMoA needs the HTTP server `ds4-server`: the interactive `ds4` CLI and helper tools only help locate its checkout. A unique `ds4-server` can be selected automatically after a complete scan; multiple servers, `ds4-server-*` variants or a partial scan require a numbered choice. Other custom server names require `--bin`; the report records the inventory and whether the search was truncated.
 - A same-line `cd … && ./ds4 ...` supplies an explicit base. Otherwise, a recorded `./ds4 -m weights/model.gguf` can be resolved against the selected existing executable, without guessing a working directory from separate history records. Inferred paths must remain inside home and exist; the report marks `path_resolved_from_executable`. DwarfStar weight discovery also includes adjacent `models`, `gguf` and `weights` directories. This executable search is separate from the model inventory and does not scan every file under home for model weights.
 - DwarfStar profiles explicitly request `--metal`. Discovery preserves `--ssd-streaming`, `--mtp`, `--mtp-timing` and a literal `--ssd-streaming-cache-experts` count or `NGB` budget from one recent launch of the same weights and executable. Shell variables such as `$MODELLO`, `$CTX` and `$ESPERTI` are not evaluated. Unresolved or unmatched SSD/MTP settings are reported for manual review of the generated profile's `start` command; they are not applied to other models.

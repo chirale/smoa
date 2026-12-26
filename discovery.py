@@ -13,7 +13,9 @@ import sys
 
 import history_hints
 import diagnostics
+import discovery_summary
 import executable_inventory
+import path_inventory
 import local_providers
 import model_catalog
 import model_inventory
@@ -30,6 +32,8 @@ def add_command(modes):
     add_sources(p)
     p.add_argument("--out", type=Path, default=Path("mac.json"), help="New output file, default: mac.json")
     p.add_argument("--inventory-only", action="store_true", help="Print the JSON report without creating files")
+    p.add_argument("--json", action="store_true", help="Write the candidate and report, printing only JSON diagnostics")
+    p.add_argument("--summary", action="store_true", help="Bound stdout to a compact discovery summary; requires --inventory-only or --json")
 
 
 def add_sources(p):
@@ -43,6 +47,8 @@ def add_sources(p):
     p.add_argument("--models", action="append", type=Path, default=[], help="Additional model weights directory; repeatable")
     p.add_argument("--opencode-config", action="append", type=Path, help="Alternative JSON/JSONC configuration")
     p.add_argument("--bin", action="append", default=[], metavar="SERVICE=EXECUTABLE", help="Explicit executable")
+    p.add_argument("--command", action="append", default=[], metavar="NAME", help="Look up this command across PATH even when the inventory is truncated; does not execute it")
+    p.add_argument("--path-dir", action="append", type=Path, default=[], help="Additional command directory, before the current PATH; repeat to preserve the launching terminal's PATH")
     p.add_argument("--select", action="append", default=[], metavar="PROFILE=PATH", help="Bind model weights to a profile")
     p.add_argument("--route", action="append", default=[], metavar="PROFILE=PROVIDER/MODEL", help="Select a local OpenCode route")
     p.add_argument("--check", action="append", default=[], help="Explicit test command without a shell; repeatable")
@@ -54,6 +60,8 @@ def choose_sources(args, *, target=None):
     def assistant_handoff():
         if getattr(args, "inventory_only", False):
             raise ValueError("--assistant-setup cannot be combined with --inventory-only")
+        if getattr(args, "json", False):
+            raise ValueError("--assistant-setup cannot be combined with --json")
         destination = abs_path(target or getattr(args, "out", Path("mac.json")))
         setup_scaffold.create(destination, abs_path(args.repo or Path.cwd()))
         prompt = setup_prompt.render(source=Path(__file__).with_name("smoa.py"),
@@ -70,7 +78,7 @@ def choose_sources(args, *, target=None):
     if args.history or args.with_history or args.no_history:
         return True
     args.no_history = True
-    if not sys.stdin.isatty():
+    if not sys.stdin.isatty() or getattr(args, "json", False):
         return True
     print(
         "\nHow should SMoA discover local services and models?\n\n"
@@ -303,7 +311,7 @@ def diagnose(path):
     return diagnostics.encode(issues)
 
 
-def binary(engine, home, overrides, hints=()):
+def binary(engine, home, overrides, hints=(), *, path_dirs=()):
     name = BIN[engine]
     if engine in overrides:
         candidate = abs_path(overrides[engine])
@@ -321,9 +329,9 @@ def binary(engine, home, overrides, hints=()):
         if regular(candidate) and os.access(candidate, os.X_OK):
             return str(candidate)
     # Keep the caller's activated environment ahead of fallback locations.
-    places = [Path(p) for p in os.get_exec_path() if Path(p).is_absolute()]
+    places = [Path(p).expanduser().absolute() for p in [*path_dirs, *os.get_exec_path()]]
     places += [Path("/opt/homebrew/bin"),Path("/usr/local/bin"),home/".local/bin",home/".opencode/bin"]
-    for folder in places:
+    for folder in dict.fromkeys(places):
         p = folder/name
         if regular(p) and os.access(p,os.X_OK) and (
                 engine != "omlx" or omlx_installation.inspect_cli(p, home)["available"]):
@@ -631,12 +639,24 @@ def discover(args):
     chosen = pairs(args.select,cfg["profiles"])
     bindings = pairs(args.route,cfg["profiles"])
     overrides = pairs(args.bin,BIN)
+    path_dirs = [str(path.expanduser().absolute()) for path in getattr(args, "path_dir", [])]
+    # Inventory all exported commands, independently of profiles, history and
+    # OpenCode routes. Named lookups survive search limits; hints are not a
+    # declaration that an unfamiliar command is a supported inference engine.
+    commands = path_inventory.scan(home, names=[*BIN.values(), "splash", *getattr(args, "command", [])],
+                                   path_entries=[*path_dirs, *os.get_exec_path()])
     hist, hints = history_sources(args, home)
-    bins = {engine:binary(engine,home,overrides,hints) for engine in BIN}
+    bins = {engine: (binary(engine,home,overrides,hints,path_dirs=path_dirs) if path_dirs
+                     else binary(engine,home,overrides,hints)) for engine in BIN}
+    omlx_paths = [row["path"] for row in commands["commands"] if row["name"] == "omlx"]
+    if bins["omlx"]:
+        omlx_paths.append(bins["omlx"])
+    installations = {"omlx": omlx_installation.cli_inventory(home, paths=omlx_paths)}
     executable_search = {}
     if not bins["dwarfstar"] and any(p["engine"] == "dwarfstar" for p in cfg["profiles"].values()):
         bins["dwarfstar"], executable_search["dwarfstar"] = find_dwarfstar(
-            home, hints, interactive=sys.stdin.isatty() and not getattr(args, "inventory_only", False))
+            home, hints, interactive=sys.stdin.isatty() and not (
+                getattr(args, "inventory_only", False) or getattr(args, "json", False)))
     hints = resolve_relative_history(hints, bins, home)
     configs = ([abs_path(f) for f in args.opencode_config] if args.opencode_config
                else local_providers.config_files(home,repo))
@@ -676,6 +696,7 @@ def discover(args):
             "history_files":len(hist),"matches_by_service":dict(Counter(h["engine"] for h in hints)),
             "binaries":bins,"binary_hints":{},"executable_search":executable_search,"roots":[str(r) for r in roots],
             "opencode_config_files": [str(path) for path in configs],
+            "command_inventory": commands, "installations": installations,
             "models":weights,"local_providers":routes,"routes_seen_in_history":used_routes,"profiles":{},"missing":[]}
     issues = set()
     if not (repo/".git").exists():
@@ -702,7 +723,8 @@ def discover(args):
         engine = p["engine"]
         # A new selection must not inherit credentials for an old route.
         p.pop("opencode_auth", None)
-        chooser = choose_interactive if sys.stdin.isatty() and not getattr(args, "inventory_only", False) else choose
+        chooser = choose_interactive if sys.stdin.isatty() and not (
+            getattr(args, "inventory_only", False) or getattr(args, "json", False)) else choose
         m,r,models,possible,match = chooser(alias,engine,weights,routes,hints,chosen.get(alias),bindings.get(alias))
         info=report["profiles"][alias]={
             "match":match,"candidates":[x["path"] for x in models],
@@ -723,7 +745,11 @@ def discover(args):
             missing.append(f"Route is missing or ambiguous. Check OpenCode or use --route {alias}=PROVIDER/MODEL")
         if not bins[engine]:
             info["issues"].append(engine + "_missing")
-            missing.append(f"Executable is missing. Use --bin {engine}=PATH")
+            if engine == "omlx" and any(row["command_exists"] or row["mounted_volume"]
+                                        for row in installations["omlx"]):
+                missing.append("No usable oMLX CLI is available. Inspect installations.omlx for the existing command, its target and mount dependency; then select a working CLI with --bin omlx=PATH.")
+            else:
+                missing.append(f"Executable is missing. Use --bin {engine}=PATH")
         seen=[h for h in reversed(hints) if h["engine"]==engine]
         recent = next((h["port"] for h in seen if h.get("port",0)>=1024),None)
         port = r["port"] if r else recent or p["port"]
@@ -822,6 +848,9 @@ def write_exclusive(path, content):
 
 
 def main(args):
+    summary = getattr(args, "summary", False)
+    if summary and not (args.inventory_only or getattr(args, "json", False)):
+        raise ValueError("--summary requires --inventory-only or --json")
     if not args.inventory_only:
         target=abs_path(args.out)
         details=target.with_name(target.stem+".discovery.json")
@@ -832,15 +861,25 @@ def main(args):
         return
     cfg,report=discover(args)
     if args.inventory_only:
-        print(json.dumps(report,indent=2,ensure_ascii=False))
+        if summary:
+            print(json.dumps(discovery_summary.summarize(cfg, report), ensure_ascii=False, separators=(",", ":")))
+        else:
+            print(json.dumps(report,indent=2,ensure_ascii=False))
         return
-    publish(target,details,cfg,report)
+    publish(target,details,cfg,report,json_output=getattr(args, "json", False),summary=summary)
 
 
-def publish(target,details,cfg,report):
+def publish(target,details,cfg,report, *, json_output=False, summary=False):
     target.parent.mkdir(parents=True,exist_ok=True)
     write_exclusive(target,cfg)
     write_exclusive(details,report)
+    if json_output:
+        if summary:
+            print(json.dumps(discovery_summary.summarize(cfg, report, report_path=details),
+                             ensure_ascii=False, separators=(",", ":")))
+        else:
+            print(json.dumps(report, indent=2, ensure_ascii=False))
+        return
     print("History",report["history_mode"],"· Files found",report["history_files"])
     if report["history_mode"] != "excluded":
         matches = ", ".join(f"{name}: {count}" for name, count in report["matches_by_service"].items())
@@ -849,6 +888,11 @@ def publish(target,details,cfg,report):
             print("In your original zsh terminal, save pending history with fc -AI. "
                   "For a custom history file, pass --history PATH to discover.")
     print("Executables found", ", ".join(BIN[exe] for exe,path in report["binaries"].items() if path) or "none")
+    for row in report.get("installations", {}).get("omlx", []):
+        if row.get("command_exists") and not row["available"]:
+            print(f"oMLX command found: {row['command_path']} | unavailable: {row['reason']}")
+            if row.get("target_path"):
+                print(f"  Target: {row['target_path']} | mount: {row.get('mount_point') or 'not required'}")
     print(f"{len(report['models'])} models or variants on disk · {len(report['local_providers'])} local routes")
     for name,row in report["profiles"].items():
         print(f"{name}  " + (" | ".join(row["missing"]) or cfg["profiles"][name]["opencode_model"]))
@@ -869,8 +913,10 @@ def publish(target,details,cfg,report):
     print("Inventory and diagnostics",details)
     print(diagnostics.format_report(report.get("issues", [])))
     if report["configured"]:
-        print("No services started. Verify the profiles with probe.")
-        if not report.get("roles_assigned", True):
-            print("Calibrate these candidates and choose their roles before running a task.")
+        if report.get("roles_assigned", True):
+            print("No services started. Verify the profiles with probe.")
+        else:
+            print("No services started. Use benchmark to calibrate these candidates and confirm "
+                  "their roles before using probe or run.")
     else:
         print("No services started. Complete the listed items before probing.")

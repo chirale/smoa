@@ -283,6 +283,46 @@ class CLITest(unittest.TestCase):
         self.run.assert_not_called()
         self.launch.assert_not_called()
 
+    def test_lower_cycle_confirmation_preserves_reusable_roles_and_fallbacks(self):
+        self.cfg["cycles"] = 1
+        self.cfg["sequence"]["P3"] = "first"
+        self.cfg["fallbacks"] = {"M2": "first", "M3": "review"}
+        report = self.report()
+        # An inactive draft must survive saving without becoming a benchmark candidate.
+        self.cfg["profiles"]["draft"] = {"engine": "dwarfstar", "start": ["CHANGE_BIN"]}
+        self.cfg["sequence"]["P4"] = "draft"
+        self.cfg["fallbacks"]["M4"] = "draft"
+        original = json.loads(json.dumps(self.cfg))
+        for mode in ("roles", "benchmark", "run"):
+            with self.subTest(mode=mode):
+                self.out = self.root / (mode + "-one-cycle")
+                self.offer.return_value = {"state": "completed", "passed": 2, "total": 2, "report": str(report)}
+                args = (str(self.config), "--report", str(report)) if mode == "roles" else (
+                    ("--prompt", "Keep all saved assignments") if mode == "run" else ())
+                with patch("builtins.input", return_value="yes"):
+                    self.invoke(mode, *args, "--cycles", "1", stdin=Input(tty=True))
+                selected = self.out / "selected-config.json"
+                chosen = json.loads(selected.read_text())
+                self.assertEqual(chosen["cycles"], 1)
+                for phase in ("I1", "P1", "M1"):
+                    self.assertEqual(chosen["sequence"][phase], "review")
+                for phase in ("I2", "P2", "M2", "P3", "P4"):
+                    self.assertEqual(chosen["sequence"][phase], original["sequence"][phase])
+                self.assertEqual(chosen["fallbacks"], original["fallbacks"])
+                self.assertEqual(chosen["profiles"]["draft"], original["profiles"]["draft"])
+                saved = json.loads((self.out / "role-selection.json").read_text())
+                self.assertEqual(saved["sequence"], chosen["sequence"])
+                self.assertTrue(saved["fallbacks_unchanged"])
+                candidates = smoa.calibration_candidates(chosen)
+                self.assertNotIn("draft", candidates["profiles"])
+                remembered = json.loads(calibration.state_path(selected).read_text())
+                self.assertEqual(remembered["fingerprint"], calibration.identity(candidates))
+                active = smoa.cycle_config(dict(chosen, cycles=3))
+                self.assertEqual(active["sequence"]["P3"], "first")
+                self.assertEqual(active["fallbacks"], {"M2": "first", "M3": "review"})
+                self.assertEqual(json.loads(self.config.read_text()), original)
+        self.launch.assert_not_called()
+
     def test_confirmed_calibration_mapping_changes_the_immediate_run(self):
         report = self.report()
         self.offer.return_value = {"state": "completed", "passed": 2, "total": 2, "report": str(report)}

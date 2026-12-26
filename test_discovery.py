@@ -85,6 +85,8 @@ class DiscoveryTest(unittest.TestCase):
         data=json.loads(self.cfg.read_text())
         info=json.loads(self.report.read_text())
         self.assertTrue(info["configured"],info["profiles"])
+        self.assertIn("Verify the profiles with probe.", stdout)
+        self.assertNotIn("Use benchmark", stdout)
         self.assertEqual(len(info["models"]),5)
         self.assertEqual(data["sequence"],smoa.DEFAULT)
         self.assertEqual(data["cycles"],2)
@@ -165,12 +167,15 @@ class DiscoveryTest(unittest.TestCase):
         self.update_config()
         template=self.home/"candidates.json"
         template.write_text(json.dumps({"profiles":{"local_candidate":{"engine":"dwarfstar"}}}))
-        self.launch("--config",template,"--select",f"local_candidate={weights}",
-                    "--route","local_candidate=ds4/my-model")
+        stdout=self.launch("--config",template,"--select",f"local_candidate={weights}",
+                           "--route","local_candidate=ds4/my-model")
         data=json.loads(self.cfg.read_text())
         info=json.loads(self.report.read_text())
         self.assertTrue(info["configured"],info)
         self.assertFalse(info["roles_assigned"])
+        self.assertIn("Use benchmark", stdout)
+        self.assertIn("confirm their roles before using probe or run.", stdout)
+        self.assertNotIn("Verify the profiles with probe.", stdout)
         self.assertEqual(data["sequence"],{})
         self.assertEqual(data["fallbacks"],{})
         self.assertEqual(set(data["profiles"]),{"local_candidate"})

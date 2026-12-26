@@ -1,7 +1,7 @@
-"""Launcher flow with a fake SMoA executable; no downloads or inference.
+"""Launcher handoff and resume with fake commands, without downloads/inference.
 
-Host/TTY guards are bypassed in the temporary test copy. Use zsh when available,
-otherwise bash for the shared shell syntax (including Git Bash on Windows).
+Host/TTY guards are bypassed only in the temporary script. Prefer zsh; bash
+also exercises the shared shell syntax on hosts where zsh is unavailable.
 """
 import os
 from pathlib import Path
@@ -22,6 +22,12 @@ def shell_path(path):
     return "/" + value[0].lower() + value[2:] if os.name == "nt" else value
 
 
+def native_path(value):
+    if os.name == "nt" and value.startswith("/tmp/"):
+        return Path(tempfile.gettempdir()) / value[len("/tmp/"):]
+    return Path(value[1] + ":" + value[2:]) if os.name == "nt" else Path(value)
+
+
 @unittest.skipUnless(SHELL, "Requires zsh or bash")
 class LauncherTest(unittest.TestCase):
     def setUp(self):
@@ -33,51 +39,61 @@ class LauncherTest(unittest.TestCase):
         self.config.parent.mkdir(parents=True)
         self.config.write_text('{"cycles": 2}\n')
         self.log = self.home / "calls"
-        self.script = root / "launcher.sh"
+        self.script = root / "launcher with spaces.sh"
         source = Path(__file__).with_name("smoa.zsh").read_text(encoding="utf-8")
         source = source.replace("[[ $(uname -s) == Darwin && $(uname -m) == arm64 ]]", "true")
         source = source.replace("[[ -t 0 && -t 1 ]]", "true")
         self.script.write_bytes(source.encode("utf-8"))
-        command = self.home / ".local/bin/smoa"
-        self.command = command
-        command.parent.mkdir(parents=True)
-        command.write_bytes(b'''#!/bin/sh
+        self.command = self.home / ".local/bin/smoa"
+        self.command.parent.mkdir(parents=True)
+        self.command.write_bytes(b'''#!/bin/sh
 set -eu
-printf '%s\\n' "$1" >> "$HOME/calls"
-if [ "$1" = benchmark ]; then
+if [ "$1" = --help ]; then
+    printf 'launcher-check setup-prompt benchmark run\\n'
+    exit 0
+fi
+if [ "$1" = launcher-check ] && [ "${2:-}" = --quiet ]; then
+    printf 'launcher-check-selected\\n' >> "$HOME/calls"
+else
+    printf '%s\\n' "$1" >> "$HOME/calls"
+fi
+case "$1" in
+launcher-check)
+    shift
+    if [ "$1" = --quiet ]; then
+        shift
+        printf '%s\\n' "$@" > "$HOME/selected-check-arguments"
+        [ ! -f "$HOME/invalid-selection" ] || exit 1
+    else
+        printf '%s\\n' "$1" > "$HOME/checked-config"
+        if grep -q -e CHANGE_ -e broken "$1"; then
+            printf 'Configuration needs repair.\\n'
+            exit 1
+        fi
+        printf 'Machine / inference engines / models / suggested I-P-M roles\\n'
+    fi
+    ;;
+setup-prompt)
+    shift
+    printf '%s\\n' "$@" > "$HOME/setup-arguments"
+    [ ! -f "$HOME/fail-prompt" ] || exit 7
+    printf 'BEGIN SMOA SETUP PROMPT\\nPrompt copied to clipboard.\\n'
+    ;;
+benchmark)
     printf '%s\\n' "$2" > "$HOME/benchmark-config"
     [ ! -f "$HOME/fail-benchmark" ] || exit 7
     mkdir -p "$4"
     [ ! -f "$HOME/unconfirmed" ] || exit 0
     cp "$2" "$4/selected-config.json"
-elif [ "$1" = diagnose ]; then
-    [ ! -f "$HOME/fail-diagnose" ] || exit 2
-    printf '%s\\n' "$2" > "$HOME/diagnosed-config"
-    printf 'SMoA diagnostic code: 1000032768\\n'
-elif [ "$1" = discover ]; then
-    if [ "${2:-}" = --assistant-setup ]; then
-        printf 'BEGIN SMOA SETUP PROMPT\\n'
-        exit 0
-    fi
-    [ ! -f "$HOME/cancel-discovery" ] || exit 0
-    mkdir -p "$(dirname "$3")"
-    printf '{"cycles": 2}\\n' > "$3"
-    [ ! -f "$HOME/fail-discovery" ] || exit 7
-    if [ -f "$HOME/incomplete-discovery" ]; then
-        printf '{"model": "CHANGE_MODEL"}\\n' > "$3"
-        printf 'SMoA diagnostic code: 1008392832\\n'
-    fi
-    printf '{}\\n' > "${3%.json}.discovery.json"
-    if [ -f "$HOME/scaffold-discovery" ]; then
-        printf '{"_setup": {"schema": "smoa-scaffold-v1", "state": "awaiting_agent"}, "model": "CHANGE_MODEL"}\\n' > "$3"
-        printf 'BEGIN SMOA SETUP PROMPT\\n'
-    fi
-else
+    ;;
+run)
     [ "$3" = --prompt-file ] && [ "$4" = - ]
     cat > "$HOME/received-prompt"
-fi
+    ;;
+*) exit 92 ;;
+esac
 ''')
-        command.chmod(0o700)
+        self.command.chmod(0o700)
         self.env = dict(os.environ, HOME=shell_path(self.home))
 
     def checkout(self):
@@ -98,79 +114,139 @@ exec /bin/sh "$@"
         self.env["PATH"] = shell_path(active) + os.pathsep + self.env.get("PATH", "")
         return active, python
 
-    def launch(self, *args, success=True, input_text="Fix the bug\n"):
+    def launch(self, *args, success=True, input_text="Fix the bug\n", cwd=None):
         result = subprocess.run([SHELL, shell_path(self.script), *args],
                                 input=input_text.encode("utf-8"), capture_output=True,
-                                env=self.env, timeout=15)
-        # Feed terminal-style LF on Windows too; text mode would send CRLF,
-        # making a shell read receive "yes\r" instead of the simulated answer.
-        result.stdout = result.stdout.decode("utf-8")
-        result.stderr = result.stderr.decode("utf-8")
+                                env=self.env, cwd=cwd, timeout=15)
+        # Feed LF on Windows too, avoiding a trailing CR in the shell's answer.
+        stdout = result.stdout.decode("utf-8")
+        stderr = result.stderr.decode("utf-8")
         if success:
-            self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+            self.assertEqual(result.returncode, 0, stdout + stderr)
         else:
             self.assertNotEqual(result.returncode, 0)
-        return result.stdout
+        return stdout
 
     def calls(self):
-        return self.log.read_text().splitlines()
+        return self.log.read_text().splitlines() if self.log.exists() else []
 
-    def test_scaffold_handoff_stops_before_calibration(self):
-        self.config.unlink()
-        self.checkout()
-        (self.home / "scaffold-discovery").touch()
-        stdout = self.launch()
-        self.assertEqual(self.calls(), ["discover"])
-        self.assertIn("BEGIN SMOA SETUP PROMPT", stdout)
-        self.assertIn("Environment ready", stdout)
+    def setup_args(self):
+        return (self.home / "setup-arguments").read_text().splitlines()
+
+    def assert_handoff(self, stdout):
+        self.assertEqual(stdout.count("[y/N] >"), 1)
+        self.assertEqual(stdout.count("BEGIN SMOA SETUP PROMPT"), 1)
         self.assertNotIn("Initial prompt >", stdout)
+        self.assertNotIn("support", stdout)
+        self.assertNotIn("benchmark", self.calls())
+        self.assertNotIn("run", self.calls())
 
-    def test_existing_scaffold_reprints_handoff_and_preserves_it(self):
-        draft = '{"_setup": {"schema": "smoa-scaffold-v1", "state": "awaiting_agent"}, "model": "CHANGE_MODEL"}'
-        self.config.write_text(draft)
-        stdout = self.launch()
-        self.assertEqual(self.calls(), ["discover"])
-        self.assertEqual(self.config.read_text(), draft)
-        self.assertIn("BEGIN SMOA SETUP PROMPT", stdout)
-        self.assertNotIn("Rediscover and replace", stdout)
-
-    def test_recovery_handoff_keeps_existing_draft_until_agent_finishes(self):
-        draft = '{"model": "CHANGE_OLD_MODEL"}'
-        self.config.write_text(draft)
-        (self.home / "scaffold-discovery").touch()
+    def test_missing_config_acceptance_hands_off_without_creating_config(self):
+        self.config.unlink()
         stdout = self.launch(input_text="yes\n")
-        self.assertEqual(self.calls(), ["diagnose", "discover"])
-        self.assertEqual(self.config.read_text(), draft)
-        self.assertIn("Assistant setup is pending", stdout)
+        self.assert_handoff(stdout)
+        self.assertEqual(self.calls(), ["setup-prompt"])
+        self.assertFalse(self.config.exists())
+        self.assertFalse(self.config.with_suffix(".discovery.json").exists())
+        self.assertEqual(self.setup_args(), ["--out", shell_path(self.config),
+                         "--repo", shell_path(Path.cwd()), "--launcher", shell_path(self.script)])
 
-    def test_first_launch_then_reuse(self):
+    def test_missing_config_decline_or_eof_stops_before_bootstrap(self):
+        self.config.unlink()
+        self.command.unlink()
+        for answer in ("no\n", "\n", "", "unexpected\n"):
+            with self.subTest(answer=answer):
+                stdout = self.launch(input_text=answer)
+                self.assertEqual(self.calls(), [])
+                self.assertEqual(stdout.count("[y/N] >"), 1)
+                self.assertFalse((self.home / ".cache").exists())
+                self.assertFalse(self.config.exists())
+
+    def test_existing_scaffold_is_checked_then_handed_off_unchanged(self):
+        draft = '{"_setup": {"schema": "smoa-scaffold-v1"}, "model": "CHANGE_MODEL"}'
+        self.config.write_text(draft)
+        stdout = self.launch(input_text="sì\n")
+        self.assert_handoff(stdout)
+        self.assertEqual(self.calls(), ["launcher-check", "setup-prompt"])
+        self.assertEqual(self.config.read_text(), draft)
+        self.assertLess(stdout.index("Configuration needs repair"), stdout.index("[y/N] >"))
+
+    def test_invalid_configuration_can_decline_without_a_prompt_or_changes(self):
+        self.config.write_text('{broken JSON')
+        report = self.config.with_suffix(".discovery.json")
+        report.write_text('{"old": true}')
+        stdout = self.launch(input_text="no\n")
+        self.assertEqual(self.calls(), ["launcher-check"])
+        self.assertNotIn("BEGIN SMOA SETUP PROMPT", stdout)
+        self.assertEqual(self.config.read_text(), '{broken JSON')
+        self.assertEqual(report.read_text(), '{"old": true}')
+        self.assertFalse((self.home / ".local/share/smoa/launcher-runs").exists())
+
+    def test_repeat_unfinished_setup_offers_one_handoff_each_time(self):
+        self.config.write_text('{"model": "CHANGE_MODEL"}')
+        self.assert_handoff(self.launch(input_text="yes\n"))
+        self.assert_handoff(self.launch(input_text="yes\n"))
+        self.assertEqual(self.calls(), ["launcher-check", "setup-prompt"] * 2)
+
+    def test_rerun_after_assistant_finishes_validates_then_shows_card_and_runs(self):
+        self.config.unlink()
+        self.assert_handoff(self.launch(input_text="yes\n"))
+        self.config.write_text('{"cycles": 2}\n')
+        stdout = self.launch()
+        self.assertEqual(self.calls(), ["setup-prompt", "launcher-check", "benchmark", "run"])
+        self.assertIn("suggested I-P-M roles", stdout)
+        self.assertNotIn("[y/N] >", stdout)
+        self.assertLess(stdout.index("suggested I-P-M roles"), stdout.index("Initial prompt >"))
+
+    def test_explicit_missing_relative_path_preserves_original_working_directory(self):
+        project = self.home / "project with spaces"
+        project.mkdir()
+        target = project / "new folder/custom config.json"
+        stdout = self.launch("new folder/custom config.json", cwd=project, input_text="yes\n")
+        self.assert_handoff(stdout)
+        args = self.setup_args()
+        self.assertEqual(args[::2], ["--out", "--repo", "--launcher"])
+        self.assertEqual(native_path(args[1]), target)
+        self.assertEqual(native_path(args[3]), project)
+        self.assertEqual(native_path(args[5]), self.script)
+        self.assertFalse(target.parent.exists())
+
+    def test_first_launch_then_reuse_validates_source_and_saved_selection(self):
         self.assertIn("first launch", self.launch())
         self.assertIn("welcome back", self.launch())
-        self.assertEqual(self.calls(), ["benchmark", "run", "run"])
+        self.assertEqual(self.calls(), ["launcher-check", "benchmark", "run",
+                                      "launcher-check", "launcher-check-selected", "run"])
         self.assertEqual((self.home / "received-prompt").read_text(), "Fix the bug\n")
+        selected = Path(str(self.config) + ".launcher-selected").read_text().strip()
+        self.assertEqual((self.home / "selected-check-arguments").read_text().splitlines(),
+                         [selected, "--report-for", shell_path(self.config)])
 
     def test_changed_config_and_explicit_recalibration(self):
         self.launch()
         self.config.write_text('{"cycles": 3}\n')
         self.assertIn("configuration changed", self.launch())
         self.assertIn("recalibration requested", self.launch("--recalibrate"))
-        self.assertEqual(self.calls(), ["benchmark", "run"] * 3)
+        self.assertEqual(self.calls(), ["launcher-check", "benchmark", "run"] * 3)
 
     def test_missing_selected_file_restarts_setup(self):
         self.launch()
-        pointer = Path(str(self.config) + ".launcher-selected").read_text().strip()
-        selected = Path(pointer)
-        if os.name == "nt":
-            selected = Path(pointer[1] + ":" + pointer[2:])
-        selected.unlink()
+        selected = Path(str(self.config) + ".launcher-selected").read_text().strip()
+        native_path(selected).unlink()
         self.assertIn("saved setup missing", self.launch())
-        self.assertEqual(self.calls(), ["benchmark", "run"] * 2)
+        self.assertEqual(self.calls(), ["launcher-check", "benchmark", "run"] * 2)
+
+    def test_invalid_selected_file_does_not_run_without_recalibration(self):
+        self.launch()
+        (self.home / "invalid-selection").touch()
+        self.assertIn("saved setup missing or invalid", self.launch())
+        self.assertEqual(self.calls(), ["launcher-check", "benchmark", "run",
+                                      "launcher-check", "launcher-check-selected", "benchmark", "run"])
 
     def test_unconfirmed_setup_is_not_saved(self):
         (self.home / "unconfirmed").touch()
         self.launch(success=False)
         self.assertFalse(Path(str(self.config) + ".launcher-selected").exists())
-        self.assertEqual(self.calls(), ["benchmark"])
+        self.assertEqual(self.calls(), ["launcher-check", "benchmark"])
 
     def test_failed_recalibration_preserves_previous_selection(self):
         self.launch()
@@ -180,7 +256,8 @@ exec /bin/sh "$@"
         self.launch("--recalibrate", success=False)
         self.assertEqual(marker.read_bytes(), before)
         self.assertIn("welcome back", self.launch())
-        self.assertEqual(self.calls(), ["benchmark", "run", "benchmark", "run"])
+        self.assertEqual(self.calls(), ["launcher-check", "benchmark", "run", "launcher-check", "benchmark",
+                                      "launcher-check", "launcher-check-selected", "run"])
 
     def test_custom_configuration_has_separate_selection(self):
         self.launch()
@@ -188,7 +265,8 @@ exec /bin/sh "$@"
         other.write_text('{}\n')
         self.assertIn("first launch", self.launch(shell_path(other)))
         self.assertIn("welcome back", self.launch())
-        self.assertEqual(self.calls(), ["benchmark", "run", "benchmark", "run", "run"])
+        self.assertEqual(self.calls(), ["launcher-check", "benchmark", "run"] * 2 +
+                         ["launcher-check", "launcher-check-selected", "run"])
 
     def test_checkout_uses_caller_python_and_bypasses_installed_copy(self):
         self.checkout()
@@ -200,20 +278,21 @@ exec /bin/sh "$@"
         wrong_python.chmod(0o700)
         self.command.write_bytes(b"#!/bin/sh\nexit 42\n")
         self.assertIn("SMoA source:", self.launch())
-        self.assertEqual(self.calls(), ["benchmark", "run"])
+        self.assertEqual(self.calls(), ["launcher-check", "benchmark", "run"])
 
     def test_configured_checkout_does_not_require_installed_launcher(self):
         self.checkout()
         self.command.unlink()
         self.launch()
-        self.assertEqual(self.calls(), ["benchmark", "run"])
+        self.assertEqual(self.calls(), ["launcher-check", "benchmark", "run"])
 
-    def test_checkout_without_config_discovers_without_installing(self):
+    def test_checkout_missing_config_hands_off_without_install_or_discovery(self):
         self.checkout()
         self.config.unlink()
         self.command.write_bytes(b"#!/bin/sh\nexit 42\n")
-        self.launch()
-        self.assertEqual(self.calls(), ["discover", "benchmark", "run"])
+        self.assert_handoff(self.launch(input_text="yes\n"))
+        self.assertEqual(self.calls(), ["setup-prompt"])
+        self.assertFalse(self.config.exists())
 
     def test_checkout_falls_back_to_uv_when_python_is_unusable(self):
         active, python = self.checkout()
@@ -234,126 +313,60 @@ fi
         self.launch()
         self.assertEqual((self.home / "uv-calls").read_text().splitlines(),
                          ["python install 3.14", "python find 3.14"])
-        self.assertEqual(self.calls(), ["benchmark", "run"])
+        self.assertEqual(self.calls(), ["launcher-check", "benchmark", "run"])
 
-    def test_rediscovery_preserves_original_and_has_its_own_selection(self):
+    def test_rediscovery_hands_off_same_target_and_preserves_selection(self):
         self.launch()
         before = self.config.read_bytes()
         marker = Path(str(self.config) + ".launcher-selected")
         selection = marker.read_bytes()
-        stdout = self.launch("--rediscover")
-        self.assertIn("Rediscovering", stdout)
-        self.assertIn("Reuse this configuration: zsh ", stdout)
+        stdout = self.launch("--rediscover", input_text="yes\n")
+        self.assertEqual(stdout.count("[y/N] >"), 1)
+        self.assertIn("BEGIN SMOA SETUP PROMPT", stdout)
+        self.assertNotIn("Initial prompt >", stdout)
         self.assertEqual(self.config.read_bytes(), before)
         self.assertEqual(marker.read_bytes(), selection)
-        discoveries = list(self.config.parent.glob("rediscovery.*/mac.json"))
-        self.assertEqual(len(discoveries), 1)
-        self.assertTrue(Path(str(discoveries[0]) + ".launcher-selected").is_file())
-        self.assertEqual(self.calls(), ["benchmark", "run", "discover", "benchmark", "run"])
+        self.assertEqual(self.setup_args()[1], shell_path(self.config))
+        self.assertEqual(list(self.config.parent.glob("rediscovery.*")), [])
+        self.assertEqual(self.calls(), ["launcher-check", "benchmark", "run", "setup-prompt"])
 
-    def test_cancelled_rediscovery_does_not_start_calibration(self):
-        (self.home / "cancel-discovery").touch()
-        self.launch("--rediscover")
-        self.assertEqual(self.calls(), ["discover"])
+    def test_declined_rediscovery_is_immediate(self):
+        self.command.unlink()
+        before = self.config.read_bytes()
+        self.launch("--rediscover", input_text="no\n")
+        self.assertEqual(self.calls(), [])
+        self.assertEqual(self.config.read_bytes(), before)
+        self.assertFalse((self.home / ".cache").exists())
 
-    def test_incomplete_first_checkout_keeps_discovery_code_and_skips_benchmark(self):
+    def test_standalone_uses_current_cache_when_install_is_older(self):
         self.checkout()
-        self.config.unlink()
-        (self.home / "incomplete-discovery").touch()
-        stdout = self.launch()
-        self.assertIn("The new draft is still incomplete", stdout)
-        self.assertEqual([line for line in stdout.splitlines() if "diagnostic code:" in line],
-                         ["SMoA diagnostic code: 1008392832"])
-        self.assertEqual(self.calls(), ["discover"])
-        self.assertFalse(Path(str(self.config) + ".launcher-selected").exists())
-        self.assertNotIn("Initial prompt", stdout)
-
-    def test_incomplete_rediscovery_keeps_discovery_code_and_skips_benchmark(self):
-        original = self.config.read_bytes()
-        (self.home / "incomplete-discovery").touch()
-        stdout = self.launch("--rediscover")
-        self.assertIn("The new draft is still incomplete", stdout)
-        self.assertEqual([line for line in stdout.splitlines() if "diagnostic code:" in line],
-                         ["SMoA diagnostic code: 1008392832"])
-        self.assertEqual(self.calls(), ["discover"])
-        self.assertEqual(self.config.read_bytes(), original)
-        self.assertNotIn("Initial prompt", stdout)
-
-    def test_first_standalone_rediscovery_scans_once_without_installing(self):
-        self.checkout()
-        cache = self.home / ".cache/smoa/launcher-source"
+        cache = self.home / ".cache/smoa/launcher-source-v2"
         cache.mkdir(parents=True)
         self.script.with_name("smoa.py").rename(cache / "smoa.py")
+        self.command.write_bytes(b"#!/bin/sh\nprintf 'old CLI help\\n'\n")
         self.config.unlink()
-        self.command.unlink()
-        self.launch("--rediscover")
+        self.assert_handoff(self.launch(input_text="yes\n"))
+        self.assertEqual(self.calls(), ["setup-prompt"])
+        self.assertEqual(self.setup_args()[-1], shell_path(self.script))
         self.assertFalse(self.config.exists())
-        self.assertEqual(self.calls(), ["discover", "benchmark", "run"])
 
-    def test_existing_draft_requires_confirmation_before_replacement(self):
-        draft = '{"model": "CHANGE_MODEL"}\n'
-        self.config.write_text(draft)
-        stdout = self.launch(input_text="no\n")
-        self.assertIn("Rediscover and replace this draft?", stdout)
-        self.assertIn("SMoA diagnostic code: 1000032768", stdout)
-        self.assertLess(stdout.index("SMoA diagnostic code:"), stdout.index("Rediscover and replace"))
-        self.assertEqual(self.config.read_text(), draft)
-        self.assertEqual(self.calls(), ["diagnose"])
-        self.assertEqual(list(self.config.parent.glob("recovery.*")), [])
+    def test_stale_cache_fails_without_legacy_discovery(self):
+        self.checkout()
+        self.script.with_name("smoa.py").unlink()
+        cache = self.home / ".cache/smoa/launcher-source-v2"
+        cache.mkdir(parents=True)
+        (cache / "smoa.py").write_bytes(b"#!/bin/sh\nprintf 'old CLI help\\n'\n")
+        self.command.unlink()
+        stdout = self.launch("--rediscover", input_text="yes\n", success=False)
+        self.assertEqual(self.calls(), [])
+        self.assertNotIn("BEGIN SMOA SETUP PROMPT", stdout)
 
-    def test_confirmed_draft_recovery_backs_up_and_keeps_custom_config_path(self):
-        custom = self.home / "custom settings.json"
-        draft = '{"model": "CHANGE_MODEL"}\n'
-        custom.write_text(draft)
-        report = custom.with_suffix(".discovery.json")
-        report.write_text('{"old": true}\n')
-        stdout = self.launch(shell_path(custom), input_text="yes\nFix the bug\n")
-        self.assertIn("Previous configuration backed up in:", stdout)
-        self.assertEqual(custom.read_text(), '{"cycles": 2}\n')
-        self.assertEqual(report.read_text(), '{}\n')
-        backups = list(self.home.glob("recovery.*"))
-        self.assertEqual(len(backups), 1)
-        self.assertEqual((backups[0] / "original-config.json").read_text(), draft)
-        self.assertEqual((backups[0] / "original-discovery.json").read_text(), '{"old": true}\n')
-        self.assertEqual((self.home / "benchmark-config").read_text().strip(), shell_path(custom))
-        self.assertEqual((self.home / "diagnosed-config").read_text().strip(), shell_path(custom))
-        self.assertTrue(Path(str(custom) + ".launcher-selected").is_file())
-        self.assertEqual(self.calls(), ["diagnose", "discover", "benchmark", "run"])
-
-    def test_cancelled_or_failed_draft_recovery_preserves_config_and_report(self):
-        draft = '{"model": "CHANGE_MODEL"}\n'
-        report = self.config.with_suffix(".discovery.json")
-        self.config.write_text(draft)
-        report.write_text('{"old": true}\n')
-        for marker, success in (("cancel-discovery", True), ("fail-discovery", False)):
-            with self.subTest(marker=marker):
-                flag = self.home / marker
-                flag.touch()
-                self.launch(input_text="yes\n", success=success)
-                flag.unlink()
-                self.assertEqual(self.config.read_text(), draft)
-                self.assertEqual(report.read_text(), '{"old": true}\n')
-                self.assertFalse(Path(str(self.config) + ".launcher-selected").exists())
-        self.assertEqual(self.calls(), ["diagnose", "discover", "diagnose", "discover"])
-
-    def test_still_incomplete_recovery_offers_setup_again_next_launch(self):
-        self.config.write_text('{"model": "CHANGE_OLD"}\n')
-        (self.home / "incomplete-discovery").touch()
-        stdout = self.launch(input_text="yes\n")
-        self.assertIn("The new draft is still incomplete", stdout)
-        self.assertEqual(self.calls(), ["diagnose", "discover"])
-        self.assertIn("CHANGE_MODEL", self.config.read_text())
-        stdout = self.launch(input_text="\n")
-        self.assertIn("Rediscover and replace this draft?", stdout)
-        self.assertEqual(self.calls(), ["diagnose", "discover", "diagnose"])
-
-    def test_older_cli_without_diagnose_still_allows_recovery(self):
-        self.config.write_text('{"model": "CHANGE_OLD"}\n')
-        (self.home / "fail-diagnose").touch()
-        stdout = self.launch(input_text="yes\nFix the bug\n")
-        self.assertIn("Previous configuration backed up in:", stdout)
-        self.assertEqual(self.config.read_text(), '{"cycles": 2}\n')
-        self.assertEqual(self.calls(), ["diagnose", "discover", "benchmark", "run"])
+    def test_prompt_generation_failure_never_changes_existing_config(self):
+        self.config.write_text('{"model": "CHANGE_OLD"}')
+        (self.home / "fail-prompt").touch()
+        self.launch(input_text="yes\n", success=False)
+        self.assertEqual(self.calls(), ["launcher-check", "setup-prompt"])
+        self.assertEqual(self.config.read_text(), '{"model": "CHANGE_OLD"}')
 
 
 if __name__ == "__main__":

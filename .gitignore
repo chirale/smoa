@@ -234,5 +234,9 @@ role-results.md
 role-proposal.json
 role-selection.json
 selected-config.json
+*.bck
+*.assistant-candidate-*.json
+*.assistant-template-*.json
+*.launcher-selected
 prova-ipm/
 ipm-demo/

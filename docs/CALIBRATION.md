@@ -34,7 +34,7 @@ No example models or role assignments are inherited from a custom template witho
 
 After measurement, the interactive menu proposes a sequence and lets you edit every phase, including selecting a different profile for review. Only an explicit final confirmation applies it. A model may serve every role, and the user's choices need not match the proposal. Each role result is evidence about a small fixture, not a general certificate of ability.
 
-The output contains `role-results.md` with evidence, limitations and provisional choices. Confirmation also writes `role-selection.json` and a reusable `selected-config.json`. Matching calibration state is saved beside that copy, so choosing roles does not itself require another benchmark. The original configuration is preserved. To run the chosen mapping:
+The output contains `role-results.md` with evidence, limitations and provisional choices. Confirmation also writes `role-selection.json` and a reusable `selected-config.json`. Only the phases in the selected cycle count are updated; assignments for later cycles, their profiles and all fallbacks are preserved in the saved copy. Matching calibration state is saved beside that copy, so choosing roles does not itself require another benchmark. The original configuration is preserved. To run the chosen mapping:
 
 ```bash
 smoa run /tmp/smoa-benchmark/selected-config.json --prompt "Fix the failing export"

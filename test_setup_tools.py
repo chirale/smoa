@@ -250,6 +250,110 @@ class SetupToolsTest(unittest.TestCase):
         self.assertEqual(self.target.read_text(), "concurrent edit of destination")
         self.assertEqual(self.details.read_bytes(), original_report)
 
+    def test_backup_missing_files_is_noop_without_creating_parent(self):
+        code, output = self.cli("backup-setup", self.target)
+        result = json.loads(output)
+        self.assertEqual(code, 0)
+        self.assertTrue(result["backed_up"])
+        self.assertEqual(result["backups"], {})
+        self.assertFalse(self.target.parent.exists())
+
+    def test_backup_numbers_never_overwrite_and_preserve_invalid_json_bytes(self):
+        self.target.parent.mkdir()
+        raw = b"not JSON\x00\xff\n"
+        self.target.write_bytes(raw)
+        first = self.target.with_name("mac.json.bck")
+        first.write_bytes(b"older backup")
+        for number in (1, 2):
+            code, output = self.cli("backup-setup", self.target)
+            result = json.loads(output)
+            self.assertEqual(code, 0, result)
+            backup = Path(result["backups"]["configuration"])
+            self.assertEqual(backup.name, f"mac.json.{number}.bck")
+            self.assertEqual(backup.read_bytes(), raw)
+            self.assertEqual(backup.stat().st_mode & 0o777, 0o600)
+            self.assertNotIn("report", result["backups"])
+        self.assertEqual(first.read_bytes(), b"older backup")
+        self.assertEqual(self.target.read_bytes(), raw)
+        self.assertFalse(list(self.target.parent.glob("*.tmp")))
+
+    def test_backup_handles_report_without_config_and_rejects_symlink(self):
+        self.target.parent.mkdir()
+        self.details.write_bytes(b"old report")
+        result = setup_tools.backup(self.target)
+        self.assertTrue(result["backed_up"])
+        self.assertEqual(Path(result["backups"]["report"]).read_bytes(), b"old report")
+        self.assertNotIn("configuration", result["backups"])
+        self.target.symlink_to(self.fixture.cfg)
+        result = setup_tools.backup(self.target)
+        self.assertFalse(result["backed_up"])
+        self.assertEqual(result["backups"], {})
+        self.assertEqual(self.fixture.cfg.read_bytes(), self.config_bytes)
+
+    def test_backup_detects_concurrent_changes_without_changing_originals(self):
+        self.target.parent.mkdir()
+        self.target.write_bytes(b"original")
+        create = setup_tools._numbered_backup
+
+        def changed(path, raw):
+            backup = create(path, raw)
+            self.target.write_bytes(b"concurrent edit")
+            return backup
+
+        with patch("setup_tools._numbered_backup", side_effect=changed):
+            result = setup_tools.backup(self.target)
+        self.assertFalse(result["backed_up"])
+        self.assertEqual(self.target.read_bytes(), b"concurrent edit")
+        self.assertEqual(Path(result["backups"]["configuration"]).read_bytes(), b"original")
+
+    def test_replace_existing_handles_invalid_config_without_report(self):
+        self.target.parent.mkdir()
+        self.target.write_bytes(b"invalid prior configuration")
+        setup_tools.backup(self.target)
+        code, output = self.cli("publish-setup", self.fixture.cfg, "--report", self.fixture.report,
+                                "--out", self.target, "--replace-existing")
+        result = json.loads(output)
+        self.assertEqual(code, 0, result)
+        self.assertTrue(result["published"])
+        self.assertEqual(json.loads(self.target.read_text()), json.loads(self.config_bytes))
+        self.assertEqual(json.loads(self.details.read_text()), json.loads(self.report_bytes))
+        backup = Path(result["backups"]["configuration"])
+        self.assertEqual(backup.name, "mac.json.1.bck")
+        self.assertEqual(backup.read_bytes(), b"invalid prior configuration")
+        self.assertEqual(backup.stat().st_mode & 0o777, 0o600)
+
+    def test_replace_existing_complete_configuration_retains_both_originals(self):
+        self.target.parent.mkdir()
+        self.target.write_bytes(self.config_bytes)
+        self.details.write_bytes(self.report_bytes)
+        result = self.publish(replace_existing=True)
+        self.assertTrue(result["published"], result)
+        self.assertEqual(Path(result["backups"]["configuration"]).read_bytes(), self.config_bytes)
+        self.assertEqual(Path(result["backups"]["report"]).read_bytes(), self.report_bytes)
+
+    def test_replace_existing_partial_failure_restores_report_and_missing_config(self):
+        self.target.parent.mkdir()
+        self.details.write_bytes(b"original report")
+        link = os.link
+
+        def fail_target(source, destination):
+            if Path(destination) == self.target:
+                raise OSError("synthetic publication failure")
+            return link(source, destination)
+
+        with patch("setup_tools.os.link", side_effect=fail_target):
+            result = self.publish(replace_existing=True)
+        self.assertFalse(result["published"])
+        self.assertFalse(self.target.exists())
+        self.assertEqual(self.details.read_bytes(), b"original report")
+
+    def test_replace_existing_backup_failure_prevents_all_replacement(self):
+        originals = self.scaffold()
+        with patch("setup_tools._numbered_backup", side_effect=OSError("backup failed")):
+            result = self.publish(replace_existing=True)
+        self.assertFalse(result["published"])
+        self.assertEqual((self.target.read_bytes(), self.details.read_bytes()), originals)
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -14,7 +14,7 @@ See the [model and environment guide](docs/MODELS.md) for example assignments an
 
 ![First setup: find installed models, complete their configuration, choose whether to benchmark, and confirm or change the suggested roles.](docs/first-run.svg)
 
-Installation finds local models and settings without loading them. Once their configuration is ready, you can authorize a short benchmark. SMoA suggests which model could investigate, plan, make changes or review them; **you confirm or change every assignment**. Models outside the example catalog are welcome when a supported engine can run them. With an existing complete setup, calibration can be postponed or skipped.
+On Linux, macOS and Windows, setup lists AI applications and model files from your existing [Filegnos index](#required-filegnos-service) without running them. On an Apple Silicon Mac, you can then configure the supported engines and authorize a short benchmark. SMoA suggests which model could investigate, plan, make changes or review them; **you confirm or change every assignment**. Models outside the example catalog are welcome when a supported engine can run them. With an existing complete setup, calibration can be postponed or skipped.
 
 ### After setup: one request, a change you can inspect
 
@@ -32,24 +32,81 @@ SMoA is an orchestration harness for serial local coding agents: its supervisor 
 
 ## Guided installation
 
-### Standalone macOS setup
+### Find local AI applications and models
 
-Download [`install_prompt.zsh`](install_prompt.zsh) to your Mac's home directory and run it from a native Apple Silicon terminal:
+From a current SMoA checkout, run the launcher for your system in an interactive terminal. Each script takes **no arguments**. To work on another project, open a terminal there and use the absolute path to the launcher.
+
+| System | From the checkout | Guided result |
+| --- | --- | --- |
+| Linux | [`sh ./install_prompt.sh`](install_prompt.sh) | Local inventory and a prompt to fill any gaps |
+| macOS | [`zsh ./install_prompt.zsh`](install_prompt.zsh) | Local inventory, plus profile setup on Apple Silicon |
+| Windows PowerShell | [`.\install_prompt.ps1`](install_prompt.ps1) | Local inventory and a prompt to fill any gaps |
+
+**Answer yes once** to prepare SMoA and [Filegnos](https://github.com/chirale/filegnos), start the local index service if needed and search its existing index. Press **Enter** or answer **no** to exit before any downloads or changes. The launcher asks for no credentials.
+
+1. The launcher uses Python 3.11+ from your environment when available. Installing a missing client also requires Python’s `venv` and `ensurepip` modules. If the interpreter lacks the required support, the launcher uses [uv](https://docs.astral.sh/uv/getting-started/installation/) to install Python 3.14, installing uv if necessary. A standalone launcher uses Git to fetch SMoA into `~/.cache/smoa/launcher-source-v8/` once. A launcher beside `smoa.py` always uses that checkout.
+2. SMoA reuses an existing Filegnos client and service where possible. If the client is missing, it installs Filegnos in a per-user virtual environment. It checks the service and lists up to 20 applications and 20 models in the terminal. **Setup does not scan new directories or request background enrichment.** If Filegnos reports zero indexed directories, [choose directories to index](#add-or-refresh-approved-directories).
+3. SMoA prints a prompt and tries to copy **only the prompt** to the clipboard. The inventory stays in the terminal. The prompt contains local paths and the commands to run. Review it and paste it into a trusted assistant with local filesystem and command access. If clipboard access fails, copy the text between the prompt markers.
+
+The assistant checks Filegnos again and uses the Python interpreter returned by `filegnos-prepare`. It reuses indexed results and asks before indexing additional application or model directories. On Linux, Windows and Intel Macs it reports candidates, locations and coverage gaps, then stops without writing a Metal profile. **Managed inference requires macOS on Apple Silicon with Metal.** Inference engines, models and OpenCode remain separate installations.
+
+Each launcher also works as a standalone download. For example, on macOS you can save the script and run it from your project directory.
 
 ```zsh
 curl -fL https://raw.githubusercontent.com/chirale/smoa/master/install_prompt.zsh -o "$HOME/install_prompt.zsh"
-zsh ~/install_prompt.zsh
+zsh "$HOME/install_prompt.zsh"
 ```
 
-The script takes **no flags or positional arguments** and follows the same interactive preparation on every invocation, including when a configuration already exists. An initial yes/no question asks whether to prepare the setup prompt for your preferred assistant. Answer **yes** to continue with runtime preparation and the per-engine credential choices below. Answer **no** or press **Enter** to exit without changes. After credential setup, the script copies the prompt to the macOS clipboard, displays it in the terminal and exits. Paste it into an environment such as OpenCode or Unsloth Studio with filesystem and terminal tools. Configuration changes belong to that assistant session: the script creates no draft and asks no discovery or file-overwrite questions. If clipboard access fails, the prompt remains visible for manual copying.
+### Required Filegnos service
 
-After you accept, the script prepares Python and SMoA if needed. It uses Python 3.11+ already on PATH, preserving an activated virtual environment or version manager, and appends fallback locations for asdf, local tools and Homebrew. If Python is unavailable, it installs [uv](https://docs.astral.sh/uv/getting-started/installation/) and Python 3.14. An installed SMoA is reused only when its help exposes the current all-services credential setup with non-blocking verification, supports serve and deferred authentication, and identifies `install_prompt.zsh` as the setup script; otherwise the standalone script runs source from `~/.cache/smoa/launcher-source-v6/`, cloning it when needed and preserving older caches. Git is required for that clone. Running `zsh ./install_prompt.zsh` inside a checkout always uses the adjacent source. The selected runtime path is displayed, and the terminal's original directory and absolute setup-script path are included in the prompt.
+The [Filegnos v1 client](https://github.com/chirale/filegnos/blob/master/docs/api.md) uses the local socket at `~/.filegnos/run/index.sock`. Windows needs Unix domain socket support and appropriate access to the socket directory. Inventory, profile discovery and real model runs require Filegnos. Help, `setup-prompt` and the self-contained demo work without it.
 
-Credential setup displays **1/2 — Unsloth Studio**, then **2/2 — oMLX**. With no saved choices, answer a separate question for each engine; your first answer applies only to the engine named above it. Menus appear one at a time. A saved default or Keychain entry is shown and reused without another question, so later runs can ask one question or none. If a previously unverified default is now rejected or returns an unsupported response, its menu is offered again so you can keep the preference or enter a personal key. DwarfStar and the engines managed through oMLX have explanatory entries instead of extra personal-key questions. The initial yes/no handoff question is separate from these credential choices.
+To prepare Filegnos separately, run these commands from the checkout. Use `python` on Windows if that is your Python 3.11+ command.
 
-The assistant **executes the setup in that environment**. Its first action backs up any existing configuration and report as `.bck`, `.1.bck`, `.2.bck`, and so on. It then inspects installed engines, model weights, OpenCode routes and the project, asking only for missing facts or ambiguous choices. History access requires separate consent inside the assistant. It generates and validates candidates, then publishes the completed configuration with another protected backup of the files it replaces. The [setup utilities guide](tools/SETUP.md) describes the local commands included in the prompt. An assistant without local tools must explain that limitation; it cannot complete setup by returning a support reply.
+```sh
+python3 -B smoa.py filegnos-prepare
+python3 -B smoa.py filegnos-check
+python3 -B smoa.py inventory
+python3 -B smoa.py inventory --json --summary
+```
 
-After publishing `mac.json`, the assistant returns **one command**, using the exact Python interpreter and SMoA source paths: `serve --config /absolute/path/mac.json`. It does not repeat the credential interview or append a setup questionnaire. Existing choices and credential references are reused; credential availability can be deferred with `--defer-auth` while paths, models, routes and reference structure still require validation. An unresolved structural fact can still require one focused question before publication.
+- **`filegnos-prepare`** returns JSON with `python`, `installed`, `service` and `indexed_roots`. It can install the client under `~/.local/share/smoa/filegnos-venv/` and start `filegnos serve --enrich-batch 0` in the background. It preserves any existing service and its settings. An unusable existing socket requires attention before retrying. SMoA never replaces it.
+- **`filegnos-check`** tests the client connection and API version. A successful check alone says nothing about index coverage. If a read-only command cannot reach Filegnos, SMoA offers a recovery prompt. Noninteractive callers receive it on stderr with exit status 1.
+- **`inventory`** searches across the existing index, including locations outside PATH and conventional model directories. It needs no OpenCode configuration, profile, credentials or shell history. It checks file identities without executing candidates, starting inference or loading tensors. Use `--json` for all results or add `--summary` for up to 20 applications and 20 models, totals and omission counts.
+
+The inventory distinguishes servers, clients, command-line tools and helper programs. For example, DwarfStar's `ds4-server` can serve a model, while `ds4` is an interactive client. It also recognizes candidates for Ollama, llama.cpp, vLLM and MLX LM. A listed application may be unavailable for managed inference. SMoA groups split GGUF weights, checks safetensors directories and can display manifest-linked Ollama weights by tag for inventory only. Reused metadata is counted in `filegnos.metadata_reused`. Missing or stale evidence can require bounded reads of headers, configurations or shard maps. See the [model inventory benchmark](docs/FILEGNOS.md).
+
+#### Add or refresh approved directories
+
+Check `filegnos.checkpoint_count` and `filegnos.coverage_gaps` in `inventory --json` before concluding that an application or model is missing. Automatic inventory keeps results from covered locations. An index can miss newly installed applications and nested model files until Filegnos rescans. If a scan changes the index during a query, repeat the inventory after it finishes.
+
+**Choose each directory explicitly.** Use the exact `python` path returned by `filegnos-prepare` for Filegnos commands. These examples assume the default Filegnos database. If you already serve another database, pass its `--db PATH` before `scan`. Replace the sample directory with the specific application or model directory you want indexed. Repeat only for other approved directories.
+
+On Linux or macOS, set `filegnos_python` to the returned path.
+
+```sh
+filegnos_python='/absolute/path/from/the/python/field'
+"$filegnos_python" -B -m filegnos scan "$HOME/Models" --enrich 0 &&
+    "$filegnos_python" -B smoa.py inventory --json
+```
+
+In Windows PowerShell, you can use the JSON result directly.
+
+```powershell
+$state = python -B .\smoa.py filegnos-prepare | ConvertFrom-Json
+if ($LASTEXITCODE -ne 0) { throw 'Filegnos preparation failed.' }
+& $state.python -B -m filegnos scan "$HOME\Models" --enrich 0
+if ($LASTEXITCODE -ne 0) { throw 'Filegnos scan failed.' }
+& $state.python -B .\smoa.py inventory --json
+```
+
+`--enrich 0` limits this scan to filesystem metadata. A running service may already have its own background policy. Running `-m filegnos enrich --limit 100` with the same Python interpreter can read pending files across the **entire database**, including other directories. Confirm that scope separately before enabling enrichment. For ongoing updates, Filegnos can poll specific directories using `serve --watch DIR`. Keep the index and full reports private because they can contain local paths and model names.
+
+### Configure and serve models on Apple Silicon
+
+Use a native arm64 terminal. The assistant backs up your existing configuration and report before inspecting them, using `.bck`, `.1.bck`, `.2.bck` and so on. It checks engines, model weights, OpenCode routes and your project, then asks about any unresolved choices. Shell history needs separate permission. The [setup utilities guide](tools/SETUP.md) describes the commands used to validate and publish a configuration. Publication preserves another numbered backup of the files it replaces.
+
+The default target is `~/.config/smoa/mac.json`, with `mac.discovery.json` beside it. After publication the assistant returns **one command** to run in your terminal, using the prepared Python interpreter, the absolute path to `smoa.py` and `serve --config /absolute/path/mac.json`. Validation with `--defer-auth` still checks paths, model selections, routes and credential references.
 
 `serve` runs the configured server **in the current terminal**, prints its PID and waits. **Ctrl+C** stops SMoA and its owned server process group. It selects a sole matching profile automatically; multiple candidates require a choice. Credentials are requested through hidden terminal input only when needed. Personal keys stay in Keychain; any changed authentication references are saved with a numbered configuration backup. An already active service is verified without launching a duplicate or taking ownership of its process.
 
@@ -65,27 +122,21 @@ python3 -B smoa.py serve splash
 
 With the installed CLI, use `smoa serve omlx` (or another service/profile name). `ds` aliases `dwarfstar`. `splash` selects only an oMLX profile whose existing model settings explicitly enable Splash for that model; SMoA does not invent a standalone Splash configuration. oMLX owns the external Splash process as described in its [integration guide](https://github.com/jundot/omlx/blob/main/docs/Splash.md). Prefer the assistant's absolute command when the prepared interpreter or CLI is outside PATH.
 
-Serving is separate from the IPM coding workflow. For that workflow, `benchmark CONFIG` calibrates and confirms roles, then `run` uses the resulting path printed as **Confirmed configuration**. A setup with `sequence={}` can be served but cannot yet run IPM tasks. `launcher-check CONFIG --html CONFIG.card.html` remains available for an optional static technical card. Rerunning `install_prompt.zsh` only generates another setup prompt.
+Serving is separate from the IPM coding workflow. For that workflow, `benchmark CONFIG` calibrates and confirms roles, then `run` uses the resulting path printed as **Confirmed configuration**. A setup with `sequence={}` can be served but cannot yet run IPM tasks. `launcher-check CONFIG --html CONFIG.card.html` remains available for an optional static technical card. Rerunning the launcher repeats the Filegnos check, shows the current inventory and generates a new prompt. This also works for repairing an earlier discovery with `CHANGE_...` placeholders.
 
-**Keep the assistant's inference service running while completing the setup prompt. Stop it and other inference servers when ready to return to the terminal for SMoA calibration.** The hosting model can differ from SMoA's selected models. The script prepares SMoA's Python runtime; inference engines, models and OpenCode remain separate installations. Installing Unsloth Studio alone does not supply every model, provider route or project check. The setup script always targets `~/.config/smoa/mac.json`, with diagnostics in `mac.discovery.json` beside it. The independent Python CLI supports custom paths.
-
-To prepare setup again, including repair of an earlier discovery with `CHANGE_...` placeholders, run the same command from the updated clone:
-
-```zsh
-zsh ./install_prompt.zsh
-```
+**Keep the assistant's inference service running while completing the setup prompt.** Stop it and any other inference servers before calibration. The hosting model can differ from SMoA's selected models. Leave Filegnos running.
 
 Existing files stay in place until the assistant backs them up and publishes a validated replacement. This also handles old awaiting-agent scaffolds. Declining the initial question preserves the configuration and exits. If you choose to authorize history inside the assistant, first save pending zsh history with `fc -AI` in the original terminal; discovery cannot read unsaved history from its parent shell.
 
 ### Direct installation and discovery
 
-Real inference currently targets **macOS on Apple Silicon with a verified Metal backend**. Python 3.11 or later and Git are required. Static discovery and the simulated demo do not require Metal; the demo and process tests also run on POSIX test systems. The direct CLI retains its discovery menu for manual use. To install the `smoa` command for your account, run:
+On Apple Silicon, the direct CLI can install the `smoa` command for your account and prepare a profile. Start from the checkout with Python 3.11+, Git and a [running Filegnos service](#required-filegnos-service). Use `inventory` on any of the three platforms to inspect indexed applications and models without installing the CLI.
 
 ```bash
-python3 smoa.py install
+python3 -B smoa.py install
 ```
 
-When a configuration is needed, the first question asks how to proceed. These choices belong to direct `install` and `discover` commands; `install_prompt.zsh` uses the initial yes/no handoff and per-engine credential setup described above.
+The following menu applies to interactive `install` and `discover` when a configuration is needed. The prompt launchers above skip this menu.
 
 **How should SMoA discover local services and models?**
 
@@ -140,7 +191,9 @@ placeholder file; code `0` is not a successful inference or Metal test.
 
 Legacy diagnostic commands can also print a code-specific support prompt that collects facts in a structured JSON reply. For an earlier error, use `python3 smoa.py decode NUMBER --prompt`; on macOS, append `| pbcopy` to copy it. This optional [support workflow](docs/DIAGNOSTICS.md#copyable-support-prompt) does not update configuration. The setup script generates an actionable setup or repair prompt and does not print that support block.
 
-To generate the actionable prompt directly, use `python3 smoa.py setup-prompt --out /path/to/mac.json --repo /path/to/project --launcher /absolute/path/install_prompt.zsh`. It prints and copies the prompt without scanning or creating configuration files; `--launcher` records the originating setup script as context. `python3 smoa.py launcher-check /path/to/mac.json` performs static verification and shows the technical card; `--quiet` suppresses its display.
+Use `python3 -B smoa.py setup-prompt` to print and copy the platform-specific instructions even before Filegnos is installed. This command leaves preparation to the assistant. Optional `--repo`, `--launcher` and `--out` arguments set the project, originating script and configuration path. Add `--show-inventory` to display results from an already running Filegnos service first. To explicitly authorize the same preparation as a launcher from the command line, run `python3 -B smoa.py prepare-setup`.
+
+On Apple Silicon, `python3 -B smoa.py launcher-check /path/to/mac.json` performs static verification and shows the technical card. Pass `--quiet` to suppress the display.
 
 The system card uses one snapshot for the terminal, JSON and HTML. Selected weight metadata comes from the current validation when available; other inventory entries are explicitly marked as recorded in the discovery report. Missing or partial metadata is distinct from missing weights. Sizes are weight files on disk, not runtime memory requirements, and context values are configured limits. Project checks are shown without executing them. Display/export does not start inference or repeat the broad discovery.
 
@@ -155,7 +208,7 @@ python3 smoa.py launcher-check /path/to/mac.json --json
 Without a terminal, history is excluded by default. The program ignores any answers piped into the menu. The `install` and `discover` commands support these alternative options.
 
 - `--no-history` skips the question and uses automatic discovery only.
-- `--assistant-setup` retains the legacy private scaffold workflow. Prefer `setup-prompt` for a handoff without creating a draft. It cannot be combined with history flags or `--inventory-only`.
+- `--assistant-setup` prints the assistant prompt and creates a legacy private scaffold only on Apple Silicon. Use `setup-prompt` to skip the draft. The flag cannot be combined with history flags or `--inventory-only`.
 - `--with-history` explicitly authorizes the standard history files for a single run.
 - `--history PATH` authorizes only the specified file. This option can be repeated.
 
@@ -167,7 +220,7 @@ To remove this version, delete the command and code directory listed in the tabl
 
 ## Generating mac.json without installing
 
-From the extracted `smoa` directory, specify the local project you want to work on. Keep configuration files outside the repository, as they may contain account paths and model names.
+For an Apple Silicon profile, start in the extracted `smoa` directory with Filegnos running and specify your local project. Keep configuration files outside the repository, as they may contain account paths and model names.
 
 ```bash
 python3 smoa.py discover --repo "$HOME/Developer/my-project"
@@ -177,17 +230,19 @@ Replace the path with your actual project path. If you use a virtual environment
 
 Command discovery is independent of OpenCode configuration and previous use. The full report includes a bounded PATH inventory with command paths, precedence and broken-link evidence; unfamiliar commands such as `splash` are detected without assuming their role or compatibility. Use `--command NAME` to request an exact lookup even after inventory limits. The generated prompt captures the original terminal's PATH directories and passes them through `--path-dir`, so a different PATH inside Studio does not hide those installations. Shell aliases and functions remain specific to their originating shell; the [setup guide](tools/SETUP.md#commands-in-path-and-mounted-applications) explains how to identify them without executing them.
 
-Discovery runs locally and starts neither OpenCode nor inference engines. It does not execute shell history lines. It reconstructs commands from allowed arguments, binding services to 127.0.0.1. It uses the Python standard library and sends no prompts.
+Discovery runs locally and starts neither OpenCode nor inference engines. It does not execute shell history lines. It reconstructs commands from allowed arguments, binding services to 127.0.0.1. It queries Filegnos through its local Python client and sends no prompts.
 
 | Source | Available information | Limitation |
 | --- | --- | --- |
 | zsh and bash history saved on disk, with consent only | Recognized launch commands, ports, weight directories, local paths, and DwarfStar context settings | A command may be outdated or may never have worked. |
-| Engine files and settings | GGUF locations and sizes, safetensors directories, indexes, and missing parts | Structural checks do not prove compatibility or that a model will fit in available memory. |
+| Filegnos and engine settings | Indexed executables and their roles, GGUF files, safetensors directories, shard maps and missing parts | Structural checks do not prove compatibility or that a model will fit in available memory. |
 | Local OpenCode JSON or JSONC | Provider, port, alias, and server ID | A configured provider does not imply that its model is loaded. |
 | PATH, standard directories, explicit paths, and authorized history | Executables to include in launch commands, including an existing uv project `.venv` | Multiple history candidates require `--bin`; discovery never runs uv or installs an environment. |
 | Repository | Git root and a suggested pytest command, when applicable | If the project uses other tests, specify `--check`. |
 
 ### The two generated files
+
+Profile discovery on Apple Silicon produces two files. The portable `inventory` command only prints its results.
 
 - **mac.json** sets `cycles` to 2. The [bundled example](docs/MODELS.md#example-models-and-execution-environments) reuses four profiles across the default six sessions. The names illustrate model/role logic and can all be replaced. The `commit_paths` field remains empty.
 - **mac.discovery.json** contains the complete inventory, including unassigned variants, weight paths, formats, byte counts, structural checks, architecture and quantization metadata when readable, nominal catalog matches, OpenCode matches, required environment variables, and issues for each profile. The `matches_by_service` and `routes_seen_in_history` fields help distinguish declared configurations from observed commands. `backend_verified: false` records that static discovery has not proved Metal use.
@@ -210,10 +265,10 @@ python3 smoa.py discover --repo "$HOME/Developer/my-project" \
 
 - `--select` chooses a safetensors model directory or a GGUF file; for a split GGUF, choose the first part. `--route` chooses an existing local OpenCode entry. If the model names on disk and in the provider differ, use both options. Repeat them to change other profiles.
 - `--config candidates.json` replaces the example profiles with your own, including models absent from the catalog. A template containing only `{"profiles":{"local_model":{"engine":"dwarfstar"}}}` defers role assignment until after benchmarking. Bind its weights with `--select local_model=…` and its existing provider route with `--route local_model=…`. See the [complete workflow](docs/CALIBRATION.md#models-outside-the-catalog) and [role selection guide](docs/ROLE_GUIDE.md).
-- `--models` adds a specific directory to search. Avoid your entire home directory or the root of a volume. Automatic discovery includes oMLX, Hugging Face, Unsloth Studio, and LM Studio directories, `~/Models`, directories inferred from launch commands, and DwarfStar weights when identifiable. Incomplete models are excluded from assignment. Uncertain entries remain visible in the report.
+- Automatic `discover` searches the existing index, including nonstandard directories, and checks known model locations and settings. Passing `--models` or `--select` switches model discovery to a focused search. `--models` adds an indexed directory to known model locations. Missing, stale, excluded or incomplete coverage of a requested directory can stop a focused lookup. Gaps in other default locations are reported as warnings. `--engine-dir` narrows application searches independently. Incomplete models and inventory-only entries cannot be assigned.
 - `--bin` accepts the names `unsloth`, `omlx`, `dwarfstar`, and `opencode`, and explicit overrides take precedence. OpenCode prefers the dedicated `~/.opencode/bin/opencode` install before PATH wrappers. Other engines keep PATH precedence. Commands run directly without a shell: shell aliases and a historical custom `opencode -m ...` do not override the selected provider/model.
 - oMLX discovery checks known app locations and PATH wrappers, retaining unavailable entries in `installations.omlx`. It distinguishes the command file from its target: a wrapper forwarding to an absent `/Volumes/.../omlx-cli` reports `missing_mount_target`, its target and the required mountpoint, while a working alternative remains selectable. It inspects literal shims without executing them, preserves the app's custom base path, and rejects GUI executables or DMGs as server commands. A mounted CLI requires that volume on later runs. The assistant can help mount a verified existing image with authorization, without launching its app; the discovery utilities never mount or install anything. A persistent installation is another option; see the [official macOS installation](https://github.com/jundot/omlx#macos-app).
-- With history authorized, one existing executable at an absolute historical path is used when PATH lookup fails. DwarfStar recognizes `ds4`, `ds4-server`, service-like `ds4-*` variants, and plain `exec ./ds4 ...`. If it is still unresolved, discovery searches executable `ds4*` files under the home directory, up to 6 directory levels and 50,000 entries. Hidden, cache, Library and system directories are excluded; candidate files are never executed. SMoA needs the HTTP server `ds4-server`: the interactive `ds4` CLI and helper tools only help locate its checkout. A unique `ds4-server` can be selected automatically after a complete scan; multiple servers, `ds4-server-*` variants or a partial scan require a numbered choice. Other custom server names require `--bin`; the report records the inventory and whether the search was truncated.
+- A single eligible Filegnos candidate can fill a missing executable after explicit paths, standard locations and any authorized history have been checked. Use `--bin` for an ambiguous choice. DwarfStar recognizes `ds4`, `ds4-server`, service-like `ds4-*` variants, and plain `exec ./ds4 ...`. The guided prompt passes `--no-home-search` to skip recursive home searches. In a manual discovery without that flag, if there is no eligible indexed server and the command is still unresolved, SMoA searches executable `ds4*` files under the home directory, up to 6 directory levels and 50,000 entries. Hidden, cache, Library and system directories are excluded; candidate files are never executed. SMoA needs the HTTP server `ds4-server`: the interactive `ds4` CLI and helper tools only help locate its checkout. A unique `ds4-server` can be selected automatically after a complete scan; multiple servers, `ds4-server-*` variants or a partial scan require a numbered choice. Other custom server names require `--bin`; the report records the inventory and whether the search was truncated.
 - For an unresolved DwarfStar installation in a known directory, pass repeatable `--engine-dir PATH`, for example `--engine-dir "$HOME/AI"`. Any accessible directory can be used, including outside home. These roots replace the fallback home search while retaining explicit `--bin` and PATH precedence. An explicitly supplied directory symlink is resolved once; internal directory links are not followed. Each scan retains its depth/entry limits and reports why it was incomplete, plus matching files lacking execute permission. An incomplete search never establishes that DwarfStar is absent or that a found server is unique. This lookup searches executable metadata, independently of model sizes, without installing tools or running candidate files.
 - A same-line `cd … && ./ds4 ...` supplies an explicit base. Otherwise, a recorded `./ds4 -m weights/model.gguf` can be resolved against the selected existing executable, without guessing a working directory from separate history records. Inferred paths must remain inside home and exist; the report marks `path_resolved_from_executable`. DwarfStar weight discovery also includes adjacent `models`, `gguf` and `weights` directories. This executable search is separate from the model inventory and does not scan every file under home for model weights.
 - DwarfStar profiles explicitly request `--metal`. Discovery preserves `--ssd-streaming`, `--mtp`, `--mtp-timing` and a literal `--ssd-streaming-cache-experts` count or `NGB` budget from one recent launch of the same weights and executable. Shell variables such as `$MODELLO`, `$CTX` and `$ESPERTI` are not evaluated. Unresolved or unmatched SSD/MTP settings are reported for manual review of the generated profile's `start` command; they are not applied to other models.
@@ -223,11 +278,11 @@ python3 smoa.py discover --repo "$HOME/Developer/my-project" \
 - The program does not extract API keys from history. It can reuse `apiKey` from the matched local OpenCode provider/model, including `{env:NAME}` and `{file:PATH}` references. Configurations store only source paths and route identifiers; keys are read into memory when needed and are not written to SMoA configurations or reports. Relative credential files resolve against the defining OpenCode config directory. Missing references are reported as local credential-setup issues.
 - Existing SMoA profiles with missing `OMLX_API_KEY` or `UNSLOTH_API_KEY` automatically look for a matching OpenCode credential. `key_env` and OpenCode `{env:NAME}` references resolve an explicit environment value first, then SMoA's native macOS Keychain entry. Selected credentials are passed in memory to the engine and OpenCode subprocesses; the parent shell is not changed. Do not attach history or keys to a chat.
 
-Before generating the assistant prompt, `install_prompt.zsh` runs terminal credential setup for **both Unsloth Studio and oMLX**, even if they are absent, stopped or not selected in the current configuration. These supported services have API-key authentication; DwarfStar does not need a personal key and DFlash uses its hosting engine's authentication. The menu shows public defaults and their conditions, or lets you enter a personal key with hidden input. Personal keys use macOS Security.framework and the system Keychain (`org.smoa.api-keys`); they never enter process arguments, SMoA JSON, shell startup files or prompts. No extra secret-storage package or custom encryption is used. Inventory and validation can retrieve them through the same Python executable in a separate assistant process without shell exports. Locked or denied Keychain access is reported locally rather than treated as a missing key.
+### Optional credential setup on macOS
 
-**Default choice → no secret saved in Keychain. Personal API key → Keychain.** Choosing option **1** records only a non-sensitive preference in `CONFIG.credentials.json`; public placeholders such as `not-needed` and `omlx` are not stored as keys by that option. DwarfStar's placeholder and Splash's default no-key mode likewise need no personal secret. Use the personal-key options for your own credentials instead of the documented defaults.
+The launchers skip credential setup. By default, `serve` asks for authentication in the terminal only when needed. To configure both Unsloth Studio and oMLX separately in advance, run `python3 -B smoa.py credentials --all-supported` on macOS. This optional command offers each engine's menu even if it is stopped or missing and reuses saved choices when possible.
 
-This follows the option you choose, rather than automatically comparing every entered value with known defaults: the personal-key options and `credentials --set NAME` explicitly save the supplied value. Choose option **1** for a documented default or no-key mode.
+Choose **1** to record a public default in `CONFIG.credentials.json` without storing a secret. The personal-key options use hidden terminal input or an existing credential source and save the value in the native macOS Keychain (`org.smoa.api-keys`). The choice determines what gets saved. SMoA never puts personal keys in setup prompts, command arguments, configuration JSON or shell startup files.
 
 | Service | Public client value | When it applies |
 | --- | --- | --- |
@@ -237,9 +292,9 @@ This follows the option you choose, rather than automatically comparing every en
 | DFlash | None of its own | Uses the authentication of its hosting engine. |
 | Splash | No key by default when standalone on loopback | Its standalone server supports optional `--api-key`/`SPLASH_API_KEY`. When managed by oMLX, oMLX supplies a random internal key automatically; no additional user credential is needed. SMoA currently has no direct Splash runtime, so this menu configures oMLX rather than a separate Splash key. [Splash server](https://github.com/incoai/splash/blob/main/docs/server.md#network-and-authentication), [oMLX integration](https://github.com/jundot/omlx/blob/main/docs/Splash.md#how-it-works) |
 
-Choosing **1 for both services** saves both public-default preferences even when neither service is installed or running. Bounded, read-only GET checks add verification when reachable; they never start/stop a server, load a model or run inference. A health endpoint alone does not establish authentication. A successful result is `verified`. Offline services, rejected credentials and unsupported responses leave the preference `unverified`; a failed probe displays its reason and continues to the next service and setup prompt. It does not prove that the selected authentication works. Being able to chat inside Studio does not by itself prove external API or model-management access. Public choices go in `CONFIG.credentials.json`. A saved default remains the engine's preference if discovery later finds a different port, while verification for that new endpoint starts fresh. Generated profiles bind `auth_default` to the selected engine/port/route; public client strings are never supplied as server passwords. The assistant reuses these preferences and combines active-service, authorized launch-history and model-file evidence. Any remaining authentication questions belong to `serve` in the user's terminal, after publication.
+In the optional credential menus, choosing **1 for both services** saves both public-default preferences even when neither service is installed or running. Bounded, read-only GET checks add verification when reachable; they never start/stop a server, load a model or run inference. A health endpoint alone does not establish authentication. A successful result is `verified`. Offline services, rejected credentials and unsupported responses leave the preference `unverified`; a failed probe displays its reason and lets the menu continue. It does not prove that the selected authentication works. Being able to chat inside Studio does not by itself prove external API or model-management access. Public choices go in `CONFIG.credentials.json`. A saved default remains the engine's preference if discovery later finds a different port, while verification for that new endpoint starts fresh. Generated profiles bind `auth_default` to the selected engine/port/route; public client strings are never supplied as server passwords. The assistant reuses these preferences and combines active-service, authorized launch-history and model-file evidence. Any remaining authentication questions belong to `serve` in the user's terminal, after publication.
 
-Unsloth's [direct llama-server guide](https://unsloth.ai/docs/basics/inference-and-deployment/llama-server-and-openai-endpoint) uses `sk-no-key-required` for that separate server. Its [Studio SDK guide](https://unsloth.ai/docs/integrations/connect-python-sdk-to-unsloth) instead uses a generated `sk-unsloth-...` key. SMoA's Unsloth profile manages Studio, including its model-management API; those authentication modes are not interchangeable. Choosing a personal key during preparation clears that engine's saved public-default preferences; the assistant carries the new reference into the published configuration. If `serve` needs to repair authentication later, it saves only the corrected references in `mac.json` after successful access, preserving a private numbered backup. Personal key values stay in the native Keychain or existing credential source.
+Unsloth's [direct llama-server guide](https://unsloth.ai/docs/basics/inference-and-deployment/llama-server-and-openai-endpoint) uses `sk-no-key-required` for that separate server. Its [Studio SDK guide](https://unsloth.ai/docs/integrations/connect-python-sdk-to-unsloth) instead uses a generated `sk-unsloth-...` key. SMoA's Unsloth profile manages Studio, including its model-management API; those authentication modes are not interchangeable. Choosing a personal key in the optional credential menu clears that engine's saved public-default preferences; the assistant carries the new reference into the published configuration. If `serve` needs to repair authentication later, it saves only the corrected references in `mac.json` after successful access, preserving a private numbered backup. Personal key values stay in the native Keychain or existing credential source.
 
 To configure or rotate a personal key manually:
 

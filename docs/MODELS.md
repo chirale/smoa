@@ -91,7 +91,7 @@ These are upstream platform capabilities, not a guarantee of identical model or 
 
 ## Choosing actual local variants
 
-From the repository root, run `discover` to inventory installed executables, local weights, and existing OpenCode routes.
+With [Filegnos running and the model index ready](../README.md#required-filegnos-service), run `discover` from the repository root to inventory installed executables, local weights and existing OpenCode routes.
 
 ```bash
 python3 smoa.py discover --repo "$HOME/Developer/my-project"

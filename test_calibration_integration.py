@@ -12,6 +12,7 @@ import unittest
 from unittest.mock import patch
 
 if os.name == "posix":
+    from fixtures.filegnos import fake_filegnos
     import calibration
     import smoa
 
@@ -126,7 +127,7 @@ class CalibrationIntegrationTest(unittest.TestCase):
         }
         env = {"HOME": str(root), "GIT_CONFIG_GLOBAL": os.devnull, "GIT_CONFIG_NOSYSTEM": "1",
                "PYTHONDONTWRITEBYTECODE": "1"}
-        with patch.dict(os.environ, env), patch("thermal.read_state", return_value="nominal"), \
+        with patch.dict(os.environ, env), fake_filegnos(), patch("thermal.read_state", return_value="nominal"), \
                 contextlib.redirect_stdout(io.StringIO()):
             report = calibration.run(cfg, out, smoa)
 

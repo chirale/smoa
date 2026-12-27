@@ -9,6 +9,7 @@ import stat
 import subprocess
 import tempfile
 import unittest
+from fixtures.filegnos import fake_filegnos
 from unittest.mock import patch
 
 import launcher_setup
@@ -35,6 +36,8 @@ def command(*args):
 
 class LauncherPromptTest(unittest.TestCase):
     def setUp(self):
+        self.enterContext(patch("ai_inventory.host", return_value={"runtime_supported": True}))
+        self.enterContext(fake_filegnos())
         tree = tempfile.TemporaryDirectory()
         self.addCleanup(tree.cleanup)
         self.root = Path(tree.name).resolve()

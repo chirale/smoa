@@ -199,6 +199,8 @@ class ServiceRuntimeTest(unittest.TestCase):
 
     def test_smoa_cli_dispatches_serve_and_propagates_exit_status(self):
         import smoa
+        from fixtures.filegnos import fake_filegnos
+        self.enterContext(fake_filegnos())
         for result in (0, 130):
             with self.subTest(result=result), patch("service_runtime.main", return_value=result) as serve:
                 with patch.object(sys, "argv", ["smoa", "serve", "ds", "--config", str(self.config)]), patch("os.umask"):

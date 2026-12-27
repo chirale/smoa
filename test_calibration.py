@@ -7,6 +7,7 @@ from pathlib import Path
 import tempfile
 import subprocess
 import unittest
+from fixtures.filegnos import fake_filegnos
 from unittest.mock import Mock, patch
 
 import calibration
@@ -14,6 +15,7 @@ import calibration
 
 class CalibrationTest(unittest.TestCase):
     def setUp(self):
+        self.enterContext(fake_filegnos())
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
         self.root = Path(tmp.name)

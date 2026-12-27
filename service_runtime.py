@@ -3,7 +3,6 @@ from __future__ import annotations
 
 import contextlib
 import copy
-import fcntl
 import math
 import os
 from pathlib import Path
@@ -172,6 +171,7 @@ def _signals(handler):
 
 @contextlib.contextmanager
 def _coordinator():
+    import fcntl
     directory = Path.home() / ".cache/smoa"
     directory.mkdir(parents=True, exist_ok=True, mode=0o700)
     with (directory / "coordinator.lock").open("a") as lock:

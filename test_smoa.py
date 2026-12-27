@@ -12,15 +12,17 @@ import unittest
 from unittest.mock import DEFAULT, patch
 
 import demo
+from fixtures.filegnos import FIXTURES
 import opencode_client
 import smoa
 
 
 def simulated_command(script, *args):
-    """Run the actual CLI with hardware checks replaced only inside this test child."""
+    """Run the actual CLI with simulated Filegnos and hardware checks in this child."""
     code = (
         "import sys, runpy; from pathlib import Path; "
         "sys.path.insert(0,str(Path(sys.argv[1]).resolve().parent)); "
+        f"sys.path.insert(0, {str(FIXTURES)!r}); "
         "import metal; metal.require_host=lambda: None; "
         "metal.verify=lambda *a, **k: {'backend':'metal','verified':True,'source':'test'}; "
         "sys.argv=sys.argv[1:]; runpy.run_path(sys.argv[0],run_name='__main__')"

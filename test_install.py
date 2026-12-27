@@ -12,6 +12,7 @@ import unittest
 from unittest.mock import patch
 
 import installer
+from fixtures.filegnos import fake_filegnos
 import smoa
 
 
@@ -24,7 +25,8 @@ class InstallTest(unittest.TestCase):
         (self.repo/".git").mkdir(parents=True)
         self.enterContext(contextlib.chdir(root))
         self.enterContext(patch.dict(os.environ, {"HOME":str(self.home),"PATH":"/usr/bin:/bin",
-                                                 "PYTHONDONTWRITEBYTECODE":"1"}, clear=True))
+                                                 "TMPDIR":str(root.parent), "PYTHONDONTWRITEBYTECODE":"1"}, clear=True))
+        self.enterContext(fake_filegnos())
         self.addCleanup(os.umask,os.umask(0o077))
         (self.home/".zsh_history").write_text("omlx serve --port 8894 --api-key NO_SECRETS\n")
         self.target=installer.config_path()
@@ -70,10 +72,16 @@ class InstallTest(unittest.TestCase):
         info=json.loads(self.details.read_text())
         self.assertEqual(info["matches_by_service"],{"omlx":1})
         self.assertNotIn("NO_SECRETS",self.details.read_text()+self.target.read_text())
+        weights = self.home / "models/fixture.gguf"
+        weights.parent.mkdir()
+        weights.write_bytes(b"GGUF" + bytes(80))
         inv=sp.run([self.launcher,"discover","--inventory-only"],stdin=sp.DEVNULL,
                    capture_output=True,text=True,timeout=5)
         self.assertEqual(inv.returncode,0,inv.stderr)
-        self.assertEqual(json.loads(inv.stdout)["history_mode"],"excluded")
+        report = json.loads(inv.stdout)
+        self.assertEqual(report["history_mode"], "excluded")
+        self.assertEqual(report["filegnos"]["indexed_roots"], [str(weights.parent)])
+        self.assertEqual([row["path"] for row in report["models"]], [str(weights)])
 
     def test_cancel_before_scan(self):
         result=self.install("0\n")
@@ -94,8 +102,9 @@ class InstallTest(unittest.TestCase):
                             capture_output=True, text=True, timeout=5)
         self.assertEqual(serve_help.returncode, 0, serve_help.stderr)
         self.assertIn("--config", serve_help.stdout)
-        for module in ("runtime_auth.py", "service_runtime.py"):
+        for module in ("runtime_auth.py", "service_runtime.py", "filegnos_inventory.py"):
             self.assertEqual((self.dest/module).read_bytes(), (smoa.ROOT/module).read_bytes())
+        self.assertFalse((self.dest / "fixtures").exists())
 
     def test_does_not_replace_other_program(self):
         self.launcher.parent.mkdir(parents=True)

@@ -1,7 +1,6 @@
 """Simulated SMoA environment. No LLM and no external network access."""
 
 import argparse
-import fcntl
 import json
 import runpy
 import sys
@@ -178,6 +177,7 @@ def agent(phase: str) -> None:
 
 
 def server(port: int, model_id: str, slot: Path, fault: str) -> None:
+    import fcntl
     loaded = model_id.startswith("D_")
     active_path = None
 

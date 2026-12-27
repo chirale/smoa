@@ -11,7 +11,9 @@ import sys
 import tempfile
 import unicodedata
 
+import ai_inventory
 import calibration
+import filegnos_setup
 import setup_prompt
 import setup_validation
 import system_card
@@ -29,25 +31,57 @@ def report_path(config):
 
 def copy_prompt(prompt):
     """Copy only the executable prompt, never surrounding terminal messages."""
-    executable = shutil.which("pbcopy")
-    if not executable:
+    commands = [("pbcopy",)]
+    if os.name == "nt":
+        commands = [(exe, "-NoProfile", "-NonInteractive", "-Command",
+                     "[Console]::InputEncoding = [Text.Encoding]::UTF8; Set-Clipboard -Value ([Console]::In.ReadToEnd())")
+                    for exe in ("powershell.exe", "pwsh.exe")]
+    if os.environ.get("WAYLAND_DISPLAY"):
+        commands.append(("wl-copy",))
+    if os.environ.get("DISPLAY"):
+        commands.extend([("xclip", "-selection", "clipboard"), ("xsel", "--clipboard", "--input")])
+    for name, *args in commands:
+        executable = shutil.which(name)
+        if executable:
+            break
+    else:
         return False
     try:
-        subprocess.run([executable], input=prompt, text=True, encoding="utf-8",
+        subprocess.run([executable, *args], input=prompt, text=True, encoding="utf-8",
                        stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
-                       env={**os.environ, "LC_CTYPE": "en_US.UTF-8"},
+                       env={**os.environ, "LC_CTYPE": "en_US.UTF-8"} if name == "pbcopy" else None,
                        timeout=10, check=True)
     except (OSError, subprocess.SubprocessError):
         return False
     return True
 
 
-def handoff(target, repo, launcher):
-    """No discovery, scaffold or configuration writes happen in this process."""
+def prepare(args):
+    """Run after the launcher's opt-in. Continue in the actual client environment."""
+    state = filegnos_setup.prepare()
+    print(f"Filegnos client {'installed' if state['installed'] else 'available'}, "
+          f"service {state['service']}.", flush=True)
+    if Path(state["python"]) != Path(sys.executable):
+        argv = [state["python"], "-B", str(Path(__file__).with_name("smoa.py")), "setup-prompt",
+                "--show-inventory", "--out", str(args.out), "--repo", str(args.repo),
+                "--launcher", str(args.launcher)]
+        code = subprocess.run(argv).returncode
+        if code:
+            raise SystemExit(code)
+    else:
+        handoff(args.out, args.repo, args.launcher, show_inventory=True)
+    return 0
+
+
+def handoff(target, repo, launcher, *, show_inventory=False):
+    """Display the local inventory separately. Never copy its contents to the clipboard."""
+    if show_inventory:
+        ai_inventory.display(ai_inventory.collect(), limit=20)
     target, repo, launcher = map(absolute, (target, repo, launcher))
     prompt = setup_prompt.render(
         source=Path(__file__).resolve().with_name("smoa.py"),
         interpreter=sys.executable, repo=repo, target=target,
+        inventory_only=not ai_inventory.host()["runtime_supported"],
         launcher=launcher, working_directory=Path.cwd(),
         path_dirs=list(dict.fromkeys(str(absolute(path or ".")) for path in os.get_exec_path())))
     copied = copy_prompt(prompt)
@@ -162,10 +196,14 @@ def check(config, *, report=None, quiet=False, details=False, inventory=False,
 
 def add_commands(modes):
     modes.add_parser("machine-info", help="Print local hardware metadata as JSON without starting inference")
-    prompt = modes.add_parser("setup-prompt", help="Print and copy an executable assistant setup prompt without scanning")
-    prompt.add_argument("--out", type=Path, required=True)
-    prompt.add_argument("--repo", type=Path, default=Path.cwd())
-    prompt.add_argument("--launcher", type=Path, required=True, help="Path of the install_prompt.zsh script that prepared this session")
+    prepare_parser = modes.add_parser("prepare-setup", help="Prepare Filegnos, show indexed AI apps and models, then generate the prompt")
+    prompt = modes.add_parser("setup-prompt", help="Print and copy an assistant prompt, even without Filegnos")
+    prompt.add_argument("--show-inventory", action="store_true", help="Display indexed candidates before the prompt")
+    for sub in (prepare_parser, prompt):
+        sub.add_argument("--out", type=Path, default=Path.home() / ".config/smoa/mac.json")
+        sub.add_argument("--repo", type=Path, default=Path.cwd())
+        sub.add_argument("--launcher", type=Path, default=Path(__file__).with_name("smoa.py"),
+                         help="Path of the setup script that prepared this session")
     check_parser = modes.add_parser("launcher-check", help="Validate saved setup and show its machine/model card without inference")
     check_parser.add_argument("config", type=Path)
     check_parser.add_argument("--quiet", action="store_true", help="Return validity only, without collecting hardware details")
@@ -183,7 +221,7 @@ def main(args):
         print(json.dumps(calibration.machine(), ensure_ascii=False))
         return 0
     if args.mode == "setup-prompt":
-        handoff(args.out, args.repo, args.launcher)
+        handoff(args.out, args.repo, args.launcher, show_inventory=args.show_inventory)
         return 0
     report = report_path(args.report_for) if args.report_for is not None else args.report
     return check(args.config, report=report, quiet=args.quiet, details=args.details,

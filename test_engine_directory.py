@@ -49,6 +49,13 @@ class EngineDirectoryTest(unittest.TestCase):
         self.assertEqual(report["profiles"]["D_M5N"]["selected"], str(weights))
         self.assertEqual(report["executable_search"]["dwarfstar"]["roots"][0]["path"], str(self.fixture.home))
 
+    def test_guided_setup_skips_recursive_home_fallback_when_the_index_has_no_server(self):
+        self.executable(self.fixture.home / "unindexed")
+        with patch("executable_inventory.scan_dwarfstar", side_effect=AssertionError("Unexpected home search")):
+            report = json.loads(self.fixture.launch("--no-history", "--inventory-only", "--no-home-search"))
+        self.assertIsNone(report["binaries"]["dwarfstar"])
+        self.assertNotIn("dwarfstar", report["executable_search"])
+
     def test_explicit_external_root_replaces_home_search_and_finds_weights(self):
         root = self.outside / "Arbitrary engine directory"
         server = self.executable(root / "nested checkout")

@@ -72,26 +72,25 @@ prompt; unknown diagnostic versions or flags are rejected.
 
 ## Assistant setup and repair
 
-Run `zsh ./install_prompt.zsh` without flags or positional arguments. It always
-follows the same preparation, whether `~/.config/smoa/mac.json` is absent, invalid
-or complete. The initial yes/no question asks whether to prepare the setup prompt
-for your preferred assistant. **Yes** prepares Python and SMoA, shows credential
-setup for Unsloth Studio and oMLX, then prints the prompt, copies it to the macOS
-clipboard and exits. Saved credential choices are shown and reused; missing
-choices are requested separately for each engine. **No** or **Enter** exits
-without changes. The script asks no configuration-overwrite questions and
-performs no discovery, calibration or inference. Configuration changes happen
-inside the assistant session.
+Run the [launcher for your system](../README.md#guided-installation) with
+no arguments. **No** or **Enter** exits before any changes. **Yes** prepares
+Python and SMoA, installs Filegnos if needed and connects to the local service,
+starting it if necessary. The launcher shows indexed AI applications and models
+in the terminal and copies only the prompt when a clipboard is available.
+It does not scan new directories, ask for credentials or start inference.
 
-Paste the prompt into an assistant with filesystem and terminal tools. It directs
-that assistant to complete setup there: back up existing files first, inspect the
-environment, resolve missing facts, write and validate a candidate, and publish
-the final configuration. The prompt includes the original working directory,
-absolute command and configuration paths, and the [local setup tools guide](../tools/SETUP.md).
-The assistant can use those validation tools to inspect and repair an existing setup.
+Paste the prompt into an assistant with filesystem and terminal tools. The
+assistant checks preparation and uses the existing index. If the inventory
+is empty or incomplete, choose which directories to index. See the
+[Filegnos guide](FILEGNOS.md) for missing clients, service failures and
+coverage gaps. Linux, Windows and Intel Macs finish with a portable inventory.
 
-The first tool step creates private backups of any existing configuration and
-companion report. For `mac.json`, names are `mac.json.bck`, `mac.json.1.bck`,
+### Configure or repair an Apple Silicon profile
+
+The assistant uses the original working directory, absolute command and
+configuration paths, and the [local setup tools guide](../tools/SETUP.md).
+After preparing Filegnos, it creates private backups of any existing
+configuration and companion report. For `mac.json`, names are `mac.json.bck`, `mac.json.1.bck`,
 `mac.json.2.bck`, and so on; report backups follow the same convention. Existing
 backups are never overwritten. Missing files need no backup, and an unreadable or
 unsafe existing destination must be resolved before modification.
@@ -120,7 +119,7 @@ provides structured output without terminal menus or a second support prompt;
 pass explicit selections and a documented project check as needed:
 
 ```sh
-python3 smoa.py discover --json --summary --no-history --repo /path/to/project --config template.json --out candidate.json
+python3 smoa.py discover --json --summary --no-home-search --no-history --repo /path/to/project --config template.json --out candidate.json
 python3 smoa.py validate-setup candidate.json --report candidate.discovery.json --json --defer-auth
 python3 smoa.py publish-setup candidate.json --report candidate.discovery.json --out /path/to/mac.json --replace-existing --defer-auth
 ```
@@ -205,7 +204,7 @@ python3 smoa.py setup-prompt --repo /path/to/project --out /path/to/mac.json --l
 This command prints and copies the prompt without discovery or configuration
 creation. `--launcher` records the originating setup script as context. Unlike the
 code-only support prompt, it contains supplied local paths.
-The older `discover --assistant-setup` option still creates or reuses a private
+On Apple Silicon, `discover --assistant-setup` creates or reuses a private
 scaffold and prints the setup prompt. That legacy option cannot be combined with
 history options or `--inventory-only`; `install_prompt.zsh` does not use it.
 

@@ -1,4 +1,4 @@
-"""Local model weights inventory. Does not import model code or open tensors."""
+"""Build model records from Filegnos without importing model code or reading tensors."""
 
 import json
 import os
@@ -7,6 +7,7 @@ import re
 import stat
 import struct
 
+import filegnos_inventory
 import model_catalog
 
 
@@ -100,6 +101,11 @@ def _gguf_metadata(path, catalog=None):
             result["status"] = "ok"
     except (OSError, ValueError, UnicodeError, struct.error):
         result["status"] = "partial" if observed else "unreadable"
+    return _gguf_fields(result, observed, catalog)
+
+
+def _gguf_fields(result, observed, catalog):
+    """Apply the same value bounds and catalog labels to both sources."""
     architecture = observed.get("general.architecture")
     if isinstance(architecture, str) and 0 < len(architecture) <= 256:
         result["architecture"] = architecture
@@ -119,12 +125,26 @@ def _gguf_metadata(path, catalog=None):
     return result
 
 
-def _config_metadata(path):
+def _indexed_gguf(path, saved, catalog):
     result = _metadata(path)
-    config = _json(path)
+    result.update(provider="filegnos", status="ok" if saved["parser_status"] == "complete" else "partial")
+    # gguf_version describes the container. Filegnos v1 does not expose
+    # general.quantization_version, so leave that optional value unset.
+    return _gguf_fields(result, {"general.architecture": saved.get("architecture"),
+                                 "general.file_type": saved.get("quantization_code")}, catalog)
+
+
+def _config_metadata(path, config, *, indexed=False):
+    result = _metadata(path)
     if config is None:
         result["status"] = "unreadable"
         return result
+    if indexed:
+        # Filegnos merges the two possible quantization blocks. Its output
+        # cannot establish which block in the original file supplied a field.
+        config = {"model_type": config.get("architecture"), "architectures": config.get("architectures"),
+                  "quantization": config.get("quantization")}
+        result["provider"] = "filegnos"
     architecture = config.get("model_type")
     source = "model_type"
     if not isinstance(architecture, str) or not architecture:
@@ -140,15 +160,16 @@ def _config_metadata(path):
         raw = config.get(block)
         if not isinstance(raw, dict):
             continue
+        prefix = "filegnos:quantization" if indexed else block
         for field in ("bits", "group_size"):
             bound = 64 if field == "bits" else 2**20
             if type(raw.get(field)) is int and 0 < raw[field] <= bound:
                 quantization[field] = raw[field]
-                result["provenance"]["quantization." + field] = block + "." + field
+                result["provenance"]["quantization." + field] = prefix + "." + field
         for field in ("quant_method", "mode"):
             if isinstance(raw.get(field), str) and 0 < len(raw[field]) <= 128:
                 quantization["method"] = raw[field]
-                result["provenance"]["quantization.method"] = block + "." + field
+                result["provenance"]["quantization.method"] = prefix + "." + field
                 break
         if quantization:
             break
@@ -293,19 +314,15 @@ def _individual(file):
                 and part[1] == match[1] and part[4].lower() == "gguf"]
 
 
-def scan(roots: list[Path]) -> list[dict]:
-    """One row per GGUF file (or shard group) and safetensors directory. Weight bytes only."""
-    found = {}
+def _sources(roots):
+    """Keep explicit file selections separate from authorized directory roots."""
     seen = set()
-    catalog = model_catalog.load()
     for root in roots:
         root = Path(root).absolute()
         try:
             if root.suffix.lower() == ".gguf" and root.is_file():
                 # An explicitly selected file directly in the home directory is also allowed.
-                folders = [(root.parent, [], _individual(root))]
-                root = root.parent
-                boundary = root.resolve(strict=True)
+                yield root.parent, root.parent.resolve(strict=True), _individual(root)
             else:
                 if root.is_symlink() or not root.is_dir():
                     continue
@@ -315,17 +332,73 @@ def scan(roots: list[Path]) -> list[dict]:
                 if fingerprint in seen or Path.home().resolve().is_relative_to(boundary):
                     continue
                 seen.add(fingerprint)
-                folders = os.walk(root, followlinks=False)
+                yield root, boundary, None
         except (OSError, RuntimeError):
             continue
-        for directory, dirs, names in folders:
-            folder = Path(directory)
-            dirs[:] = sorted(d for d in dirs if d not in _SKIP
-                             and not d.startswith(("datasets--", "spaces--"))
-                             and not (folder / d).is_symlink())
+
+
+def _descend(folder, name):
+    return (name not in _SKIP and not name.startswith(("datasets--", "spaces--"))
+            and not (folder / name).is_symlink())
+
+
+def _indexed_folders(root, boundary, candidates):
+    """Validate indexed names without traversing directories or following a replaced link."""
+    for folder in sorted(candidates):
+        current = root
+        try:
+            for name in folder.relative_to(root).parts:
+                if not _descend(current, name):
+                    break
+                current /= name
+            else:
+                if root.is_symlink() or folder.resolve(strict=True) != boundary / folder.relative_to(root):
+                    continue
+                # Keep indexed safetensors parts and maps in the checks even if
+                # deleted, so remaining files cannot appear to be a complete set.
+                names = {name for name in candidates[folder]
+                         if not name.lower().endswith(".gguf") or os.path.lexists(folder / name)}
+                if (any(name.endswith((".safetensors", ".safetensors.index.json")) for name in names)
+                        and os.path.lexists(folder / "config.json")):
+                    names.add("config.json")
+                yield folder, names
+        except (OSError, RuntimeError):
+            continue
+
+
+def scan(roots: list[Path], *, filegnos=None, adjacent=(), automatic=False, optional_roots=()) -> list[dict]:
+    """Build one row per indexed GGUF variant or safetensors directory."""
+    index = filegnos if filegnos is not None else filegnos_inventory.Filegnos()
+    found = {}
+    catalog = model_catalog.load()
+    sources = list(_sources(roots))
+    directories = [root for root, _, names in sources if names is None]
+    nearby = [(root, boundary, None) for root, boundary, names in _sources(sorted(adjacent))
+              if names is None and root not in directories]
+    indexed = index.folders(directories, adjacent={root for root, _, _ in nearby},
+                            automatic=automatic, optional_roots=optional_roots)
+    sources.extend(nearby)
+    if automatic:
+        # A broad checkpoint (even / or HOME) grants no directory walk.
+        # Each directory and name below must have come from an AI index match.
+        known = {root for root, _, _ in sources}
+        sources.extend((root, root, None) for root in indexed if root not in known)
+        found.update((row["path"], row) for row in index.stored_models)
+    for root, boundary, selected in sources:
+        # A selected file permits an exact metadata lookup, never a search of its parent.
+        folders = ([(root, selected)] if selected is not None
+                   else _indexed_folders(root, boundary, indexed[root]))
+        for folder, names in folders:
             repo, cache = _hf(folder)
 
             def allowed(file):
+                if automatic and file.is_symlink():
+                    # Do not let a broad checkpoint authorize arbitrary links.
+                    # Snapshot links may resolve only to their own HF blobs.
+                    try:
+                        return cache is not None and file.resolve(strict=True).is_relative_to(cache / "blobs")
+                    except (OSError, RuntimeError):
+                        return False
                 if not file.is_symlink():
                     return True
                 try:
@@ -339,8 +412,7 @@ def scan(roots: list[Path]) -> list[dict]:
                 except (OSError, RuntimeError):
                     return False
 
-            def record(path, label, fmt, weights, ok, aliases):
-                info = [_size(w, fmt == "gguf") if allowed(w) else (0, False) for w in weights]
+            def record(path, label, fmt, info, ok, aliases, metadata, members):
                 ids = [label, *aliases]
                 if repo:
                     ids.extend([repo, repo.split("/")[-1]])
@@ -348,9 +420,6 @@ def scan(roots: list[Path]) -> list[dict]:
                     ids.extend([folder.name, folder.relative_to(root).as_posix()])
                 name = repo if repo and fmt == "safetensors" else (
                     f"{repo} · {label}" if repo else label)
-                metadata_source = path if fmt == "gguf" else path / "config.json"
-                metadata = (_gguf_metadata(metadata_source, catalog) if fmt == "gguf" else _config_metadata(metadata_source)
-                            ) if allowed(metadata_source) else _metadata(metadata_source)
                 found.setdefault(str(path), {
                     "path": str(path), "name": name, "format": fmt,
                     "bytes": sum(n for n, _ in info),
@@ -359,6 +428,14 @@ def scan(roots: list[Path]) -> list[dict]:
                     "metadata": metadata,
                     "catalog_matches": model_catalog.match([name, *ids], catalog),
                 })
+                if automatic:
+                    row = found[str(path)]
+                    for member in members:
+                        identity = index.identity(member)
+                        if identity.get("download_status") == "incomplete":
+                            row.update(complete=False, download_status="incomplete")
+                        if identity.get("role") in ("projector", "adapter", "vocabulary", "metadata_only"):
+                            row.update(selectable=False, role=identity["role"])
 
             groups = {}
             tensors, indices = [], []
@@ -378,11 +455,35 @@ def scan(roots: list[Path]) -> list[dict]:
                 if sharded:
                     group.sort(key=lambda pair: int(pair[1][2]))
                 first = group[0][0]
-                record(first, label, "gguf", [p for p, _ in group],
-                       _parts_ok([m for _, m in group if m]), [first.name, first.stem])
-            if "config.json" in names and (tensors or indices):
+                if str(first) in found:
+                    continue
+                info = []
+                metadata = _metadata(first)
+                for weight, _ in group:
+                    if not allowed(weight):
+                        info.append((0, False))
+                        continue
+                    saved = index.metadata(weight, "gguf")
+                    # A matching Filegnos parse already checked magic and version.
+                    info.append(_size(weight, gguf=True) if saved is None else (saved["file_bytes"], True))
+                    if weight == first:
+                        metadata = (_indexed_gguf(first, saved, catalog) if saved is not None
+                                    else _gguf_metadata(first, catalog))
+                record(first, label, "gguf", info, _parts_ok([m for _, m in group if m]),
+                       [first.name, first.stem], metadata, [w for w, _ in group])
+            if (tensors or indices) and str(folder) not in found and (automatic or "config.json" in names):
                 config = folder / "config.json"
-                ok = (allowed(config) and _json(config) is not None
-                      and all(allowed(i) for i in indices) and _tensors_ok(tensors, indices))
-                record(folder, repo or folder.name, "safetensors", tensors, ok, [])
+                metadata = _metadata(config)
+                ok = False
+                if "config.json" in names and allowed(config):
+                    saved = index.metadata(config, "json")
+                    data = _json(config) if saved is None else saved
+                    metadata = _config_metadata(config, data, indexed=saved is not None)
+                    ok = (data is not None and all(allowed(i) for i in indices)
+                          and _tensors_ok(tensors, indices))
+                info = [_size(w) if allowed(w) else (0, False) for w in tensors]
+                record(folder, repo or folder.name, "safetensors", info, ok, [], metadata, tensors)
+                if "config.json" not in names:
+                    found[str(folder)].update(selectable=False, missing_config=True)
+    index.metadata_reused = sum(row["metadata"].get("provider") == "filegnos" for row in found.values())
     return [found[k] for k in sorted(found)]

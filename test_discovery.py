@@ -10,11 +10,12 @@ import unittest
 from unittest.mock import patch
 
 import discovery
+from fixtures.filegnos import fake_filegnos as fake_index
 import smoa
 
 
 class DiscoveryTest(unittest.TestCase):
-    def setUp(self):
+    def setUp(self, *, fake_filegnos=True):
         self.enterContext(patch("credential_store.read", return_value=None))
         tree=tempfile.TemporaryDirectory()
         self.addCleanup(tree.cleanup)
@@ -27,6 +28,8 @@ class DiscoveryTest(unittest.TestCase):
         env=patch.dict(os.environ,{"HOME":str(home),"PATH":str(appdir)},clear=True)
         env.start()
         self.addCleanup(env.stop)
+        if fake_filegnos:
+            self.enterContext(fake_index())
         (self.repo/".git").mkdir(parents=True)
         (self.repo/"tests").mkdir()
         (self.repo/"tests/test_entries.py").touch()

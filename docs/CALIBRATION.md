@@ -6,7 +6,7 @@ SMoA distinguishes a known model family, weights found on disk, a model advertis
 
 The bundled [models.toml](../models.toml) is a small, curated index of the model families used in the example, with aliases and illustrative weight formats and quantizations. Entries are identification hints, not compatibility certificates or benchmark rankings. The TOML reader uses Python 3.11's standard library.
 
-`discover` remains passive: it scans local model files and configuration without starting engines, downloading weights or generating responses. Its JSON report keeps every discovered variant, including unmatched models. The scanner reads bounded metadata from GGUF headers and safetensors model configuration, without loading tensor data. Unknown architecture or quantization stays unknown. Matching a catalog alias does not verify a weight variant.
+`discover` and calibration use the [required Filegnos service](../README.md#required-filegnos-service) to inventory local weights. Discovery reuses enriched GGUF and safetensors configuration metadata when file identities match. It checks files and shard maps without loading tensor data, starting engines or downloading weights. Its report includes every discovered variant, including unmatched models. Unknown architecture or quantization stays unknown. Matching a catalog alias does not verify a weight variant.
 
 The curated catalog, machine-specific inventory and measured calibration results are separate files. A discovered model does not rewrite the catalog or automatically replace a role assignment.
 

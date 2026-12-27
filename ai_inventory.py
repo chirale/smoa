@@ -1,0 +1,93 @@
+"""Portable, static AI inventory. No profile, provider, credentials or shell required."""
+import json
+import platform
+import unicodedata
+
+import engine_inventory
+from filegnos_inventory import Filegnos
+import model_inventory
+
+
+def host():
+    system = platform.system()
+    machine = platform.machine().lower()
+    return {"platform": "macos" if system == "Darwin" else system.lower(),
+            "architecture": machine,
+            "runtime_supported": system == "Darwin" and machine in ("arm64", "aarch64"),
+            "runtime_verified": False}
+
+
+def collect():
+    index = Filegnos()
+    with index.snapshot():
+        engines = engine_inventory.scan(index)
+        models = model_inventory.scan([], filegnos=index, automatic=True)
+    return {"kind": "smoa-inventory-v1", **host(), "engines": engines, "models": models,
+            "filegnos": index.report()}
+
+
+def compact(report, limit=20):
+    """Keep the assistant's initial view bounded. Never include unrelated index paths."""
+    result = dict(report)
+    result["totals"] = {k: len(report[k]) for k in ("engines", "models")}
+    result["omitted"] = {k: n - limit for k, n in result["totals"].items() if n > limit}
+    result["engines"] = report["engines"][:limit]
+    result["models"] = [{k: row[k] for k in ("path", "name", "format", "bytes", "complete",
+                           "selectable", "store", "role", "download_status", "missing_config") if k in row}
+                        for row in report["models"][:limit]]
+    status = report["filegnos"]
+    result["filegnos"] = {key: status[key] for key in ("checkpoint_count", "metadata_reused", "freshness")}
+    result["filegnos"]["coverage_gaps"] = len(status["coverage_gaps"])
+    return result
+
+
+def _text(value):
+    return "".join(" " if unicodedata.category(c).startswith("C") else c for c in str(value))
+
+
+def display(report, *, limit=None):
+    state = report["filegnos"]
+    print(f"SMoA inventory · {report['platform']} {report['architecture']} · "
+          f"Filegnos: {state['checkpoint_count']} indexed roots")
+    if state["checkpoint_count"] == 0:
+        print("Index empty. Choose application and model directories to index with your assistant.")
+    elif not report["engines"] or not report["models"]:
+        print("No matches in one or more categories. Check which application and model directories are indexed.")
+    if state["coverage_gaps"]:
+        print(f"Partial coverage: {len(state['coverage_gaps'])} directories need attention. See inventory --json.")
+    for key in ("engines", "models"):
+        rows = report[key]
+        print(f"{'Applications' if key == 'engines' else 'Models'} ({len(rows)})")
+        for row in rows[:limit]:
+            if key == "engines":
+                detail = row["role"] if row["executable"] else "not executable"
+                name = row["engine"]
+            else:
+                detail = row.get("store", row["format"])
+                if row.get("missing_config"):
+                    detail += ", missing config.json"
+                elif row.get("download_status") == "incomplete" or row["complete"] is False:
+                    detail += ", incomplete"
+                elif row.get("selectable") is False:
+                    detail += ", inventory only"
+                name = row["name"]
+            print(_text(f"  {name} [{detail}]  {row['path']}"))
+        if limit is not None and len(rows) > limit:
+            print(f"  {len(rows) - limit} more. Run inventory --json for all results.")
+    print("Index snapshot only. No inference was started or verified.")
+    if not report["runtime_supported"]:
+        print("Managed inference currently requires Apple Silicon and Metal.")
+
+
+def add_command(modes):
+    parser = modes.add_parser("inventory", help="List apps and model weights in the existing Filegnos index")
+    parser.add_argument("--json", action="store_true", help="Print the inventory as JSON")
+    parser.add_argument("--summary", action="store_true", help="Limit output to 20 applications and 20 models")
+
+
+def main(args):
+    report = collect()
+    if args.json:
+        print(json.dumps(compact(report) if args.summary else report))
+    else:
+        display(report, limit=20 if args.summary else None)

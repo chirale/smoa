@@ -9,6 +9,7 @@ import unittest
 from unittest.mock import patch
 
 if os.name == "posix":
+    from fixtures.filegnos import fake_filegnos
     import calibration
     import smoa
 
@@ -26,6 +27,7 @@ class Input(io.StringIO):
 class CLITest(unittest.TestCase):
     def setUp(self):
         self.root = Path(self.enterContext(tempfile.TemporaryDirectory())).resolve()
+        self.enterContext(fake_filegnos())
         self.config = self.root / "mac.json"
         self.out = self.root / "run"
         self.cfg = {

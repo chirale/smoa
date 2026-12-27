@@ -1,4 +1,4 @@
-"""Local discovery. No shell, network or inference. No history lines written to files."""
+"""Local discovery via Filegnos. No shell, inference or history lines written to files."""
 from __future__ import annotations
 
 import argparse
@@ -11,10 +11,13 @@ import shlex
 import stat
 import sys
 
+import ai_inventory
+import engine_inventory
 import history_hints
 import diagnostics
 import discovery_summary
 import executable_inventory
+import filegnos_inventory
 import path_inventory
 import local_providers
 import credential_store
@@ -46,9 +49,11 @@ def add_sources(p):
     g.add_argument("--with-history", action="store_true", help="Authorize local history for this invocation")
     g.add_argument("--no-history", action="store_true", help="Automatic discovery only, without history")
     g.add_argument("--assistant-setup", action="store_true", help="Create a placeholder scaffold, print the installation prompt and pause")
-    p.add_argument("--models", action="append", type=Path, default=[], help="Additional model weights directory; repeatable")
+    p.add_argument("--models", action="append", type=Path, default=[], help="Additional model directory indexed by Filegnos; repeatable")
     p.add_argument("--engine-dir", action="append", type=Path, default=[], metavar="PATH",
                    help="Search DwarfStar executables recursively in this explicit directory instead of home; repeatable, metadata only")
+    p.add_argument("--no-home-search", action="store_true",
+                   help="Skip the recursive DwarfStar fallback in home. Explicit --engine-dir still works")
     p.add_argument("--opencode-config", action="append", type=Path, help="Alternative JSON/JSONC configuration")
     p.add_argument("--bin", action="append", default=[], metavar="SERVICE=EXECUTABLE", help="Explicit executable")
     p.add_argument("--command", action="append", default=[], metavar="NAME", help="Look up this command across PATH even when the inventory is truncated; does not execute it")
@@ -67,14 +72,20 @@ def choose_sources(args, *, target=None):
         if getattr(args, "json", False):
             raise ValueError("--assistant-setup cannot be combined with --json")
         destination = abs_path(target or getattr(args, "out", Path("mac.json")))
-        setup_scaffold.create(destination, abs_path(args.repo or Path.cwd()))
+        inventory_only = not ai_inventory.host()["runtime_supported"]
+        if not inventory_only:
+            setup_scaffold.create(destination, abs_path(args.repo or Path.cwd()))
         prompt = setup_prompt.render(source=Path(__file__).with_name("smoa.py"),
+                                     inventory_only=inventory_only,
                                      interpreter=sys.executable,
                                      repo=abs_path(args.repo or Path.cwd()), target=destination)
         print("\nCopy this block into a local assistant with file access:")
         print("--- BEGIN SMOA SETUP PROMPT ---\n" + prompt + "\n--- END SMOA SETUP PROMPT ---")
-        print(f"\nSetup scaffold ready; configuration awaits the assistant. After it saves the validated configuration, "
-              f"rerun your launcher with this explicit configuration: {destination}")
+        if not inventory_only:
+            print(f"\nSetup scaffold ready; configuration awaits the assistant. After it saves the validated configuration, "
+                  f"rerun your launcher with this explicit configuration: {destination}")
+        else:
+            print("Inventory setup prompt ready. No Metal configuration created.")
         return False
 
     if getattr(args, "assistant_setup", False):
@@ -482,7 +493,8 @@ def choose(alias, engine, weights, routes, hints, chosen, binding):
         r["engine"] is None and r["port"] in ports)]
     if binding:
         available = [r for r in routes if oc_key(r)==binding and r["engine"] in (None,engine)]
-    pool = [m for m in weights if m["complete"] and (m["format"]=="gguf" or engine!="dwarfstar")]
+    pool = [m for m in weights if m["complete"] and m.get("selectable", True)
+            and (m["format"]=="gguf" or engine!="dwarfstar")]
     if chosen:
         pool = [m for m in pool if Path(m["path"]) == abs_path(chosen)]
     else:
@@ -641,12 +653,27 @@ def config_template(path=None):
 
 
 def discover(args):
+    index = filegnos_inventory.Filegnos()
+    with index.snapshot():
+        return _discover(args, index)
+
+
+def _discover(args, index):
     home = Path.home()
     repo = repo_root(args.repo or Path.cwd())
     cfg = config_template(getattr(args, "config", None))
     chosen = pairs(args.select,cfg["profiles"])
     bindings = pairs(args.route,cfg["profiles"])
     overrides = pairs(args.bin,BIN)
+    engines = engine_inventory.scan(index, roots=getattr(args, "engine_dir", None) or None)
+    indexed = {}
+    for row in engines:
+        if row["selectable"] and row["engine"] in BIN:
+            path = Path(row["path"])
+            if row["engine"] == "omlx" and not omlx_installation.inspect_cli(path, home)["available"]:
+                row["selectable"] = False
+                continue
+            indexed.setdefault(row["engine"], []).append(row["path"])
     path_dirs = [str(path.expanduser().absolute()) for path in getattr(args, "path_dir", [])]
     # Inventory all exported commands, independently of profiles, history and
     # OpenCode routes. Named lookups survive search limits; hints are not a
@@ -656,12 +683,18 @@ def discover(args):
     hist, hints = history_sources(args, home)
     bins = {engine: (binary(engine,home,overrides,hints,path_dirs=path_dirs) if path_dirs
                      else binary(engine,home,overrides,hints)) for engine in BIN}
+    for engine, paths in indexed.items():
+        # Preserve explicit bindings, PATH precedence and ambiguous installations.
+        if not bins[engine] and len(paths) == 1:
+            bins[engine] = paths[0]
     omlx_paths = [row["path"] for row in commands["commands"] if row["name"] == "omlx"]
     if bins["omlx"]:
         omlx_paths.append(bins["omlx"])
     installations = {"omlx": omlx_installation.cli_inventory(home, paths=omlx_paths)}
     executable_search = {}
-    if not bins["dwarfstar"] and any(p["engine"] == "dwarfstar" for p in cfg["profiles"].values()):
+    search_allowed = getattr(args, "engine_dir", None) or not getattr(args, "no_home_search", False)
+    if search_allowed and not bins["dwarfstar"] and not indexed.get("dwarfstar") and any(
+            p["engine"] == "dwarfstar" for p in cfg["profiles"].values()):
         bins["dwarfstar"], executable_search["dwarfstar"] = find_dwarfstar(
             home, hints, interactive=sys.stdin.isatty() and not (
                 getattr(args, "inventory_only", False) or getattr(args, "json", False)),
@@ -693,10 +726,14 @@ def discover(args):
             if allowed_root(base,home) and base.is_dir():
                 ds_roots.add(base)
     for base in sorted(ds_roots):
-        roots.extend([base/"models",base/"gguf",base/"weights",*base.glob("*.gguf")])
-    roots.extend(abs_path(p) for p in [*args.models,*chosen.values()])
+        roots.extend([base/"models",base/"gguf",base/"weights"])
+    explicit = [abs_path(p) for p in [*args.models, *chosen.values()]]
+    roots.extend(explicit)
     roots=list(dict.fromkeys(abs_path(d) for d in roots if allowed_root(d,home) and d.exists()))
-    weights=model_inventory.scan(roots)
+    # Keep explicit model scopes strict. A missing checkpoint for an unrelated
+    # default or historical location should not block an indexed selection.
+    weights = model_inventory.scan(roots, filegnos=index, adjacent=ds_roots, automatic=not explicit,
+                                   optional_roots=set(roots).difference(explicit))
     observed={h["model_id"] for h in hints if h.get("model_id")}
     used_routes=sorted({oc_key(r) for r in routes if oc_key(r) in observed or r["server_id"] in observed})
     cfg.update(repository=str(repo),checks=discover_checks(repo,args.check))
@@ -707,6 +744,12 @@ def discover(args):
             "opencode_config_files": [str(path) for path in configs],
             "command_inventory": commands, "installations": installations,
             "models":weights,"local_providers":routes,"routes_seen_in_history":used_routes,"profiles":{},"missing":[]}
+    report["filegnos"] = index.report()
+    report["engines"] = engines
+    report["host"] = ai_inventory.host()
+    if getattr(args, "inventory_only", False):
+        report["platform"] = report["host"]["platform"]
+        report["backend"] = None
     issues = set()
     if not (repo/".git").exists():
         issues.add("repository_missing")
@@ -725,6 +768,7 @@ def discover(args):
             if engine == "dwarfstar":
                 alternatives = sorted(set(dwarfstar_servers(executable_search.get(engine, {}).get("candidates", []))) |
                                       set(dwarfstar_servers(binary_candidates(engine, hints), include_siblings=True)))
+            alternatives = set(alternatives) | set(indexed.get(engine, ()))
             if alternatives:
                 report["binary_hints"][engine]=sorted(alternatives)
 
@@ -905,6 +949,12 @@ def publish(target,details,cfg,report, *, json_output=False, summary=False):
             print(f"oMLX command found: {row['command_path']} | unavailable: {row['reason']}")
             if row.get("target_path"):
                 print(f"  Target: {row['target_path']} | mount: {row.get('mount_point') or 'not required'}")
+    if "filegnos" in report:
+        source = report["filegnos"]
+        print(f"Filegnos used {len(source['indexed_roots'])} indexed roots. Reused metadata for "
+              f"{source['metadata_reused']} models. {source['freshness']}")
+        if source["metadata_reused"]:
+            print(source["metadata_note"])
     print(f"{len(report['models'])} models or variants on disk · {len(report['local_providers'])} local routes")
     for name,row in report["profiles"].items():
         print(f"{name}  " + (" | ".join(row["missing"]) or cfg["profiles"][name]["opencode_model"]))

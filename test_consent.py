@@ -7,6 +7,7 @@ import os
 from pathlib import Path
 import tempfile
 import unittest
+from fixtures.filegnos import fake_filegnos
 from unittest.mock import patch
 
 import discovery
@@ -16,6 +17,7 @@ import smoa
 
 class DiscoveryConsentTest(unittest.TestCase):
     def setUp(self):
+        self.enterContext(fake_filegnos())
         self.home = Path(self.enterContext(tempfile.TemporaryDirectory())).resolve()
         self.repo = self.home / "project"
         (self.repo / ".git").mkdir(parents=True)
@@ -63,7 +65,8 @@ class DiscoveryConsentTest(unittest.TestCase):
         self.assert_no_history(self.report())
 
     def test_enter(self):
-        output = self.launch(answer="\n")
+        with patch("ai_inventory.host", return_value={"runtime_supported": True}):
+            output = self.launch(answer="\n")
         self.assertGreater(self.consumed, 0)
         self.assert_no_history(self.report())
         self.assertIn("BEGIN SMOA SETUP PROMPT", output)

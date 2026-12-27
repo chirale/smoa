@@ -14,6 +14,9 @@ import test_consent
 
 class AssistantSetupTest(unittest.TestCase):
     def setUp(self):
+        self.enterContext(patch("ai_inventory.host", return_value={
+            "platform": "macos", "architecture": "arm64", "runtime_supported": True,
+            "runtime_verified": False}))
         self.fixture = test_consent.DiscoveryConsentTest()
         self.fixture.setUp()
         self.addCleanup(self.fixture.doCleanups)
@@ -38,6 +41,18 @@ class AssistantSetupTest(unittest.TestCase):
         self.assertEqual(f.consumed, 0)
         self.assertIn(str(target), output)
         self.assertTrue(setup_scaffold.is_scaffold(target))
+        f.assert_no_history()
+
+    def test_portable_assistant_handoff_needs_no_client_or_metal_scaffold(self):
+        f = self.fixture
+        target = f.home / "portable" / "mac.json"
+        with patch("ai_inventory.host", return_value={"runtime_supported": False}), \
+                patch("filegnos_inventory.Filegnos", side_effect=AssertionError):
+            output = f.launch("--assistant-setup", "--out", target, tty=False)
+        self.assertIn("filegnos-prepare", output)
+        self.assertIn("smoa-index-setup-v1", output)
+        self.assertNotIn("serve_argv", output)
+        self.assertFalse(target.parent.exists())
         f.assert_no_history()
 
     def test_inventory_remains_json_and_does_not_offer_handoff(self):

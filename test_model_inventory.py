@@ -8,6 +8,7 @@ import struct
 import unittest
 from unittest.mock import patch
 
+from fixtures.filegnos import fake_filegnos as fake_index
 from model_inventory import default_roots, scan
 
 
@@ -15,7 +16,7 @@ GGUF = b"GGUF" + b"\0" * 100
 
 
 class InventoryTests(unittest.TestCase):
-    def setUp(self):
+    def setUp(self, *, fake_filegnos=True):
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
         self.home = Path(tmp.name).resolve()
@@ -24,6 +25,8 @@ class InventoryTests(unittest.TestCase):
         env = patch.dict(os.environ, {"HOME": str(self.home), "USERPROFILE": str(self.home)}, clear=True)
         env.start()
         self.addCleanup(env.stop)
+        if fake_filegnos:
+            self.enterContext(fake_index())
 
     def test_roots(self):
         roots = default_roots(self.home)

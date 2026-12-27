@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import argparse
 import contextlib
-import fcntl
 import hashlib
 import http.client
 import json
@@ -19,11 +18,14 @@ import tempfile
 import time
 from urllib.parse import quote
 
+import ai_inventory
 import demo
 import calibration
 import role_selection
 import discovery
 import diagnostics
+import filegnos_inventory
+import filegnos_setup
 import setup_tools
 import launcher_setup
 import local_providers
@@ -739,8 +741,22 @@ def demo_config(out, fault="ok"):
 
 
 def main():
+    try:
+        return _main()
+    except filegnos_inventory.FilegnosError as exc:
+        filegnos_setup.show_prompt(exc)
+        raise SystemExit(1) from None
+    except filegnos_inventory.IndexCoverageError as exc:
+        print(f"SMoA stopped. {exc}", file=sys.stderr)
+        raise SystemExit(1) from None
+
+
+def _main():
     parser = argparse.ArgumentParser(description=__doc__)
     modes = parser.add_subparsers(dest="mode",required=True)
+    modes.add_parser("filegnos-check", help="Check the required local Filegnos service before setup")
+    modes.add_parser("filegnos-prepare", help="Install Filegnos if missing and ensure the private service is running")
+    ai_inventory.add_command(modes)
     installer.add_command(modes)
     discovery.add_command(modes)
     diagnostics.add_command(modes)
@@ -777,6 +793,30 @@ def main():
             p.add_argument("--yes",action="store_true",help="Authorize calibration without a prompt")
     args = parser.parse_args()
     os.umask(0o077)
+    if args.mode == "filegnos-prepare":
+        print(json.dumps(filegnos_setup.prepare()))
+        return 0
+    if args.mode == "prepare-setup":
+        return launcher_setup.prepare(args)
+    assistant = getattr(args, "assistant_setup", False)
+    needs_index = args.mode in {"filegnos-check", "inventory", "install", "discover", "serve", "probe",
+                                "run", "benchmark", "validate-setup", "publish-setup", "launcher-check"}
+    if not assistant and (needs_index or getattr(args, "show_inventory", False)):
+        # A shell started after setup may still use the original system Python.
+        # Switch before performing any discovery, prompts or writes.
+        python = filegnos_setup.existing_interpreter()
+        if python is not None:
+            code = sp.run([str(python), "-B", str(ROOT / "smoa.py"), *sys.argv[1:]]).returncode
+            if code:
+                raise SystemExit(code)
+            return 0
+    if args.mode == "inventory":
+        return ai_inventory.main(args)
+    if not assistant and args.mode in {"filegnos-check", "install", "discover", "serve", "probe", "run", "benchmark"}:
+        # Fail before reading history, offering a scaffold or copying a different prompt.
+        filegnos_inventory.Filegnos().check()
+        if args.mode == "filegnos-check":
+            return 0
     if args.mode == "serve":
         code = service_runtime.main(args, runtime=sys.modules[__name__])
         if code:
@@ -865,6 +905,8 @@ def main():
                 raise ValueError("For --review-second, use a terminal and provide the prompt as text or a file")
             cfg["brief"]=resolve_brief(cfg,args.prompt,args.prompt_file)
             cfg["review_second"]=args.review_second
+    # POSIX-only supervision stays out of portable setup and inventory.
+    import fcntl
     # One lock shared by supervisor runs for the same user.
     lock_dir=Path.home()/".cache"/"smoa" if args.mode!="demo" else out
     lock_dir.mkdir(parents=True,exist_ok=True)

@@ -36,10 +36,10 @@ class SetupPromptTest(unittest.TestCase):
         self.assertEqual(data["candidate_report"], str(candidate.with_suffix(".discovery.json")))
         self.assertEqual(data["target_report"], str(target.with_suffix(".discovery.json")))
         self.assertEqual(data["discover_base_argv"], [
-            *prefix, "discover", "--json", "--summary", "--no-history", "--repo", str(args["repo"]),
+            *prefix, "discover", "--json", "--summary", "--no-home-search", "--no-history", "--repo", str(args["repo"]),
             "--config", str(template), "--out", str(candidate)])
         self.assertEqual(data["inventory_argv"], [*prefix, "discover", "--inventory-only", "--summary",
-                                                "--no-history", "--repo", str(args["repo"])])
+                                                "--no-home-search", "--no-history", "--repo", str(args["repo"])])
         self.assertEqual(data["validate_argv"], [*prefix, "validate-setup", str(candidate),
                                                 "--report", data["candidate_report"], "--json", "--defer-auth"])
         self.assertEqual(data["publish_argv"], [*prefix, "publish-setup", str(candidate),
@@ -157,6 +157,7 @@ class SetupPromptTest(unittest.TestCase):
         self.assertNotIn("secret-must-not-leak", prompt)
         self.assertIn("--no-history", data["inventory_argv"])
         self.assertIn("--with-history", data["inventory_with_history_argv"])
+        self.assertIn("--no-home-search", data["inventory_with_history_argv"])
         self.assertIn("--summary", data["inventory_with_history_argv"])
         self.assertIn("Do not read shell history without separate permission", instructions)
         self.assertIn("never copy literal secrets", instructions)

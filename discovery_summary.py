@@ -53,6 +53,18 @@ def summarize(config, report, *, report_path=None):
         "more": ("Omitted entries are not absent. Inspect relevant entries in full_report; for inventory-only, "
                  "rerun without --summary into a local file. Use --models/--select/--route/--bin to narrow unresolved choices."),
     }
+    if "filegnos" in report:
+        source = report["filegnos"]
+        result["filegnos"] = {"indexed_roots": len(source["indexed_roots"]),
+                              "checkpoint_count": source.get("checkpoint_count"),
+                              "coverage_gaps": len(source.get("coverage_gaps", [])),
+                              "metadata_reused": source["metadata_reused"],
+                              "metadata_note": source["metadata_note"],
+                              "freshness": source["freshness"]}
+    if "engines" in report:
+        result["host"] = report["host"]
+        result["engines"] = bounded(report["engines"], "engines")
+        result["totals"]["engines"] = len(report["engines"])
     inventory = report.get("command_inventory", {})
     commands = sorted(inventory.get("commands", []), key=lambda row: (
         not row.get("requested", False), not row.get("under_home", False),
@@ -100,6 +112,7 @@ def summarize(config, report, *, report_path=None):
             result["binary_candidates"][service] = bounded(sorted(hints), "binary_candidates." + service, CHOICE_LIMIT)
     for row in bounded(models, "models"):
         item = {key: row.get(key) for key in ("path", "name", "format", "bytes", "complete")}
+        item.update({k: row[k] for k in ("selectable", "store", "role", "download_status", "missing_config") if k in row})
         metadata = row.get("metadata", {})
         if metadata.get("architecture"):
             item["architecture"] = metadata["architecture"]

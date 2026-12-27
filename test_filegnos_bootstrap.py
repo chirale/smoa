@@ -1,0 +1,246 @@
+"""Preparation tests never install packages or contact a user's Filegnos service."""
+from importlib.util import find_spec
+import json
+import os
+from pathlib import Path
+import signal
+import subprocess
+import sys
+import tempfile
+import unittest
+from unittest.mock import Mock, patch
+
+import filegnos_setup as setup
+
+
+class PrepareTest(unittest.TestCase):
+    def setUp(self):
+        self.home = Path(self.enterContext(tempfile.TemporaryDirectory())) / "user home"
+        self.home.mkdir()
+        self.enterContext(patch.object(Path, "home", return_value=self.home))
+        self.which = self.enterContext(patch("filegnos_setup.shutil.which", return_value=None))
+        self.socket = self.home / ".filegnos" / "run" / "index.sock"
+        self.run = self.enterContext(patch.object(subprocess, "run", side_effect=self.command))
+        self.spawn = self.enterContext(patch.object(subprocess, "Popen", side_effect=self.start))
+        self.clients = {sys.executable}
+        self.answers = {"capabilities": {"api_version": 1}, "status": {"roots": [{"path": "private"}]}}
+
+    def endpoint(self):
+        self.socket.parent.mkdir(parents=True)
+        self.socket.write_bytes(b"existing endpoint")
+
+    def start(self, argv, **kwargs):
+        self.assertEqual(argv[1:], ["-B", "-m", "filegnos", "serve", "--enrich-batch", "0"])
+        for key in ("stdin", "stdout", "stderr"):
+            self.assertEqual(kwargs[key], subprocess.DEVNULL)
+        self.endpoint()
+        return Mock(**{"poll.return_value": None})
+
+    def command(self, argv, **kwargs):
+        self.assertGreater(kwargs["timeout"], 0)
+        self.assertEqual(kwargs["stdin"], subprocess.DEVNULL)
+        self.assertTrue(kwargs["capture_output"])
+        self.assertEqual(kwargs["cwd"], Path(setup.__file__).resolve().parent)
+        self.assertNotIn("shell", kwargs)
+        if "-c" in argv:
+            return subprocess.CompletedProcess(argv, int(argv[0] not in self.clients))
+        if "venv" in argv:
+            python = setup.managed_python()
+            self.assertEqual(argv[-1], str(python.parent.parent))
+            python.parent.mkdir(parents=True)
+            (python.parent.parent / "pyvenv.cfg").touch()
+            python.touch()
+        elif "pip" in argv:
+            self.assertEqual(argv[0], str(setup.managed_python()))
+            self.assertIn("--isolated", argv)
+            self.assertIn("--require-virtualenv", argv)
+            self.assertTrue(argv[-1].startswith("https://github.com/chirale/filegnos/archive/"))
+            self.assertRegex(argv[-1], r"/[0-9a-f]{40,64}\.zip#sha256=[0-9a-f]{64}$")
+            self.clients.add(argv[0])
+        else:
+            self.assertIn(argv[0], self.clients)
+            self.assertEqual(argv[1:-1], ["-B", "-m", "filegnos", "request"])
+            method = json.loads(argv[-1])["method"]
+            answer = {"jsonrpc": "2.0", "id": 1, "result": self.answers[method]}
+            return subprocess.CompletedProcess(argv, 0, stdout=json.dumps(answer).encode())
+        return subprocess.CompletedProcess(argv, 0)
+
+    def test_existing_client_and_service_never_install_scan_or_expose_paths(self):
+        self.endpoint()
+        self.assertEqual(setup.prepare(), {"python": sys.executable, "installed": False,
+                                           "service": "reused", "indexed_roots": 1})
+        self.spawn.assert_not_called()
+        self.assertFalse(setup.managed_python().parent.exists())
+        self.assertEqual(self.socket.read_bytes(), b"existing endpoint")
+
+    def test_launcher_requires_venv_support_only_when_it_would_need_to_install(self):
+        with patch.object(setup, "find_spec", side_effect=lambda name: name == "venv"), \
+                patch.object(setup, "existing_interpreter", return_value=None) as existing:
+            self.assertFalse(setup.launcher_python_available())
+            existing.return_value = setup.managed_python()
+            self.assertTrue(setup.launcher_python_available())
+        self.run.assert_not_called()
+        self.spawn.assert_not_called()
+
+    def test_first_prepare_installs_in_managed_venv_then_reuses_it(self):
+        self.clients.clear()
+        self.answers["status"]["roots"] = []
+        first = setup.prepare()
+        self.assertEqual(first, {"python": str(setup.managed_python()), "installed": True,
+                                 "service": "started", "indexed_roots": 0})
+        self.assertEqual(setup.prepare(), {**first, "installed": False, "service": "reused"})
+        self.spawn.assert_called_once()
+        self.assertEqual(self.spawn.call_args.args[0][0], first["python"])
+        for name in ("venv", "pip"):
+            self.assertEqual(sum(name in call.args[0] for call in self.run.call_args_list), 1)
+
+    def test_existing_filegnos_tool_venv_on_path_is_reused_without_installing(self):
+        self.endpoint()
+        env = self.home.resolve() / "tools" / "filegnos"
+        python = env / ("Scripts/python.exe" if os.name == "nt" else "bin/python")
+        python.parent.mkdir(parents=True)
+        python.touch()
+        (env / "pyvenv.cfg").touch()
+        command = python.with_name("filegnos.exe" if os.name == "nt" else "filegnos")
+        command.touch()
+        self.which.return_value = str(command)
+        self.clients = {str(python)}
+        self.assertEqual(setup.prepare(), {"python": str(python), "installed": False,
+                                           "service": "reused", "indexed_roots": 1})
+        with patch.dict(sys.modules, {"filegnos.ipc": None}):
+            self.assertEqual(setup.existing_interpreter(), python)
+        self.assertFalse(setup.managed_python().parent.exists())
+        self.spawn.assert_not_called()
+
+    def test_windows_detaches_without_inheriting_console(self):
+        with patch.object(setup, "_WINDOWS", True), \
+                patch.object(subprocess, "DETACHED_PROCESS", 8, create=True), \
+                patch.object(subprocess, "CREATE_NEW_PROCESS_GROUP", 512, create=True):
+            self.assertEqual(setup.managed_python().parts[-2:], ("Scripts", "python.exe"))
+            self.assertEqual(setup.prepare()["service"], "started")
+        self.assertEqual(self.spawn.call_args.kwargs["creationflags"], 520)
+        self.assertNotIn("start_new_session", self.spawn.call_args.kwargs)
+
+    def test_read_only_commands_can_reuse_a_prepared_environment_without_installing(self):
+        with patch.dict(sys.modules, {"filegnos.ipc": None}):
+            python = setup.managed_python()
+            self.assertIsNone(setup.existing_interpreter())
+            python.parent.mkdir(parents=True)
+            python.touch()
+            self.assertIsNone(setup.existing_interpreter())
+            (python.parent.parent / "pyvenv.cfg").touch()
+            self.assertEqual(setup.existing_interpreter(), python)
+            with patch.object(sys, "executable", str(python)):
+                self.assertIsNone(setup.existing_interpreter())
+        self.run.assert_not_called()
+        self.spawn.assert_not_called()
+
+    def test_posix_starts_a_new_session(self):
+        with patch.object(setup, "_WINDOWS", False):
+            self.assertEqual(setup.managed_python().parts[-2:], ("bin", "python"))
+            self.assertEqual(setup.prepare()["service"], "started")
+        self.assertTrue(self.spawn.call_args.kwargs["start_new_session"])
+        self.assertNotIn("creationflags", self.spawn.call_args.kwargs)
+
+    def test_unusable_existing_endpoint_is_never_replaced(self):
+        self.endpoint()
+        for method, result, message in [("status", {"roots": None}, "root list"),
+                                        ("capabilities", {"api_version": 2}, "API v1"),
+                                        ("capabilities", None, "Invalid Filegnos")]:
+            with self.subTest(method=method):
+                self.answers[method] = result
+                with self.assertRaisesRegex(RuntimeError, message):
+                    setup.prepare()
+        self.spawn.assert_not_called()
+        self.assertEqual(self.socket.read_bytes(), b"existing endpoint")
+
+    def test_unexpected_venv_contents_are_preserved(self):
+        self.clients.clear()
+        root = setup.managed_python().parent.parent
+        root.mkdir(parents=True)
+        (root / "keep").touch()
+        with self.assertRaisesRegex(RuntimeError, "Nothing was replaced"):
+            setup.prepare()
+        self.assertEqual(list(root.iterdir()), [root / "keep"])
+        self.spawn.assert_not_called()
+
+    def test_failed_install_and_client_timeout_do_not_start_a_service(self):
+        self.run.side_effect = [Mock(returncode=1), Mock(returncode=0), Mock(returncode=1)]
+        with self.assertRaisesRegex(RuntimeError, "PYTHONPATH"):
+            setup.prepare()
+        self.run.side_effect = subprocess.TimeoutExpired("python", 10)
+        with self.assertRaisesRegex(RuntimeError, "timed out"):
+            setup.prepare()
+        self.spawn.assert_not_called()
+
+    def test_readiness_wait_is_bounded_even_when_process_stays_alive(self):
+        self.spawn.side_effect = None
+        self.spawn.return_value.poll.return_value = None
+        with patch.object(setup.time, "monotonic", side_effect=[100, 116]), \
+                self.assertRaisesRegex(RuntimeError, "did not open"):
+            setup.prepare()
+        self.spawn.assert_called_once()
+
+    def test_startup_retries_between_bind_and_listen(self):
+        replies = [setup._Unavailable("not listening"), {"api_version": 1}, {"roots": []}]
+        with patch.object(setup, "_request", side_effect=replies), patch.object(setup.time, "sleep") as pause:
+            self.assertEqual(setup.prepare()["service"], "started")
+        pause.assert_called_once()
+        self.spawn.assert_called_once()
+
+    def test_recovery_prompt_prepares_before_checking_with_chosen_interpreter(self):
+        text = setup.installation_prompt()
+        commands = [json.loads(line) for line in text.splitlines() if line.startswith("[")]
+        self.assertEqual([cmd[-1] for cmd in commands], ["filegnos-prepare", "filegnos-check"])
+        self.assertIn('returned "python"', text)
+        self.assertIn("Reuse the existing index", text)
+
+
+@unittest.skipUnless(find_spec("filegnos"), "Install Filegnos to run the real bootstrap test")
+class FilegnosBootstrapIntegrationTest(unittest.TestCase):
+    def test_start_and_reuse_without_rescanning_or_enriching(self):
+        import filegnos
+
+        home = Path(self.enterContext(tempfile.TemporaryDirectory())).resolve()
+        self.enterContext(patch.dict(os.environ, {
+            "HOME": str(home), "USERPROFILE": str(home),
+            "PYTHONPATH": str(Path(filegnos.__file__).resolve().parents[1]),
+        }))
+        self.assertEqual(Path.home(), home)
+        # Fail before any installation attempt if the child cannot import the client.
+        self.enterContext(patch.object(setup, "managed_python", side_effect=AssertionError))
+        root = home / "Models"
+        root.mkdir()
+        (root / "pending.gguf").write_bytes(b"fixture")
+        with filegnos.Index() as writer:
+            writer.scan(root)
+            before = writer.status()
+        (root / "later.gguf").write_bytes(b"new")
+
+        def stop(child):
+            if child.poll() is None:
+                if os.name == "nt":
+                    child.terminate()
+                else:
+                    child.send_signal(signal.SIGINT)
+                try:
+                    child.wait(timeout=5)
+                except subprocess.TimeoutExpired:
+                    child.kill()
+                    child.wait(timeout=5)
+
+        start = setup._start
+
+        def track(python):
+            child = start(python)
+            self.addCleanup(stop, child)
+            return child
+
+        with patch.object(setup, "_start", side_effect=track) as spawn:
+            first = setup.prepare()
+            self.assertEqual(first, {"python": sys.executable, "installed": False,
+                                     "service": "started", "indexed_roots": 1})
+            self.assertEqual(setup.prepare(), {**first, "service": "reused"})
+        spawn.assert_called_once()
+        with filegnos.Index(read_only=True) as reader:
+            self.assertEqual(reader.status(), before)

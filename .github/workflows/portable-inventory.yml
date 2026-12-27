@@ -1,0 +1,46 @@
+name: Portable Filegnos inventory
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  inventory:
+    name: ${{ matrix.os }} / Python ${{ matrix.python }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest, windows-latest]
+        python: ['3.11', '3.14']
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          path: smoa
+          persist-credentials: false
+      - uses: actions/checkout@v7
+        with:
+          repository: chirale/filegnos
+          ref: b90afafa4533eac6d68171648274cba5cffe145f77f71f7ade14eb8b9af72d0c
+          path: filegnos
+          persist-credentials: false
+      - uses: actions/setup-python@v7
+        with:
+          python-version: ${{ matrix.python }}
+      - name: Require the real Filegnos client and server
+        working-directory: smoa
+        env:
+          PYTHONPATH: ${{ github.workspace }}/filegnos
+        run: python -B -c "from filegnos import Index; from filegnos.ipc import IndexServer"
+      - name: Test launchers, bootstrap and inventory over a private socket
+        working-directory: smoa
+        env:
+          PYTHONPATH: ${{ github.workspace }}/filegnos
+        run: >-
+          python -B -m unittest -v test_filegnos_bootstrap test_engine_inventory
+          test_launcher test_portable_inventory

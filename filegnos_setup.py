@@ -201,25 +201,9 @@ def show_prompt(error):
     print("Paste this installation prompt into your preferred AI agent.", file=sys.stderr)
     print("--- BEGIN FILEGNOS SETUP PROMPT ---\n" + prompt +
           "\n--- END FILEGNOS SETUP PROMPT ---", file=sys.stderr)
-    question = "Do you want to copy the prompt to the clipboard? Press c to copy or n to skip."
-    if sys.stdin is None or not sys.stdin.isatty():
-        print(question + " (skipped without a terminal)", file=sys.stderr)
-        return
-    try:
-        for _ in range(2):
-            print(question + " > ", end="", file=sys.stderr, flush=True)
-            choice = input().strip().lower()
-            if choice in ("n", ""):
-                return
-            if choice == "c":
-                from launcher_setup import copy_prompt
+    from launcher_setup import ask_copy
 
-                print("Prompt copied to the clipboard." if copy_prompt(prompt) else
-                      "Clipboard unavailable. Copy the prompt above manually.", file=sys.stderr)
-                return
-        print("Skipped clipboard copy.", file=sys.stderr)
-    except (EOFError, KeyboardInterrupt, OSError):
-        print(file=sys.stderr)
+    ask_copy(prompt)
 
 
 if __name__ == "__main__":

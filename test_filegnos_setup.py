@@ -37,6 +37,7 @@ class FilegnosPromptTest(unittest.TestCase):
     def test_setup_prompt_can_prepare_a_missing_client_without_installing_during_render(self):
         for system in ("Windows", "Linux", "Darwin"):
             with self.subTest(system=system), patch.dict(sys.modules, {"filegnos.ipc": None}), \
+                    patch("installer.other_installations", return_value=[]), \
                     patch("sys.argv", ["smoa.py", "setup-prompt"]), \
                     patch("platform.system", return_value=system), patch("platform.machine", return_value="arm64"), \
                     patch("filegnos_setup.prepare", side_effect=AssertionError), patch("os.umask"), \

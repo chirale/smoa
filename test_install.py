@@ -113,6 +113,20 @@ class InstallTest(unittest.TestCase):
         self.assertNotEqual(result.returncode,0)
         self.assertEqual(self.launcher.read_text(),"another command")
         self.assertFalse(self.target.exists())
+        self.assertNotIn("SMOA CLEANUP PROMPT", result.stderr)
+
+    def test_conflicting_build_offers_cleanup_and_still_refuses_replacement(self):
+        installer.install_program(self.dest, self.launcher)
+        old = self.dest / "smoa.py"
+        old.write_text("previous build")
+        result = self.install("n\n")
+        self.assertEqual(result.returncode, 1)
+        self.assertIn("already contains another installation", result.stderr)
+        self.assertEqual(result.stderr.count("BEGIN SMOA CLEANUP PROMPT"), 1)
+        self.assertIn("Press c to copy or n to skip.", result.stderr)
+        self.assertNotIn("BEGIN SMOA SUPPORT PROMPT", result.stderr)
+        self.assertEqual(old.read_text(), "previous build")
+        self.assertFalse(self.target.exists())
 
     def test_resolution_without_history(self):
         # Two macOS cases where configuration replaces history hints.

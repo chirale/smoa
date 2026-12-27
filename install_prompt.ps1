@@ -12,7 +12,7 @@ if ($PWD.Provider.Name -ne 'FileSystem') { throw 'Run setup from a filesystem di
 $repo = $PWD.Path
 $source = $PSScriptRoot
 if (-not (Test-Path -LiteralPath (Join-Path $source 'smoa.py') -PathType Leaf)) {
-    $source = Join-Path $HOME '.cache/smoa/launcher-source-v8'
+    $source = Join-Path $HOME '.cache/smoa/launcher-source-v9'
     if (-not (Test-Path -LiteralPath $source)) {
         if (-not (Get-Command git -CommandType Application -ErrorAction SilentlyContinue)) {
             throw 'Git is required to download SMoA.'

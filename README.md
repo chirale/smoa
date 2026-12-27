@@ -44,9 +44,11 @@ From a current SMoA checkout, run the launcher for your system in an interactive
 
 **Answer yes once** to prepare SMoA and [Filegnos](https://github.com/chirale/filegnos), start the local index service if needed and search its existing index. Press **Enter** or answer **no** to exit before any downloads or changes. The launcher asks for no credentials.
 
-1. The launcher uses Python 3.11+ from your environment when available. Installing a missing client also requires Python’s `venv` and `ensurepip` modules. If the interpreter lacks the required support, the launcher uses [uv](https://docs.astral.sh/uv/getting-started/installation/) to install Python 3.14, installing uv if necessary. A standalone launcher uses Git to fetch SMoA into `~/.cache/smoa/launcher-source-v8/` once. A launcher beside `smoa.py` always uses that checkout.
+1. The launcher uses Python 3.11+ from your environment when available. Installing a missing client also requires Python’s `venv` and `ensurepip` modules. If the interpreter lacks the required support, the launcher uses [uv](https://docs.astral.sh/uv/getting-started/installation/) to install Python 3.14, installing uv if necessary. A standalone launcher uses Git to fetch SMoA into `~/.cache/smoa/launcher-source-v9/` once. A launcher beside `smoa.py` always uses that checkout.
 2. SMoA reuses an existing Filegnos client and service where possible. If the client is missing, it installs Filegnos in a per-user virtual environment. It checks the service and lists up to 20 applications and 20 models in the terminal. **Setup does not scan new directories or request background enrichment.** If Filegnos reports zero indexed directories, [choose directories to index](#add-or-refresh-approved-directories).
 3. SMoA prints a prompt and tries to copy **only the prompt** to the clipboard. The inventory stays in the terminal. The prompt contains local paths and the commands to run. Review it and paste it into a trusted assistant with local filesystem and command access. If clipboard access fails, copy the text between the prompt markers.
+
+**Optional cleanup.** If SMoA detects a different launcher cache or program build under `~/.cache/smoa/` or `~/.local/share/smoa/`, it shows a separate cleanup prompt at the end. This includes different builds labeled `0.4`. Press **Enter** or **n** to keep the setup prompt on the clipboard, or **c** to replace it with the cleanup prompt. The launcher leaves all copies in place. The prompt asks your assistant to verify the listed paths and get your approval before archiving obsolete copies. Profiles, credentials, models and Filegnos stay in place.
 
 The assistant checks Filegnos again and uses the Python interpreter returned by `filegnos-prepare`. It reuses indexed results and asks before indexing additional application or model directories. On Linux, Windows and Intel Macs it reports candidates, locations and coverage gaps, then stops without writing a Metal profile. **Managed inference requires macOS on Apple Silicon with Metal.** Inference engines, models and OpenCode remain separate installations.
 
@@ -165,6 +167,8 @@ If no Git project is found in the starting directory, the program asks for the p
 | `~/.config/smoa/mac.discovery.json` | Inventory results and any missing entries |
 
 Installation applies only to your user account and leaves shell configuration files unchanged. If a profile already exists, it is preserved and discovery is not repeated. Another executable named `smoa` at the destination blocks installation and is not replaced. Installation does not start inference. The first interactive `run` offers a separate calibration after confirmation; see [calibration and inventory](docs/CALIBRATION.md).
+
+If `install` stops because the existing program or launcher differs, it also offers the cleanup prompt when it detects another SMoA version or build. Copying the prompt leaves the installation unchanged.
 
 After calibration, SMoA prints a GitHub contribution prompt containing the complete
 portable JSON report. It can be copied or photographed for use on another system.

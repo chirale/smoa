@@ -8,6 +8,8 @@ import sys
 import tempfile
 import unittest
 
+import installer
+
 
 ROOT = Path(__file__).resolve().parent
 SHELL = shutil.which("sh") if os.name == "posix" else None
@@ -31,7 +33,7 @@ class LaunchContractTest(unittest.TestCase):
             with self.subTest(extension=extension):
                 text = (ROOT / f"install_prompt.{extension}").read_text(encoding="utf-8")
                 self.assertEqual(text.count(PROMPT), 1)
-                self.assertIn("launcher-source-v8", text)
+                self.assertIn(installer.LAUNCHER_CACHE, text)
                 self.assertIn("https://github.com/chirale/smoa.git", text)
                 self.assertEqual(text.count("prepare-setup"), 1)
                 self.assertNotIn("credentials", text)
@@ -49,7 +51,7 @@ class LauncherFixture:
         self.source.write_text(FAKE_APP, encoding="utf-8")
         shutil.copyfile(ROOT / "filegnos_setup.py", self.directory / "filegnos_setup.py")
         self.log = self.home / "calls"
-        self.cache = self.home / ".cache/smoa/launcher-source-v8"
+        self.cache = self.home / ".cache/smoa" / installer.LAUNCHER_CACHE
         self.env = dict(os.environ, HOME=str(self.home), USERPROFILE=str(self.home), SMOA_TEST_LOG=str(self.log),
                         SMOA_TEST_PYTHON=sys.executable)
         self.env.pop("SMOA_TEST_FAIL", None)
@@ -147,7 +149,7 @@ class ShellLauncherTest(LauncherFixture, unittest.TestCase):
         self.assert_handoff(self.launch())
 
     def test_standalone_clones_once_and_preserves_earlier_versions(self):
-        old = self.cache.with_name("launcher-source-v7") / "user-file"
+        old = self.cache.with_name("launcher-source-v8") / "user-file"
         old.parent.mkdir(parents=True)
         old.write_text("unchanged")
         self.source.rename(self.home / "fixture")

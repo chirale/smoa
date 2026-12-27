@@ -41,6 +41,7 @@ class LauncherPromptTest(unittest.TestCase):
         tree = tempfile.TemporaryDirectory()
         self.addCleanup(tree.cleanup)
         self.root = Path(tree.name).resolve()
+        self.enterContext(patch.object(Path, "home", return_value=self.root))
         previous = Path.cwd()
         self.addCleanup(os.chdir, previous)
         self.cwd = self.root / "invocation directory"

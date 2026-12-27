@@ -43,4 +43,4 @@ jobs:
           PYTHONPATH: ${{ github.workspace }}/filegnos
         run: >-
           python -B -m unittest -v test_filegnos_bootstrap test_engine_inventory
-          test_launcher test_portable_inventory
+          test_launcher test_cleanup_prompt test_portable_inventory

@@ -14,6 +14,7 @@ import unicodedata
 import ai_inventory
 import calibration
 import filegnos_setup
+import installer
 import setup_prompt
 import setup_validation
 import system_card
@@ -56,6 +57,41 @@ def copy_prompt(prompt):
     return True
 
 
+def ask_copy(prompt):
+    """Offer the displayed prompt without consuming piped input."""
+    question = "Do you want to copy the prompt to the clipboard? Press c to copy or n to skip."
+    if sys.stdin is None or not sys.stdin.isatty():
+        print(question + " (skipped without a terminal)", file=sys.stderr)
+        return
+    try:
+        for _ in range(2):
+            print(question + " > ", end="", file=sys.stderr, flush=True)
+            choice = input().strip().lower()
+            if choice in ("n", ""):
+                return
+            if choice == "c":
+                print("Prompt copied to the clipboard." if copy_prompt(prompt) else
+                      "Clipboard unavailable. Copy the prompt above manually.", file=sys.stderr)
+                return
+        print("Skipped clipboard copy.", file=sys.stderr)
+    except (EOFError, KeyboardInterrupt, OSError):
+        print(file=sys.stderr)
+
+
+def offer_cleanup(copies, *, setup_copied=False):
+    if not copies:
+        return
+    prompt = setup_prompt.cleanup(installer.SOURCE, copies)
+    print("\nFound other SMoA versions or builds. Cleanup is optional. No files were removed.",
+          file=sys.stderr)
+    print("--- BEGIN SMOA CLEANUP PROMPT ---\n" + prompt +
+          "\n--- END SMOA CLEANUP PROMPT ---", file=sys.stderr)
+    if setup_copied:
+        print("Copying the cleanup prompt will replace the setup prompt on the clipboard.",
+              file=sys.stderr)
+    ask_copy(prompt)
+
+
 def prepare(args):
     """Run after the launcher's opt-in. Continue in the actual client environment."""
     state = filegnos_setup.prepare()
@@ -92,7 +128,8 @@ def handoff(target, repo, launcher, *, show_inventory=False):
           "ready to paste into your preferred assistant."
           if copied else
           "Preparation complete. The setup prompt has been generated. Clipboard unavailable: "
-          "copy the prompt above and paste it into your preferred assistant.")
+          "copy the prompt above and paste it into your preferred assistant.", flush=True)
+    offer_cleanup(installer.other_installations(), setup_copied=copied)
 
 
 def _text(value):

@@ -8,8 +8,10 @@ inventory local and share only the findings needed for the user's choices.
 
 The Linux, macOS and Windows launchers ask permission before preparing
 Filegnos. They display up to 20 applications and 20 models in the terminal
-and copy only the setup prompt. Generating a plain `setup-prompt` also works
-before Filegnos is installed.
+and try to copy the setup prompt. A separate cleanup prompt appears only
+when another SMoA build or launcher cache is detected. Pressing **c** copies
+that prompt instead. Generating a plain `setup-prompt` also works before
+Filegnos is installed.
 
 Run `filegnos_prepare_argv` once as directed by the prompt. Its JSON result
 gives the absolute `python` to use as the first argument of every subsequent

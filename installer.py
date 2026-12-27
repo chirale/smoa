@@ -1,16 +1,20 @@
 """Local per-user installation without changing the shell or services."""
 from __future__ import annotations
 
+import filecmp
 import os
 from pathlib import Path
+import re
 import shlex
 import shutil
+import stat
 import sys
 import tempfile
 
 import discovery
 
 VERSION = "0.4"
+LAUNCHER_CACHE = "launcher-source-v9"
 SOURCE = Path(__file__).resolve().parent
 FILES = (
     "credential_store.py", "credential_setup.py", "credential_probe.py", "runtime_auth.py", "service_runtime.py",
@@ -77,22 +81,70 @@ def locations():
     return local/"share"/"smoa"/VERSION, local/"bin"/"smoa"
 
 
+def _different_code(path):
+    # Several incompatible releases used the same 0.4 directory. Compare
+    # installed modules without importing them or examining user settings.
+    for name in FILES:
+        if not name.endswith(".py"):
+            continue
+        module = path / name
+        if module.is_symlink() or not module.is_file():
+            continue
+        if not filecmp.cmp(module, SOURCE / name, shallow=False):
+            return True
+    return False
+
+
+def other_installations():
+    """Look only in SMoA's two per-user code locations, never in user profiles."""
+    home = Path.home().absolute()
+    roots = (
+        (home / ".cache/smoa", r"launcher-source(?:-v[0-9]+)?", LAUNCHER_CACHE),
+        (home / ".local/share/smoa", r"[0-9]+(?:\.[0-9]+)+", VERSION),
+    )
+    found = []
+    for root, pattern, current in roots:
+        try:
+            if root.resolve() != root:
+                continue
+            entries = list(root.iterdir())
+        except (OSError, RuntimeError):
+            continue
+        for path in entries:
+            if not re.fullmatch(pattern, path.name):
+                continue
+            try:
+                if path.resolve() != path or path == SOURCE or not path.is_dir():
+                    continue
+                if not stat.S_ISREG((path / "smoa.py").lstat().st_mode):
+                    continue
+                if path.name != current or _different_code(path):
+                    found.append(path)
+            except (OSError, RuntimeError):
+                continue  # An unreadable or incomplete copy must not block setup.
+    return sorted(found)
+
+
 def launcher_body(dest):
     # Interpreter and path set at installation, without rereading history.
     return ("#!/bin/sh\nexec "+shlex.quote(sys.executable)+" -B "+
             shlex.quote(str(dest/"smoa.py"))+' "$@"\n').encode()
 
 
+class InstallConflict(ValueError):
+    """The CLI or its program directory already contains different files."""
+
+
 def check_existing(dest, launcher):
     if os.path.lexists(launcher) and (
             launcher.is_symlink() or not launcher.is_file()
             or launcher.read_bytes()!=launcher_body(dest)):
-        raise ValueError(f"{launcher} already exists with different content. No changes made.")
+        raise InstallConflict(f"{launcher} already exists with different content. No changes made.")
     if os.path.lexists(dest) and (
             any((dest/d).is_symlink() or not (dest/d).is_dir() for d in DIRECTORIES) or any(
                 (dest/f).is_symlink() or not (dest/f).is_file()
                 or (dest/f).read_bytes()!=(SOURCE/f).read_bytes() for f in FILES)):
-        raise ValueError(f"{dest} already contains another installation. No changes made.")
+        raise InstallConflict(f"{dest} already contains another installation. No changes made.")
 
 
 def install_program(dest, launcher):

@@ -23,6 +23,11 @@ prints the setup prompt and tries to copy it. The clipboard receives only
 the prompt. Its context includes local paths and command arguments, so use
 an assistant you trust with local filesystem and command access.
 
+If another SMoA build or launcher cache is detected, a separate cleanup
+prompt follows. Press Enter or **n** to skip it. Press **c** to replace
+the setup prompt on the clipboard. Cleanup is optional and leaves the
+Filegnos environment and index alone.
+
 The assistant checks preparation again and uses the returned interpreter.
 On Apple Silicon, it also inspects the project and OpenCode routes, backs
 up existing settings before reading them, and validates a candidate before

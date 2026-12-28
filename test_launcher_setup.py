@@ -70,6 +70,9 @@ class LauncherPromptTest(unittest.TestCase):
         self.assertEqual(status, 0)
         self.assertIn("Press c to copy or n to skip.", errors)
         self.assertIn("copied to the clipboard", errors)
+        hint = "Please run the attached SMoA steps"
+        self.assertLess(errors.index("copied to the clipboard"), errors.index(hint))
+        self.assertNotIn(hint, output)
         shown = output.split("--- BEGIN SMOA SETUP PROMPT ---\n", 1)[1].split(
             "\n--- END SMOA SETUP PROMPT ---", 1)[0]
         clipboard.assert_called_once()
@@ -111,6 +114,7 @@ class LauncherPromptTest(unittest.TestCase):
             status, output, errors = self.handoff()
         self.assertEqual(status, 0)
         self.assertIn("Clipboard unavailable", errors)
+        self.assertNotIn("Please run the attached SMoA steps", errors)
         self.assertIn("BEGIN SMOA SETUP PROMPT", output)
         self.assertIn("END SMOA SETUP PROMPT", output)
         self.assertNotIn("copied to the clipboard", errors)

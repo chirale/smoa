@@ -49,7 +49,11 @@ From a current SMoA checkout, run the launcher for your system in an interactive
 3. If SMoA finds another launcher cache or program build under `~/.cache/smoa/` or `~/.local/share/smoa/`, it asks whether to include cleanup **[y/N]**. This includes different builds labeled `0.4`. Press **y** to put cleanup first in the setup prompt, or **n** or **Enter** for setup alone. The launcher leaves all copies in place.
 4. SMoA displays **one prompt** and asks whether to copy it. Press **c** to copy the displayed prompt, or **n** or **Enter** to leave the clipboard unchanged. The inventory stays in the terminal. If clipboard access fails, copy the text between the prompt markers.
 
-Review the local paths and commands, then paste the prompt into a trusted assistant with local filesystem and command access. If you included cleanup, the assistant checks the listed copies and asks for approval before archiving obsolete ones. It preserves profiles, credentials, models and Filegnos. Setup continues in the same conversation even if you decline archiving. You only need to paste the prompt once.
+Review the local paths and commands, then paste the prompt into a trusted assistant with local filesystem and command access. **If the chat turns the prompt into an attachment**, you can add a message in your own language before sending it. The launcher shows this example after copying and keeps it out of the clipboard.
+
+> Please run the attached SMoA steps on this computer and ask for confirmation where indicated.
+
+If you included cleanup, the assistant checks the listed copies and asks for approval before archiving obsolete ones. It preserves profiles, credentials, models and Filegnos. Setup continues in the same conversation even if you decline archiving. You only need to paste the prompt once.
 
 The assistant checks Filegnos again and uses the Python interpreter returned by `filegnos-prepare`. It reuses indexed results and asks before indexing additional application or model directories. On Linux, Windows and Intel Macs it reports candidates, locations and coverage gaps, then stops without writing a Metal profile. **Managed inference requires macOS on Apple Silicon with Metal.** Inference engines, models and OpenCode remain separate installations.
 

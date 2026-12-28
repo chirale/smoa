@@ -57,25 +57,27 @@ def copy_prompt(prompt):
     return True
 
 
-def ask_copy(prompt):
-    """Offer the displayed prompt without consuming piped input."""
+def ask_copy(prompt) -> bool:
+    """Return whether the prompt was copied, without consuming piped input."""
     question = "Do you want to copy the prompt to the clipboard? Press c to copy or n to skip."
     if sys.stdin is None or not sys.stdin.isatty():
         print(question + " (skipped without a terminal)", file=sys.stderr)
-        return
+        return False
     try:
         for _ in range(2):
             print(question + " > ", end="", file=sys.stderr, flush=True)
             choice = input().strip().lower()
             if choice in ("n", ""):
-                return
+                return False
             if choice == "c":
-                print("Prompt copied to the clipboard." if copy_prompt(prompt) else
+                copied = copy_prompt(prompt)
+                print("Prompt copied to the clipboard." if copied else
                       "Clipboard unavailable. Copy the prompt above manually.", file=sys.stderr)
-                return
+                return copied
         print("Skipped clipboard copy.", file=sys.stderr)
     except (EOFError, KeyboardInterrupt, OSError):
         print(file=sys.stderr)
+    return False
 
 
 def choose_cleanup(copies):
@@ -129,7 +131,11 @@ def handoff(target, repo, launcher, *, show_inventory=False, copies=None):
         path_dirs=list(dict.fromkeys(str(absolute(path or ".")) for path in os.get_exec_path())))
     print("Paste this prompt into your preferred assistant with local file and command access.")
     print("--- BEGIN SMOA SETUP PROMPT ---\n" + prompt + "\n--- END SMOA SETUP PROMPT ---", flush=True)
-    ask_copy(prompt)
+    if ask_copy(prompt):
+        print("If the chat turns the prompt into an attachment, you can add a message like this "
+              "in your own language before sending it.\n"
+              '  "Please run the attached SMoA steps on this computer and ask for confirmation where indicated."',
+              file=sys.stderr)
 
 
 def _text(value):

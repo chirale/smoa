@@ -41,10 +41,13 @@ class CleanupPromptTest(unittest.TestCase):
         before, body = text.split("--- BEGIN SMOA SETUP PROMPT ---\n")
         prompt, after = body.split("\n--- END SMOA SETUP PROMPT ---")
         self.assertIn("Press c to copy or n to skip.", after)
+        self.assertNotIn("into an attachment", prompt)
         if answers and answers[-1] == "c":
             copy.assert_called_once_with(prompt)
+            self.assertIn("into an attachment", after)
         else:
             copy.assert_not_called()
+            self.assertNotIn("into an attachment", after)
         return before, prompt
 
     def test_existing_profile_and_identical_code_need_no_cleanup(self):

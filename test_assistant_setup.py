@@ -92,11 +92,21 @@ class AssistantSetupTest(unittest.TestCase):
         with patch("sys.argv", ["smoa.py", "install", "--assistant-setup"]), \
                 redirect_stdout(io.StringIO()), redirect_stderr(io.StringIO()), \
                 patch.object(installer, "install_program", side_effect=AssertionError("Unexpected install")), \
-                patch.object(installer, "check_existing", side_effect=AssertionError("Unexpected install check")), \
                 self.assertRaisesRegex(ValueError, "already exists"):
             smoa.main()
         self.assertEqual(target.read_text(), '{"existing": true}')
         self.fixture.assert_no_history()
+
+    def test_install_conflict_stops_before_scaffold_or_handoff(self):
+        _, command = installer.locations()
+        command.parent.mkdir(parents=True, exist_ok=True)
+        command.write_text("another application")
+        with patch("sys.argv", ["smoa.py", "install", "--assistant-setup"]), \
+                patch.object(discovery, "choose_sources", side_effect=AssertionError), \
+                self.assertRaises(installer.InstallConflict):
+            smoa.main()
+        self.assertFalse(installer.config_path().exists())
+        self.assertEqual(command.read_text(), "another application")
 
     def test_handoff_reuses_only_an_existing_scaffold_without_overwriting(self):
         f = self.fixture

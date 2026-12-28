@@ -1,8 +1,9 @@
 """One assistant handoff, or fresh validation and a terminal technical card."""
 from __future__ import annotations
 
-import os
+import argparse
 import json
+import os
 from pathlib import Path
 import shutil
 import stat
@@ -76,53 +77,77 @@ def ask_copy(prompt) -> bool:
     return False
 
 
-def choose_cleanup(copies):
-    """Choose the prompt content independently of clipboard consent."""
-    if not copies or sys.stdin is None or not sys.stdin.isatty():
-        return ()
-    sys.stdout.flush()
-    print("Found other SMoA versions or builds.", file=sys.stderr)
-    for path in copies:
-        print("  " + _text(path), file=sys.stderr)
-    print("Include cleanup before setup in the assistant prompt? [y/N] > ",
+def check_cli(*, inventory_only, ask=False):
+    """Explain local conflicts outside the assistant prompt. Never change the CLI."""
+    state = installer.inspect_installation()
+    if state.status in {"absent", "current"}:
+        return True
+    print("SMoA CLI: " + _text(state.reason), file=sys.stderr)
+    command = None
+    if state.can_archive and (state.status == "damaged" or (state.status == "legacy" and not inventory_only)):
+        command = installer.uninstall_command()
+        if command and _text(command) != command:
+            command = None
+    if inventory_only:
+        print("Inventory runs from this source and leaves the CLI unchanged.", file=sys.stderr)
+        if command:
+            print(f"Optional CLI recovery preview:\n  {command} --dry-run", file=sys.stderr)
+        return True
+    if state.status == "update":
+        print("Use the install command from this source to update the CLI.", file=sys.stderr)
+        return True
+    if command:
+        print("Preview a reversible uninstall before continuing:\n"
+              f"  {command} --dry-run\n"
+              "To archive the CLI, run the same command without --dry-run, then restart setup. "
+              "Your profile and Filegnos index stay in place.", file=sys.stderr)
+    else:
+        print("Check the installed files manually. Setup leaves them unchanged.", file=sys.stderr)
+    if not ask or sys.stdin is None or not sys.stdin.isatty():
+        return True
+    print("Continue setup from this source and leave the installed CLI unchanged? [y/N] > ",
           end="", file=sys.stderr, flush=True)
     try:
         answer = input().strip().casefold()
-    except (EOFError, OSError):
+    except (EOFError, KeyboardInterrupt, OSError):
         print(file=sys.stderr)
-        return ()
-    return copies if answer in {"y", "yes", "s", "si", "sì"} else ()
+        return False
+    return answer in {"y", "yes", "s", "si", "sì"}
 
 
 def prepare(args):
     """Run after the launcher's opt-in. Continue in the actual client environment."""
+    if not check_cli(inventory_only=not ai_inventory.host()["runtime_supported"], ask=True):
+        print("Setup stopped before Filegnos preparation.", file=sys.stderr)
+        return 0
     state = filegnos_setup.prepare(interactive=True)
     print(f"Filegnos client {'installed' if state['installed'] else 'available'}, "
           f"service {state['service']}.", flush=True)
     if Path(state["python"]) != Path(sys.executable):
         argv = [state["python"], "-B", str(Path(__file__).with_name("smoa.py")), "setup-prompt",
-                "--show-inventory", "--out", str(args.out), "--repo", str(args.repo),
+                "--cli-checked", "--show-inventory", "--out", str(args.out), "--repo", str(args.repo),
                 "--launcher", str(args.launcher)]
         code = subprocess.run(argv).returncode
         if code:
             raise SystemExit(code)
     else:
-        handoff(args.out, args.repo, args.launcher, show_inventory=True)
+        handoff(args.out, args.repo, args.launcher, show_inventory=True, cli_checked=True)
     return 0
 
 
-def handoff(target, repo, launcher, *, show_inventory=False, copies=None):
+def handoff(target, repo, launcher, *, show_inventory=False, cli_checked=False):
     """Display the local inventory separately. Never copy its contents to the clipboard."""
+    inventory_only = not ai_inventory.host()["runtime_supported"]
+    if not cli_checked:
+        check_cli(inventory_only=inventory_only)
     if show_inventory:
         ai_inventory.display(ai_inventory.collect(), limit=20)
     target, repo, launcher = map(absolute, (target, repo, launcher))
-    if copies is None:
-        copies = installer.other_installations()
     prompt = setup_prompt.render(
         source=Path(__file__).resolve().with_name("smoa.py"),
         interpreter=sys.executable, repo=repo, target=target,
-        inventory_only=not ai_inventory.host()["runtime_supported"],
-        cleanup_candidates=choose_cleanup(copies), install_paths=installer.locations(),
+        inventory_only=inventory_only,
+        pending_reinstall=not inventory_only and installer.pending_reinstall(),
         launcher=launcher, working_directory=Path.cwd(),
         path_dirs=list(dict.fromkeys(str(absolute(path or ".")) for path in os.get_exec_path())))
     print("Paste this prompt into your preferred assistant with local file and command access.")
@@ -238,6 +263,7 @@ def add_commands(modes):
     prepare_parser = modes.add_parser("prepare-setup", help="Prepare Filegnos, show indexed AI apps and models, then generate the prompt")
     prompt = modes.add_parser("setup-prompt", help="Print an assistant prompt and offer to copy it, even without Filegnos")
     prompt.add_argument("--show-inventory", action="store_true", help="Display indexed candidates before the prompt")
+    prompt.add_argument("--cli-checked", action="store_true", help=argparse.SUPPRESS)
     for sub in (prepare_parser, prompt):
         sub.add_argument("--out", type=Path, default=Path.home() / ".config/smoa/mac.json")
         sub.add_argument("--repo", type=Path, default=Path.cwd())
@@ -260,7 +286,7 @@ def main(args):
         print(json.dumps(calibration.machine(), ensure_ascii=False))
         return 0
     if args.mode == "setup-prompt":
-        handoff(args.out, args.repo, args.launcher, show_inventory=args.show_inventory)
+        handoff(args.out, args.repo, args.launcher, show_inventory=args.show_inventory, cli_checked=args.cli_checked)
         return 0
     report = report_path(args.report_for) if args.report_for is not None else args.report
     return check(args.config, report=report, quiet=args.quiet, details=args.details,

@@ -837,19 +837,7 @@ def _main():
             raise SystemExit(code)
         return 0
     if args.mode=="install":
-        try:
-            return installer.main(args)
-        except installer.InstallConflict as exc:
-            copies = installer.other_installations()
-            if not copies:
-                raise
-            print(f"SMoA stopped. {exc}", file=sys.stderr)
-            print(diagnostics.format_code(["runtime_failure"]), file=sys.stderr)
-            # Explicit --assistant-setup already presented its prompt before installation.
-            if not assistant:
-                launcher_setup.handoff(installer.config_path(), args.repo or Path.cwd(),
-                                       ROOT / "smoa.py", copies=copies)
-            raise SystemExit(1) from None
+        return installer.main(args)
     if args.mode=="discover":
         return discovery.main(args)
     if args.mode=="decode":
@@ -969,6 +957,8 @@ if __name__=="__main__":
         main()
     except KeyboardInterrupt:
         sys.exit("Run interrupted")
+    except installer.InstallConflict as exc:
+        sys.exit(f"SMoA stopped. {exc}")
     except (OSError,ValueError,RuntimeError,KeyError,TypeError,sp.SubprocessError,http.client.HTTPException) as exc:
         detail = str(exc)
         if not isinstance(exc, (diagnostics.DiagnosticError, diagnostics.DiagnosticRuntimeError)):

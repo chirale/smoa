@@ -74,10 +74,14 @@ prompt; unknown diagnostic versions or flags are rejected.
 
 Run the [launcher for your system](../README.md#guided-installation) with
 no arguments. **No** or **Enter** exits before any changes. **Yes** prepares
-Python and SMoA, installs Filegnos if needed and connects to the local service,
+Python and SMoA, then checks the installed CLI. If the launcher reports a
+mismatch, follow the [update and recovery guide](../README.md#update-uninstall-or-restore-the-cli).
+The launcher leaves the installed command and its files in place.
+
+The next step installs Filegnos if needed and connects to the local service,
 starting it if necessary. The launcher shows indexed AI applications and models
-in the terminal and copies only the prompt when a clipboard is available.
-It does not scan new directories, ask for credentials or start inference.
+in the terminal and offers to copy only the prompt. It does not scan new
+directories, ask for credentials or start inference.
 
 Paste the prompt into an assistant with filesystem and terminal tools. The
 assistant checks preparation and uses the existing index. If the inventory
@@ -150,13 +154,14 @@ backs up the current configuration and report using the next available `.bck`
 names before replacing them; it can repair malformed or incomplete files as well
 as update a completed configuration. Without a replacement flag, occupied targets
 are refused. The legacy `--replace-scaffold` flag remains limited to a verified
-awaiting-agent scaffold pair. Failed publication must be resolved rather than
-bypassed with an overwriting copy. If the assistant archived the old CLI and
-its program together, it asks separately before reinstalling the current
-build after publication. The final reply contains only the exact command
-`serve --config CONFIG`, with absolute interpreter,
-source and configuration paths. It never starts inference itself or ends with an
-authentication questionnaire.
+awaiting-agent scaffold pair. Resolve any publication failure before continuing.
+
+If the CLI is absent after a manual uninstall and the prompt includes
+`reinstall_argv`, the assistant asks for separate approval after publication.
+A fresh install rechecks the published profile and report and requires vacant
+paths. The final reply contains only the exact command `serve --config CONFIG`,
+with absolute interpreter, source and configuration paths. The assistant
+never starts inference itself or ends with an authentication questionnaire.
 
 History permission is separate. The assistant must request missing project
 checks, ambiguous model/route choices or inaccessible facts, and must not install

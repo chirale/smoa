@@ -16,19 +16,17 @@ SMoA checkout. Press Enter or answer no to stop before preparation.
 | Linux | `sh ./install_prompt.sh` | Report indexed applications, models and coverage. |
 | macOS | `zsh ./install_prompt.zsh` | Prepare a validated configuration on native Apple Silicon. On other Macs, report inventory only. |
 
-After you accept, the launcher uses Python 3.11 or later and prepares
-Filegnos. It displays up to 20 applications and 20 models locally. If
-it detects another SMoA build or launcher cache, it asks whether to include
-cleanup **[y/N]**. Press **y** to include cleanup before setup, or **n**
-or **Enter** for setup alone.
+After you accept, the launcher uses Python 3.11 or later to check the
+installed SMoA CLI before preparing Filegnos. Follow the
+[CLI recovery instructions](../README.md#update-uninstall-or-restore-the-cli)
+for an installation mismatch. SMoA's `uninstall.sh` leaves the Filegnos
+environment, running service, sockets and shared index in place.
 
-The launcher displays one prompt and asks whether to copy it. Press **c**
+The launcher displays up to 20 applications and 20 models locally, then
+shows one prompt and asks whether to copy it. Press **c**
 to copy just the prompt. Press **n** or **Enter** to leave the clipboard
 unchanged. Review the paths and commands, then paste the prompt into a
-trusted assistant with local filesystem and command access. If you chose
-cleanup, the assistant checks old copies and asks before archiving them.
-It preserves the Filegnos environment and index, then continues with setup
-in the same conversation even if you skip archiving.
+trusted assistant with local filesystem and command access.
 
 The assistant checks preparation again and uses the returned interpreter.
 On Apple Silicon, it also inspects the project and OpenCode routes, backs
@@ -73,7 +71,7 @@ python3 -B smoa.py inventory --json
 - `prepare-setup` combines preparation, the local preview and prompt
   generation. Use `setup-prompt` alone to generate instructions even
   without Filegnos. Adding `--show-inventory` requires a working service.
-  Both commands skip cleanup and clipboard access with noninteractive input.
+  Both commands leave the clipboard unchanged with noninteractive input.
 
 ## Recover an incompatible installation
 

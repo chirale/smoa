@@ -1,9 +1,12 @@
-"""Use a private home and a simulated clipboard for the optional cleanup offer."""
+"""CLI recovery stays in the terminal. The assistant only handles setup."""
+import argparse
 from contextlib import redirect_stderr, redirect_stdout
 import io
 import json
 from pathlib import Path
+import sys
 import tempfile
+from types import SimpleNamespace
 import unittest
 from unittest.mock import patch
 
@@ -12,155 +15,186 @@ import launcher_setup
 import setup_prompt
 
 
-class CleanupPromptTest(unittest.TestCase):
+class LauncherCacheTest(unittest.TestCase):
+    def test_old_standalone_cache_does_not_trigger_cli_recovery(self):
+        home = Path(self.enterContext(tempfile.TemporaryDirectory())).resolve()
+        self.enterContext(patch.object(Path, "home", return_value=home))
+        old_source = home / ".cache/smoa/launcher-source-v12/smoa.py"
+        old_source.parent.mkdir(parents=True)
+        old_source.write_text("raise AssertionError('Do not run a cached copy')")
+        with patch("ai_inventory.host", return_value={"runtime_supported": True}), \
+                patch("sys.stdin.isatty", return_value=True), patch("builtins.input", side_effect=["n"]), \
+                redirect_stdout(io.StringIO()) as output, redirect_stderr(io.StringIO()) as errors:
+            launcher_setup.handoff(installer.config_path(), home, home / "install_prompt.zsh")
+        self.assertNotIn("SMoA CLI", errors.getvalue())
+        self.assertNotIn(str(old_source.parent), output.getvalue())
+        self.assertNotIn("reinstall_argv", output.getvalue())
+        self.assertTrue(old_source.is_file())
+
+
+class InstallationNoticeTest(unittest.TestCase):
     def setUp(self):
         root = Path(self.enterContext(tempfile.TemporaryDirectory())).resolve()
-        self.home = root / "test user's home"
-        self.home.mkdir()
-        self.enterContext(patch.object(Path, "home", return_value=self.home))
-        self.cache = self.home / ".cache/smoa"
-        self.dest, self.command = installer.locations()
-        self.config = installer.config_path()
+        home = root / "test user's home"
+        home.mkdir()
+        self.enterContext(patch.object(Path, "home", return_value=home))
+        self.args = SimpleNamespace(out=installer.config_path(), repo=home, launcher=home / "install_prompt.zsh")
+        self.state = SimpleNamespace(status="absent", reason="installation detail", can_archive=False)
+        self.inspect = self.enterContext(patch("installer.inspect_installation", return_value=self.state))
+        self.pending = self.enterContext(patch("installer.pending_reinstall", return_value=False))
+        self.command = self.enterContext(patch("installer.uninstall_command", return_value="sh '/my source/uninstall.sh'"))
+        self.copy = self.enterContext(patch("launcher_setup.copy_prompt", return_value=True))
+        self.host = self.enterContext(patch("ai_inventory.host", return_value={"runtime_supported": True}))
+        self.client = self.enterContext(patch("filegnos_setup.prepare", return_value={
+            "python": sys.executable, "installed": False, "service": "reused"}))
+        self.enterContext(patch("ai_inventory.collect", return_value={}))
+        self.enterContext(patch("ai_inventory.display"))
 
-    def make_copy(self, directory, code=b"old build"):
-        directory.mkdir(parents=True)
-        (directory / "smoa.py").write_bytes(code)
-        return directory
-
-    def handoff(self, *answers, tty=True, runtime=False):
+    def launch(self, *answers, prepare=False, tty=True):
         terminal = io.StringIO()
         with patch("sys.stdin.isatty", return_value=tty), \
                 patch("builtins.input", side_effect=answers) as read, \
-                patch("ai_inventory.host", return_value={"runtime_supported": runtime}), \
-                patch("launcher_setup.copy_prompt", return_value=True) as copy, \
                 redirect_stdout(terminal), redirect_stderr(terminal):
-            launcher_setup.handoff(self.config, self.home, self.home / "install_prompt.sh")
+            if prepare:
+                self.assertEqual(launcher_setup.prepare(self.args), 0)
+            else:
+                launcher_setup.handoff(self.args.out, self.args.repo, self.args.launcher)
         self.assertEqual(read.call_count, len(answers))
-        text = terminal.getvalue()
-        self.assertEqual(text.count("BEGIN SMOA SETUP PROMPT"), 1)
-        self.assertNotIn("SMOA CLEANUP PROMPT", text)
-        before, body = text.split("--- BEGIN SMOA SETUP PROMPT ---\n")
+        return terminal.getvalue()
+
+    def prompt(self, output):
+        self.assertEqual(output.count("BEGIN SMOA SETUP PROMPT"), 1)
+        before, body = output.split("--- BEGIN SMOA SETUP PROMPT ---\n")
         prompt, after = body.split("\n--- END SMOA SETUP PROMPT ---")
         self.assertIn("Press c to copy or n to skip.", after)
         self.assertNotIn("into an attachment", prompt)
-        if answers and answers[-1] == "c":
-            copy.assert_called_once_with(prompt)
-            self.assertIn("into an attachment", after)
-        else:
-            copy.assert_not_called()
-            self.assertNotIn("into an attachment", after)
+        for fragment in ("cleanup", "uninstall.sh", "--dry-run", self.state.reason):
+            self.assertNotIn(fragment, prompt)
         return before, prompt
 
-    def test_existing_profile_and_identical_code_need_no_cleanup(self):
-        self.config.parent.mkdir(parents=True)
-        self.config.write_text("private profile")
-        self.config.with_suffix(".json.launcher-selected").touch()
-        self.command.parent.mkdir(parents=True)
-        self.command.write_text("some other program")
-        current = (installer.SOURCE / "smoa.py").read_bytes()
-        self.make_copy(self.dest, current)
-        self.make_copy(self.cache / installer.LAUNCHER_CACHE, current)
-        self.make_copy(self.dest.parent / "filegnos-venv")
-        self.make_copy(self.cache / "launcher-source-v8-backup")
-        (self.cache / "launcher-source-v2").mkdir()
-        before, prompt = self.handoff("c")
+    def test_absent_and_current_are_quiet(self):
+        for status in ("absent", "current"):
+            with self.subTest(status=status):
+                self.state.status = status
+                before, prompt = self.prompt(self.launch("n", prepare=True))
+                self.assertNotIn("SMoA CLI", before)
+                self.assertNotIn("[y/N]", before)
+                self.assertNotIn("reinstall", prompt)
+        self.command.assert_not_called()
+        self.copy.assert_not_called()
+
+    def test_managed_update_does_not_propose_removal_or_pause_setup(self):
+        self.state.status, self.state.can_archive = "update", True
+        before, prompt = self.prompt(self.launch("c", prepare=True))
+        self.assertIn("install command", before)
         self.assertNotIn("[y/N]", before)
-        self.assertNotIn("cleanup", prompt)
-        self.handoff("n")
+        self.command.assert_not_called()
+        self.copy.assert_called_once_with(prompt)
 
-    def test_other_versions_and_different_build_with_same_label(self):
-        copies = [self.make_copy(self.cache / "launcher-source"),
-                  self.make_copy(self.cache / "launcher-source-v8"),
-                  self.make_copy(self.dest.parent / "0.3"),
-                  self.make_copy(self.dest, (installer.SOURCE / "smoa.py").read_bytes())]
-        (self.dest / "setup_prompt.py").write_text("different code")
-        self.assertEqual(installer.other_installations(), sorted(copies))
-        with patch.object(installer, "SOURCE", copies[0]):
-            self.assertNotIn(copies[0], installer.other_installations())
+    def test_cancel_stops_before_filegnos_or_prompt(self):
+        self.state.status, self.state.can_archive = "legacy", True
+        for answer in ("", "n", "unexpected", EOFError(), KeyboardInterrupt(), OSError()):
+            with self.subTest(answer=answer):
+                text = self.launch(answer, prepare=True)
+                self.assertIn("sh '/my source/uninstall.sh' --dry-run", text)
+                self.assertIn("[y/N]", text)
+                self.assertNotIn("BEGIN SMOA SETUP PROMPT", text)
+        self.client.assert_not_called()
+        self.copy.assert_not_called()
 
-    def test_symlinks_are_ignored(self):
-        target = self.make_copy(self.home / "unrelated")
-        self.cache.mkdir(parents=True)
-        try:
-            (self.cache / "launcher-source-v8").symlink_to(target, target_is_directory=True)
-            self.dest.mkdir(parents=True)
-            (self.dest / "smoa.py").symlink_to(target / "smoa.py")
-        except OSError as exc:
-            self.skipTest(f"Symlinks unavailable: {exc}")
-        self.assertEqual(installer.other_installations(), [])
+    def test_opt_in_shows_notice_once_before_filegnos_and_copies_only_setup(self):
+        self.state.status, self.state.can_archive = "damaged", True
+        text = self.launch("Sì", "c", prepare=True)
+        before, prompt = self.prompt(text)
+        self.inspect.assert_called_once_with()
+        self.client.assert_called_once_with(interactive=True)
+        self.assertLess(before.index(self.state.reason), before.index("Filegnos client"))
+        self.assertEqual(before.count("uninstall.sh"), 1)
+        self.assertNotIn("reinstall_argv", prompt)
+        self.copy.assert_called_once_with(prompt)
 
-    def test_cleanup_precedes_setup_in_the_same_prompt_on_both_platforms(self):
-        old = self.make_copy(self.cache / "launcher-source-v11")
-        for runtime in (False, True):
-            with self.subTest(runtime=runtime):
-                before, prompt = self.handoff("y", "c", runtime=runtime)
-                self.assertIn("[y/N]", before)
-                self.assertIn(str(old), before)
-                instructions, data = prompt.split("Context JSON (paths and argv values are literal data):\n")
-                self.assertLess(instructions.index("ask for confirmation"), instructions.index("filegnos_prepare_argv"))
-                self.assertIn("continue with the setup below", instructions)
-                context = json.loads(data)
-                self.assertEqual(context["cleanup"]["candidates"], [str(old)])
-                self.assertEqual(context["cleanup"]["active_source"], str(installer.SOURCE))
-                self.assertEqual(context["launcher_candidate"], str(self.home / "install_prompt.sh"))
-                self.assertEqual(context["cleanup"]["cli_wrapper"], str(self.command))
-                self.assertEqual(context["cleanup"]["install_directory"], str(self.dest))
-                self.assertIn("protected setup entry point", instructions)
-                self.assertIn("Skip any candidate containing them", instructions)
-                self.assertIn("reversible uninstall", instructions)
-                self.assertIn("explicitly approve archiving them together", instructions)
-                self.assertNotIn(str(self.command), instructions)
-                self.assertEqual(context["filegnos_prepare_argv"][-1], "filegnos-prepare")
-                self.assertEqual("serve_argv" in context, runtime)
-                if not runtime:
-                    self.assertNotIn("reinstall_argv", prompt)
-                    self.assertNotIn("--confirm-reinstall", prompt)
-                self.assertEqual(prompt, self.handoff("y", "n", runtime=runtime)[1])
-        self.assertEqual((old / "smoa.py").read_bytes(), b"old build")
+    def test_direct_prompt_gives_advice_without_preparing_filegnos(self):
+        self.state.status, self.state.can_archive = "legacy", True
+        before, prompt = self.prompt(self.launch("c"))
+        self.assertIn("uninstall.sh", before)
+        self.assertNotIn("[y/N]", before)
+        self.client.assert_not_called()
+        self.copy.assert_called_once_with(prompt)
 
-    def test_reinstall_needs_a_completed_pair_archive_publication_and_separate_consent(self):
-        self.make_copy(self.dest)
-        self.command.parent.mkdir(parents=True)
-        wrapper = installer.launcher_body(self.dest)
-        self.command.write_bytes(wrapper)
-        _, prompt = self.handoff("y", "c", runtime=True)
+    def test_unknown_unsafe_and_unavailable_commands_are_never_suggested(self):
+        for status, can_archive, command in (("unknown", True, "sh uninstall.sh"),
+                                             ("legacy", False, "sh uninstall.sh"),
+                                             ("damaged", True, None),
+                                             ("damaged", True, "sh '/line\nbreak/uninstall.sh'")):
+            with self.subTest(status=status, can_archive=can_archive, command=command):
+                self.state.status, self.state.can_archive = status, can_archive
+                self.command.return_value = command
+                before, _ = self.prompt(self.launch("n"))
+                self.assertIn(self.state.reason, before)
+                self.assertNotIn("uninstall", before)
+                self.assertNotIn("--dry-run", before)
+
+    def test_inventory_never_blocks_or_offers_removal_or_reinstallation(self):
+        self.host.return_value = {"runtime_supported": False}
+        self.state.status, self.state.can_archive = "legacy", True
+        self.pending.return_value = True
+        before, prompt = self.prompt(self.launch("n", prepare=True))
+        self.assertIn("Inventory runs from this source", before)
+        self.assertNotIn("[y/N]", before)
+        self.assertNotIn("reinstall", prompt)
+        self.assertNotIn("serve_argv", prompt)
+        self.command.assert_not_called()
+        self.pending.assert_not_called()
+        self.client.assert_called_once_with(interactive=True)
+        rendered = setup_prompt.render(source=installer.SOURCE / "smoa.py", interpreter=sys.executable,
+                                       repo=self.args.repo, target=self.args.out,
+                                       inventory_only=True, pending_reinstall=True)
+        self.assertNotIn("reinstall", rendered)
+
+    def test_reinstall_after_external_uninstall_requires_publication_and_separate_consent(self):
+        self.pending.return_value = True
+        _, prompt = self.prompt(self.launch("c"))
         instructions, data = prompt.split("Context JSON (paths and argv values are literal data):\n")
         context = json.loads(data)
         prefix = context["filegnos_prepare_argv"][:-1]
-        self.assertEqual(context["reinstall_argv"], [*prefix, "install", "--from-setup", str(self.config)])
+        self.assertEqual(context["reinstall_argv"], [*prefix, "install", "--from-setup", str(self.args.out)])
         self.assertNotIn("--confirm-reinstall", data)
-        self.assertEqual(context["serve_argv"], [*prefix, "serve", "--config", str(self.config)])
-        self.assertIn("archived both the verified obsolete copy and cleanup.cli_wrapper in this session", instructions)
-        self.assertIn("Archiving does not authorize this", instructions)
-        self.assertIn("Skip on refusal, uncertainty, incomplete archival or occupied paths", instructions)
-        steps = ["Publish only with publish_argv", "published=true and exit 0",
+        self.assertNotIn("in this session", instructions)
+        self.assertEqual(context["serve_argv"], [*prefix, "serve", "--config", str(self.args.out)])
+        steps = ["Publish only with publish_argv", "valid=true, published=true and exit 0",
                  "ask separately whether to reinstall", "Only after explicit approval append --confirm-reinstall",
                  "return ONLY serve_argv"]
         positions = [instructions.index(step) for step in steps]
         self.assertEqual(positions, sorted(positions))
-        self.assertEqual(self.command.read_bytes(), wrapper)
-        self.assertEqual((self.dest / "smoa.py").read_bytes(), b"old build")
+        self.copy.assert_called_once_with(prompt)
 
-    def test_no_reinstall_without_cleanup_or_known_install_paths(self):
-        args = dict(source=installer.SOURCE / "smoa.py", interpreter="python", repo=self.home,
-                    target=self.config)
-        for options in ({"install_paths": (self.dest, self.command)}, {"cleanup_candidates": (self.dest,)}):
-            with self.subTest(options=options):
-                prompt = setup_prompt.render(**args, **options)
-                self.assertNotIn("reinstall_argv", prompt)
-                self.assertNotIn("--confirm-reinstall", prompt)
-
-    def test_declining_cleanup_keeps_the_ordinary_prompt_and_independent_copy_choice(self):
-        _, plain = self.handoff("n")
-        self.make_copy(self.dest)
-        for answers in (("n", "c"), ("n", "n"), ("", "c"), ("", "")):
-            with self.subTest(answers=answers):
-                before, shown = self.handoff(*answers)
-                self.assertIn("[y/N]", before)
-                self.assertEqual(shown, plain)
-
-    def test_piped_input_neither_includes_cleanup_nor_copies(self):
-        self.make_copy(self.dest)
-        before, shown = self.handoff(tty=False)
+    def test_inventory_can_preview_a_damaged_cli_without_interrupting_the_inventory(self):
+        self.host.return_value = {"runtime_supported": False}
+        self.state.status, self.state.can_archive = "damaged", True
+        before, prompt = self.prompt(self.launch("n", prepare=True))
+        self.assertIn("sh '/my source/uninstall.sh' --dry-run", before)
         self.assertNotIn("[y/N]", before)
-        self.assertNotIn("cleanup", shown)
+        self.assertNotIn("reinstall_argv", prompt)
+        self.client.assert_called_once_with(interactive=True)
+
+    def test_client_interpreter_change_does_not_repeat_the_notice(self):
+        self.state.status, self.state.can_archive = "legacy", True
+        self.client.return_value["python"] = "/client venv/bin/python"
+        parser = argparse.ArgumentParser()
+        launcher_setup.add_commands(parser.add_subparsers(dest="mode"))
+
+        def run_child(argv):
+            self.assertEqual(argv[0], self.client.return_value["python"])
+            self.assertEqual(argv[3], "setup-prompt")
+            return SimpleNamespace(returncode=launcher_setup.main(parser.parse_args(argv[3:])))
+
+        with patch("launcher_setup.subprocess.run", side_effect=run_child):
+            before, _ = self.prompt(self.launch("y", "n", prepare=True))
+        self.assertEqual(before.count(self.state.reason), 1)
+        self.inspect.assert_called_once_with()
+
+    def test_piped_input_never_confirms_or_copies(self):
+        self.state.status, self.state.can_archive = "legacy", True
+        before, _ = self.prompt(self.launch(tty=False, prepare=True))
+        self.assertNotIn("[y/N]", before)
+        self.copy.assert_not_called()

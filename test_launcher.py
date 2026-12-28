@@ -151,7 +151,7 @@ class ShellLauncherTest(unittest.TestCase):
         self.assert_handoff(self.launch())
 
     def test_standalone_clones_once_and_preserves_earlier_versions(self):
-        old = self.cache.with_name("launcher-source-v11") / "user-file"
+        old = self.cache.with_name("launcher-source-v12") / "user-file"
         old.parent.mkdir(parents=True)
         old.write_text("unchanged")
         self.source.rename(self.home / "fixture")

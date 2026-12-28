@@ -6,24 +6,17 @@ inventory local and share only the findings needed for the user's choices.
 
 ## Start with the existing Filegnos index
 
-The Linux and macOS launchers ask permission before preparing
-Filegnos. They display up to 20 applications and 20 models in the terminal.
-If another SMoA build or launcher cache is detected, **y** includes cleanup
-before setup and **n** or **Enter** skips cleanup. SMoA then displays one
-prompt and asks whether to copy it. Only **c** copies the displayed text.
-Pressing **n** or **Enter**, or using noninteractive input, leaves the
-clipboard unchanged. The same choices apply to `setup-prompt` and the
-setup prompt offered after an `install` conflict. A plain `setup-prompt`
-also works before Filegnos is installed.
+The Linux and macOS launchers ask permission, check the installed SMoA
+CLI and then prepare Filegnos. They display up to 20 applications and 20
+models in the terminal. Only **c** copies the setup prompt. Pressing **n**
+or **Enter**, or using noninteractive input, leaves the clipboard unchanged.
+The same copy choices apply to `setup-prompt`, which also works before
+Filegnos is installed.
 
-If cleanup is included, keep the setup entry point (`launcher_candidate`)
-and active source in place. The installed command (`cleanup.cli_wrapper`)
-is a separate script. Verify its target without executing it. Moving a
-verified obsolete program and its wrapper together to a private backup
-uninstalls that CLI. Get explicit approval for both paths first. Preserve
-the pair if either is uncertain. Continue in the same conversation even
-when the user declines. Filegnos recovery is a separate terminal operation.
-Never move its files as part of SMoA cleanup.
+The user handles [CLI recovery](../README.md#update-uninstall-or-restore-the-cli)
+in the terminal. Never run `uninstall.sh` for the user or move installed
+files, launcher caches or backups. Filegnos recovery is independent and
+requires its own terminal confirmation.
 
 Run `filegnos_prepare_argv` once as directed by the prompt. Its JSON result
 gives the absolute `python` to use as the first argument of every subsequent
@@ -245,14 +238,15 @@ assistant's own model service running during setup. Resolve missing facts in
 that same assistant and write the validated configuration there. Do not end with
 a setup questionnaire.
 
-Only if you archived both the verified old program and its CLI wrapper in
-this session and publication succeeded, ask the user separately about a
-fresh installation. After explicit approval, append `--confirm-reinstall`
-to `reinstall_argv` and use the prepared interpreter. The installer checks
-the selected profile and its sibling report even for a custom target.
-Declining, a conflict or a failed reinstall leaves the profile and old
-backup intact. Report any failure before the final command. Never run the
-old program or overwrite a conflicting path.
+If the CLI is absent after a manual uninstall, a later setup prompt can
+include `reinstall_argv`. Only when this argument list is present and
+`publish_argv` returned `valid=true`, `published=true` and exit 0, ask
+separately about reinstalling the CLI. After explicit approval, append
+`--confirm-reinstall` and run the supplied command once with the prepared
+interpreter. The installer rechecks the selected profile and its sibling
+report, including custom targets. On refusal or failure, preserve the
+published profile and backup. Report any failure before the final command.
+Never run archived code or overwrite a conflicting path.
 
 After publication and any optional reinstall, return only the exact
 `serve_argv` command with safe POSIX quoting. `serve` reads the saved `mac.json`,

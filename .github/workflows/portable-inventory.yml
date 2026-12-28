@@ -44,3 +44,4 @@ jobs:
         run: >-
           python -B -m unittest -v test_filegnos_bootstrap test_filegnos_recovery test_engine_inventory
           test_launcher test_cleanup_prompt test_portable_inventory
+          test_install test_install_state test_uninstall test_setup_tools

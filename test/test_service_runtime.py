@@ -1,4 +1,4 @@
-"""Stop a configured server and its descendants on Ctrl+C."""
+"""Choose a configured service before launch and stop its descendants on Ctrl+C."""
 import argparse
 import io
 import json
@@ -16,6 +16,31 @@ import service_runtime
 
 
 class ServiceRuntimeTest(unittest.TestCase):
+    def test_bare_serve_asks_even_for_one_omlx_profile(self):
+        cfg = {"profiles": {"local": {"engine": "omlx", "model": "Inkling"}}}
+        with patch("sys.stderr", io.StringIO()) as menu, patch("sys.stdin", io.StringIO("1\n")):
+            name, _ = service_runtime.select_profile(cfg, None, interactive=True)
+        self.assertEqual(name, "local")
+        self.assertIn("1) local (omlx, Inkling)", menu.getvalue())
+
+    def test_enter_and_eof_cancel_before_launch_checks(self):
+        config = Path(self.enterContext(tempfile.TemporaryDirectory())) / "mac.json"
+        config.write_text(json.dumps({"profiles": {"local": {"engine": "omlx", "model": "Inkling"}}}))
+        args = argparse.Namespace(service=None, config=config)
+        for answer in ("\n", ""):
+            with self.subTest(answer=answer), patch("sys.stdin", io.StringIO(answer)) as stdin, \
+                    patch("sys.stderr", io.StringIO()) as menu:
+                stdin.isatty = menu.isatty = lambda: True
+                self.assertEqual(service_runtime.main(args, runtime=None), 0)
+                self.assertIn("cancelled", menu.getvalue())
+
+    def test_explicit_and_unattended_single_matches_skip_selection(self):
+        cfg = {"profiles": {"local": {"engine": "omlx", "model": "Inkling"}}}
+        with patch("builtins.input", side_effect=AssertionError("Unexpected selection")):
+            for requested, interactive in (("omlx", True), ("local", True), (None, False)):
+                name, _ = service_runtime.select_profile(cfg, requested, interactive=interactive)
+                self.assertEqual(name, "local")
+
     @unittest.skipUnless(os.name == "posix", "Requires POSIX process groups")
     def test_real_child_and_grandchild_are_stopped_on_interrupt(self):
         import smoa

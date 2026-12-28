@@ -19,9 +19,14 @@ import setup_validation
 _ENGINES = {"unsloth", "omlx", "dwarfstar"}
 
 
+class _SelectionCancelled(ValueError):
+    """The operator left the menu without choosing a service."""
+
+
 def add_command(modes):
     parser = modes.add_parser("serve", help="Run a configured server in this terminal; Ctrl+C stops its process group")
-    parser.add_argument("service", nargs="?", help="unsloth, omlx, ds/dwarfstar, splash through oMLX, or a profile name")
+    parser.add_argument("service", nargs="?", help="unsloth, omlx, ds/dwarfstar, splash through oMLX, or a profile name. "
+                        "Omit to choose a saved profile in the terminal.")
     parser.add_argument("--config", type=Path, default=installer.config_path(), help="Saved mac.json configuration")
 
 
@@ -76,27 +81,35 @@ def select_profile(cfg, requested, *, interactive):
         usable = {name: p for name, p in usable.items() if p["engine"] == engine}
     if not usable:
         raise ValueError("No matching configured service in mac.json; finish setup for this engine first")
-    if len(usable) == 1:
+    if len(usable) == 1 and (requested is not None or not interactive):
         name = next(iter(usable))
         return name, copy.deepcopy(usable[name])
     if not interactive:
         raise ValueError("Several configured profiles match; pass the exact profile name to 'smoa serve'")
     names = sorted(usable)
-    print("Choose the configured service/model to start:")
+    print("Choose the configured service/model to start:", file=sys.stderr)
     for index, name in enumerate(names, 1):
         profile = usable[name]
         model = profile.get("model")
-        print(f"  {index}) {name} ({profile['engine']}, {model if _text(model) else 'model unresolved'})")
+        print(f"  {index}) {name} ({profile['engine']}, {model if _text(model) else 'model unresolved'})",
+              file=sys.stderr)
+    if len(names) == 1:
+        print("Only one profile is configured. For other models, run 'smoa prepare-setup' with a new --out path.",
+              file=sys.stderr)
+    print("Number or profile name (Enter cancels) > ", end="", file=sys.stderr, flush=True)
     try:
-        answer = input("Number or profile name (Enter cancels) > ").strip()
+        answer = input().strip()
     except EOFError:
+        print(file=sys.stderr)
         answer = ""
+    if not answer:
+        raise _SelectionCancelled("Service selection cancelled. No server was started.")
     if answer in usable:
         selected = answer
     elif answer.isascii() and answer.isdecimal() and 1 <= int(answer) <= len(names):
         selected = names[int(answer) - 1]
     else:
-        raise ValueError("Service selection cancelled or invalid; no server was started")
+        raise ValueError("Invalid service selection. No server was started.")
     return selected, copy.deepcopy(usable[selected])
 
 
@@ -194,7 +207,11 @@ def main(args, runtime):
     except (OSError, ValueError, TypeError, RecursionError):
         raise ValueError("Cannot read the saved mac.json configuration; complete setup first") from None
     interactive = sys.stdin.isatty() and sys.stderr.isatty()
-    alias, selected = select_profile(cfg, args.service, interactive=interactive)
+    try:
+        alias, selected = select_profile(cfg, args.service, interactive=interactive)
+    except _SelectionCancelled as exc:
+        print(exc, file=sys.stderr)
+        return 0
     original = copy.deepcopy(selected)
     validate_profile(selected)
     metal.require_host()

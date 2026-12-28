@@ -106,8 +106,13 @@ When setup succeeds, run the printed `serve --config CONFIG` command to
 start a server. An incomplete profile returns status 1. The inventory and
 any installed CLI remain available for diagnosis.
 
-`serve [ENGINE_OR_PROFILE]` loads the saved configuration and asks only for an
-ambiguous service selection or missing/rejected credentials. A successful new
+`serve` in a terminal lists the saved profiles and asks you to choose one,
+even when only one is configured. Press Enter to cancel. If you see only
+oMLX, check the selected configuration and use `--config` to choose another.
+An explicit engine or profile skips the menu when it has a single match.
+Without a terminal, SMoA requires exactly one match.
+
+SMoA prompts for missing or rejected credentials as needed. A successful new
 authentication choice updates only references in the configuration, with a
 numbered backup; personal keys stay in Keychain. A launched server runs in the
 foreground with its PID displayed. Ctrl+C or SIGTERM stops its owned process

@@ -37,8 +37,11 @@ Use the prompt's `inventory_argv`. Check `filegnos.checkpoint_count`,
 been indexed yet. Partial coverage can still yield useful results. If the
 index changed during the query, retry after the update finishes.
 
-If coverage is missing, ask which application or model directories the
-user wants indexed. For each approved absolute path, run
+For inventory-only setup, ask which missing locations the user wants indexed.
+For Apple Silicon configuration, first identify the profiles to include as
+described below. Request a scan only where missing coverage blocks a needed
+directory. Propose the smallest relevant directory, such as the specific
+model folder inside a collection. For each approved absolute path, run
 `[python, "-B", "-P", "-m", "filegnos", "scan", path, "--enrich", "0"]` using
 the returned interpreter. Preserve exclusions. For a service using a
 custom database, include `"--db", database_path` before `"scan"`. Never
@@ -124,31 +127,67 @@ weights are absent. Exit `1` means setup issues; exit `2` means an export error.
 
 ## Choosing engines and models
 
-Start with an unscoped inventory. Read `engines` for current indexed files,
+Use the initial unscoped inventory. Read `engines` for current indexed files,
 their roles and availability. Existing executable bindings and PATH resolution
-take precedence. A single eligible indexed candidate can fill a missing
+take precedence. Prefer `~/.opencode/bin/opencode` and the DwarfStar server
+`ds4-server` when available. A single eligible indexed candidate can fill a missing
 binding. For multiple candidates, inspect `binary_candidates` and resolve the
 choice before supplying `--bin`. Skip models marked `selectable=false` or
 `complete=false`, including manifest-linked Ollama store entries.
 
+Build a proposal from supported engines, complete weights and exact local
+OpenCode routes. One usable profile is enough. An inventory can list all four
+examples from `mac.example.json`. Example entries and `CHANGE_` placeholders
+alone do not establish user intent. Leave unused examples out of the private
+template without asking about each one. Preserve explicit selections and
+previously verified bindings, even in a partially broken draft. If one needs
+repair, resolve it or obtain explicit approval to omit it.
+
+Resolve what you can locally. If input is still needed, make one short
+request in the user's language covering only the remaining ambiguities and
+required permissions. Name the exact path and action for each permission.
+Approval of a profile does not authorize a scan, mount or history access.
+Proceed without reconfirming established choices.
+
+For example, if `U_MG15` and `D_Q4` are unused examples with missing routes,
+leave them out. For a known `D_M5N` GGUF, a focused follow-up can use
+`inventory_argv` with `--select D_M5N=PATH` and no forced route. If it reports
+`pair_unconfirmed`, check for a verified binding to that exact variant.
+Ask about the GGUF and route together only if the link remains uncertain.
+For `X_I2M`, check for a working oMLX CLI and coverage of the Inkling folder
+before requesting a mount or scan.
+
 For focused discovery, pass known directories with `--models PATH`, executable
 paths with `--bin SERVICE=PATH`, and OpenCode configuration paths with
 `--opencode-config PATH`. Bind choices using `--select PROFILE=WEIGHTS` and
-`--route PROFILE=PROVIDER/MODEL`. Supply a documented project verification
-command with `--check COMMAND`. Each check is parsed into arguments, without
-a shell; do not use pipes or redirects. Read `discover --help` only when an option
-is unclear. Read other documentation only for a specific unresolved issue.
+`--route PROFILE=PROVIDER/MODEL`. Explicit bindings can force a pairing,
+so verify the association first. For a known single GGUF, pass its exact
+file path to `--select`. SMoA can check that file directly even with an empty
+index. Adding its parent with `--models` would require directory coverage.
 Supplying `--models` or `--select` switches model discovery to scoped
 checks. Missing, stale, excluded or incomplete coverage of a requested
 model directory can block that step. Gaps in unrelated default locations
 remain warnings. Report the affected directories and follow the approved
 refresh procedure above.
 
+Reuse verified checks for the same Git project or look up its documented
+command in project instructions or CI. Pass each as a separate `--check COMMAND`
+without asking again or running it. Discovery replaces the template's checks.
+If neither source supplies a check, `checks_configured=true` in the initial
+inventory means discovery detected a default. When applicable, omit `--check`
+to keep that default.
+Commands are parsed as argument lists without a shell. Avoid pipes and
+redirects. The example pytest command alone is insufficient evidence.
+If no project check can be established, ask for the exact command in the
+same request. Publication requires a real check. Read `discover --help` only
+when an option is unclear.
+
 Before describing an engine as missing, read `binary_candidates`,
 `executable_search_truncated`, `executable_search` and `omitted` in the summary.
-An engine flag such as `dwarfstar_missing` means no executable was selected; it alone does
-not prove that the engine is absent. Describe existing candidates as **candidate
-found, needs confirmation**. If no candidate is visible and the search or summary
+An engine flag such as `dwarfstar_missing` only means no executable was
+selected. Use a unique verified server without confirmation. Ask about
+competing candidates only when local evidence cannot resolve the choice.
+If no candidate is visible and the search or summary
 is incomplete, say **not found within the searched scope** and state the limit.
 Even a complete bounded scan describes only its recorded roots, not every
 possible installation location. Use these descriptions in the user's language.
@@ -192,21 +231,22 @@ the originating terminal's directories even if Studio has a different PATH.
 The full report's `command_inventory` records paths, precedence, shadowing and
 link targets. `available` here means executable file metadata, not a successful
 runtime check. Aliases and functions in the parent shell are not inherited by
-Python. If a highlighted command cannot be located, ask for `whence -w -- NAME`
+Python. If a required command still cannot be located, ask for `whence -w -- NAME`
 and `whence -p -- NAME` from that original zsh shell. These identify resolution
 without executing the command. Do not source startup files or launch unknown
 commands merely to identify them.
 
 The `installations.omlx` records distinguish an existing wrapper from its usable
 target. `missing_mount_target` plus a `/Volumes/...` target identifies an absent
-mounted dependency; it is not evidence that oMLX was never installed. A healthy
-alternative can still be selected while the broken wrapper remains visible.
+mounted dependency. Check the other reported installations first. Use a
+verified working alternative with `--bin omlx=PATH` when compatible with
+the user's selection.
 `mount_point` is the required path, not proof that the volume is mounted or a
 guess at the DMG filename.
 
 When a selected component requires an unmounted image, locate the exact existing
-DMG using known user paths or a focused file search. If the image or permission
-to mount it is unclear, ask one targeted question. With authorization for that
+DMG using known user paths or a focused file search. Include the exact image
+and read-only mount in the permission request. With authorization for that
 known image, check local tool help and attach it read-only without opening Finder
 or the app, for example:
 
@@ -217,16 +257,18 @@ or the app, for example:
 This example is an argument array, with a placeholder image path. Read the actual
 mountpoint from the plist; do not assume the former `/Volumes` name was reused.
 Reinspect the CLI and update only the candidate's verified path if needed.
-Mounting is separate from launching the app or starting inference. Report the
-mount dependency in the handoff so the user knows it must be available on later
-runs; never detach a volume hosting the active assistant. A persistent installation
-is an option, not a prerequisite for recognizing a mounted CLI. The discovery
-utilities themselves never mount, install or launch anything.
+Mounting is separate from launching the app or starting inference. Mention
+the mount dependency before publication so the user knows the volume must be
+available on later runs. Never detach a volume hosting the active assistant.
+A persistent installation is optional. The discovery utilities themselves
+never mount, install or launch anything.
 
 References: [zsh command lookup](https://zsh.sourceforge.io/Doc/Release/Shell-Builtin-Commands.html),
 [hdiutil manual](https://keith.github.io/xcode-man-pages/hdiutil.1.html).
 
-Read shell history only after permission for this operation. Replace
+Keep `--no-history` by default without asking. Request separate permission
+only if history could resolve a specific remaining blocker. Explain what
+is missing. Only after explicit permission for this operation, replace
 `--no-history` with `--with-history`, or with repeatable `--history PATH` for
 explicit files. History supplies hints, never commands to execute; the collector
 keeps relevant paths/ports/model IDs and excludes original lines and credentials.

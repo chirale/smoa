@@ -43,7 +43,7 @@ From a current SMoA checkout, run the launcher for your system in an interactive
 
 **Answer yes to the first question** to prepare SMoA and [Filegnos](https://github.com/chirale/filegnos), start the local index service if needed and search its existing index. Press **Enter** or answer **no** to exit before any downloads or changes. The launcher asks for no credentials.
 
-1. The launcher uses Python 3.11+ from your environment when available. Installing a missing client also requires Python’s `venv` and `ensurepip` modules. If the interpreter lacks the required support, the launcher uses [uv](https://docs.astral.sh/uv/getting-started/installation/) to install Python 3.14, installing uv if necessary. A standalone launcher uses Git to fetch SMoA into `~/.cache/smoa/launcher-source-v14/` once. A launcher beside `smoa.py` always uses that checkout.
+1. The launcher uses Python 3.11+ from your environment when available. Installing a missing client also requires Python’s `venv` and `ensurepip` modules. If the interpreter lacks the required support, the launcher uses [uv](https://docs.astral.sh/uv/getting-started/installation/) to install Python 3.14, installing uv if necessary. A standalone launcher uses Git to fetch SMoA into `~/.cache/smoa/launcher-source-v16/` once. A launcher beside `smoa.py` always uses that checkout.
 2. Before preparing Filegnos, the launcher checks the installed `smoa` command and program. It leaves them in place. If it reports a conflict, follow the [CLI recovery instructions](#update-uninstall-or-restore-the-cli). Older launcher caches alone never require a reinstall.
 3. SMoA reuses a compatible Filegnos client and service. If the client is missing, it installs Filegnos in a per-user virtual environment. If the index or service version is uncertain or incompatible, the terminal offers [a separate backup and clean reinstall](docs/FILEGNOS.md#recover-an-incompatible-installation) before setup continues. It checks the service and lists up to 20 applications and 20 models. **Setup does not scan new directories or request background enrichment.** If Filegnos reports zero indexed directories, [choose directories to index](#add-or-refresh-approved-directories).
 4. SMoA displays **one prompt** and asks whether to copy it. Press **c** to copy the displayed prompt, or **n** or **Enter** to leave the clipboard unchanged. The inventory stays in the terminal. If clipboard access fails, copy the text between the prompt markers.
@@ -54,7 +54,7 @@ Review the local paths and commands, then paste the prompt into a trusted assist
 
 The assistant checks Filegnos again and uses the Python interpreter returned by `filegnos-prepare`. It reuses indexed results and asks before indexing additional application or model directories. On Linux and on Macs running an x86 interpreter, it reports candidates, locations and coverage gaps, then stops without writing a Metal profile. **Managed inference requires macOS on Apple Silicon with Metal.** Inference engines, models and OpenCode remain separate installations.
 
-Each launcher also works as a standalone download. If you saved an older standalone script, download it again to use the v14 cache and its updated uninstaller. The launcher leaves earlier caches in place. For example, on macOS you can save the script and run it from your project directory.
+Each launcher also works as a standalone download. If you saved an older standalone script, download it again to use the v16 cache with the updated setup prompt. The launcher leaves earlier caches in place. For example, on macOS you can save the script and run it from your project directory.
 
 ```zsh
 curl -fL https://raw.githubusercontent.com/chirale/smoa/master/install_prompt.zsh -o "$HOME/install_prompt.zsh"
@@ -98,7 +98,9 @@ filegnos_python='/absolute/path/from/the/python/field'
 
 ### Configure and serve models on Apple Silicon
 
-Use a native arm64 terminal. The assistant backs up your existing configuration and report before inspecting them, using `.bck`, `.1.bck`, `.2.bck` and so on. It checks engines, model weights, OpenCode routes and your project, then asks about any unresolved choices. Shell history needs separate permission. The [setup utilities guide](tools/SETUP.md) describes the commands used to validate and publish a configuration. Publication preserves another numbered backup of the files it replaces.
+Use a native arm64 terminal. The assistant backs up your existing configuration and report before inspecting them, using `.bck`, `.1.bck`, `.2.bck` and so on. Publication preserves another numbered backup of the files it replaces.
+
+The assistant proposes profiles from installed engines, model weights and local OpenCode routes. It proceeds with verified matches and reuses checks for the same project. One profile is enough. Unused examples in a draft require no decision. The assistant groups unresolved pairings and requests for permission, such as a targeted Filegnos scan or a read-only DMG mount, in one message. Shell history stays off unless you separately authorize it for a specific need. The [setup utilities guide](tools/SETUP.md) describes validation and publication.
 
 The default target is `~/.config/smoa/mac.json`, with `mac.discovery.json` beside it. After publication the assistant returns **one command** to run in your terminal, using the prepared Python interpreter, the absolute path to `smoa.py` and `serve --config /absolute/path/mac.json`. Validation with `--defer-auth` still checks paths, model selections, routes and credential references.
 
@@ -184,7 +186,7 @@ To repeat discovery without changing the existing profile, run `~/.local/bin/smo
 
 An older installation without a manifest or a damaged installation may require a manual uninstall. If the command belongs to another program or ownership is uncertain, inspect the reported paths before trying again. The assistant never moves installed files.
 
-**Start with `sh ./uninstall.sh --dry-run`** from a current SMoA checkout on Linux or macOS. With a standalone launcher, use the checkout in `~/.cache/smoa/launcher-source-v14/` or the absolute script path printed by the launcher. The script uses Python 3.11+ locally without downloads or a running Filegnos service.
+**Start with `sh ./uninstall.sh --dry-run`** from a current SMoA checkout on Linux or macOS. With a standalone launcher, use the checkout in `~/.cache/smoa/launcher-source-v16/` or the absolute script path printed by the launcher. The script uses Python 3.11+ locally without downloads or a running Filegnos service.
 
 Even when the CLI is absent, the script lists the command at `~/.local/bin/smoa`, version directories such as `~/.local/share/smoa/0.4/`, launcher caches named `launcher-source` or `launcher-source-vN` under `~/.cache/smoa/`, configuration and backups. It acts on **one group per run**. Add `--dry-run` to any command below to preview the exact paths without changing files.
 
@@ -238,7 +240,7 @@ Without a terminal, history is excluded by default. The program ignores any answ
 
 For assistant-driven candidate generation, `discover --json --summary` writes the full candidate and report but emits compact JSON, without support blocks or interactive selection menus. The prompt reads the short [local setup tools](tools/SETUP.md) guide first and requests other documentation only for specific issues. Specify `--no-history` or an explicitly authorized history option, plus verified model, route, executable and check arguments. Omitted inventory entries are counted explicitly; inspect needed fields in the saved full report when necessary.
 
-During the first inventory, the assistant checks executable candidates, search limits and omitted entries before describing an engine as missing. A candidate is reported as found but awaiting confirmation; an incomplete search is reported as not finding it within the inspected scope. An engine flag such as `dwarfstar_missing` can mean that no executable was selected yet, even when a candidate was found. The prompt directs the assistant to inspect those existing paths before broader searches or requests for installation details.
+During the first inventory, the assistant checks executable candidates, search limits and omitted entries before describing an engine as missing. An engine flag such as `dwarfstar_missing` can mean that no executable was selected yet, even when a candidate was found. The assistant checks the paths first and uses a unique verified server directly. If several plausible executables remain, it asks which one to use. It reports the scope of any incomplete search.
 
 To remove this version, delete the command and code directory listed in the table. Profiles in the configuration directory are independent and can be kept.
 

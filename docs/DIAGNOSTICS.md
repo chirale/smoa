@@ -105,11 +105,12 @@ unsafe existing destination must be resolved before modification.
 python3 smoa.py backup-setup /path/to/mac.json
 ```
 
-The assistant inspects installed tools, weights, routes and the project before
-asking questions. It asks only about missing facts, choices that inspection cannot
-resolve, or history permission. The hosting model can differ from SMoA's selected
-models and stays running during setup. Mounted DMGs, GUI launchers and persistent
-server CLIs must be distinguished using local evidence.
+The assistant proposes profiles from local evidence and proceeds with unambiguous
+matches. Unused examples and placeholders in a draft require no decision.
+The assistant preserves explicit choices and groups unresolved associations and
+specific permissions in one request. The hosting model can differ from SMoA's
+selected models and stays running during setup. Mounted DMGs, GUI launchers and
+persistent server CLIs must be distinguished using local evidence.
 
 PATH command inventory does not depend on OpenCode routes. The prompt preserves
 the originating terminal's directories using `--path-dir`; `--command NAME`
@@ -163,9 +164,11 @@ paths. The final reply contains only the exact command `serve --config CONFIG`,
 with absolute interpreter, source and configuration paths. The assistant
 never starts inference itself or ends with an authentication questionnaire.
 
-History permission is separate. The assistant must request missing project
-checks, ambiguous model/route choices or inaccessible facts, and must not install
-engines, download weights or start additional inference. Without file tools, it
+Shell history stays off unless separately authorized for a specific blocker.
+The assistant reuses checks verified for the same project or finds them in
+project documentation, CI or discovery. It requests a command only if none can
+be established. It must not install engines, download weights or start
+additional inference. Without file tools, it
 must explain that setup cannot be completed in that environment and must not claim
 to have saved a configuration. Keep its inference server running during setup
 and stop it only when ready for SMoA calibration. Rerunning `install_prompt.zsh`

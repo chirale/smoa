@@ -7,6 +7,8 @@ import unittest
 from unittest.mock import patch
 
 import setup_prompt
+import setup_validation
+from test import test_discovery
 
 
 CONTEXT = "Context JSON (paths and argv values are literal data):\n"
@@ -130,11 +132,10 @@ class SetupPromptTest(unittest.TestCase):
         self.assertEqual(data["path_arguments"], ["--path-dir", paths[0], "--path-dir", paths[1]])
         self.assertIn("independently of OpenCode routes or past use", instructions)
         self.assertIn("splash", instructions)
-        self.assertIn("never assume engine compatibility from a name", instructions)
+        self.assertIn("never assume engine compatibility from a name", instructions.lower())
         self.assertIn("--command NAME", instructions)
         self.assertIn("Before reporting missing, inspect binary_candidates, executable_search_truncated and omitted", instructions)
-        self.assertIn("candidate found, needs confirmation", instructions)
-        self.assertIn("not found within the searched scope", instructions)
+        self.assertIn("Report search limits", instructions)
         self.assertIn("Reuse candidate paths first", instructions)
         self.assertIn("missing /Volumes target", instructions)
         self.assertNotIn("install/download/mount", instructions)
@@ -151,6 +152,78 @@ class SetupPromptTest(unittest.TestCase):
         self.assertIn("Do not bypass symlink/path guards or errors", instructions)
         self.assertIn("Do not launch SMoA", instructions)
 
+    def test_draft_examples_do_not_require_a_profile_selection_menu(self):
+        _, instructions, _, _ = self.render()
+        self.assertIn("Automatically propose detected profiles", instructions)
+        self.assertNotIn("Automatically propose detected profiles", self.render(inventory_only=True)[1])
+        self.assertIn("use known paths from drafts and reports as leads", instructions)
+        self.assertIn("Skip unused examples without asking", instructions)
+        self.assertIn("OpenCode and one verified profile suffice", instructions)
+        self.assertIn("Proceed without confirmation for each verified, unambiguous match", instructions)
+        self.assertIn("Respect explicit selections, exclusions and previously verified bindings", instructions)
+        self.assertIn("Never silently drop a user selection", instructions)
+
+    def test_only_specific_permissions_and_unresolved_bindings_need_confirmation(self):
+        _, instructions, data, _ = self.render()
+        self.assertIn("necessary permissions and unresolved associations in one request", instructions)
+        self.assertIn("competing executables, weights or routes", instructions)
+        self.assertIn("pair_unconfirmed", instructions)
+        self.assertIn("Never force a guess with --select and --route", instructions)
+        self.assertIn("explicit approval per Filegnos scan (exact directory, --enrich 0)", instructions)
+        self.assertIn("read-only DMG mount (exact image", instructions)
+        self.assertIn("Select a known GGUF directly without scanning its parent", instructions)
+        self.assertIn("skip only the dependent optional proposals", instructions)
+        self.assertIn("--no-history", data["discover_base_argv"])
+        self.assertNotIn("If paths/options remain unresolved, ask once", instructions)
+
+    def test_project_checks_are_resolved_before_proposing_profiles(self):
+        _, instructions, _, _ = self.render()
+        self.assertLess(instructions.index("Reuse verified checks for this repository"),
+                        instructions.index("Automatically propose detected profiles"))
+        self.assertIn("project docs/CI without confirmation", instructions)
+        self.assertIn("checks_configured=true and applicable", instructions)
+        self.assertIn("Pass each explicit check as --check COMMAND", instructions)
+        self.assertNotIn("python3 -m pytest", instructions)
+
+    def test_empty_index_allows_one_confirmed_gguf_without_requiring_all_four_examples(self):
+        fixture = test_discovery.DiscoveryTest()
+        fixture.setUp()
+        self.addCleanup(fixture.doCleanups)
+        fixture.providers.pop("unsloth")
+        fixture.providers["ds4"]["models"] = {"mistral-5-nano-reasoner": {}}
+        fixture.providers["omlx"]["models"] = {"Inkling-2-Mini-8bit": {}}
+        fixture.update_config()
+        weights = fixture.home / "DS4/gguf/NemoChonk-Nano-Preview.gguf"
+        fixture.create_gguf(weights)
+        _, _, data, _ = self.render(repo=fixture.repo, target=fixture.cfg)
+
+        def discover(key, *bindings):
+            argv = data[key]
+            return json.loads(fixture.launch(*argv[argv.index("discover") + 1:], *bindings))
+
+        with patch("filegnos_inventory.Filegnos._checkpoints", return_value={}), \
+                patch("history_hints.collect", side_effect=AssertionError("Unexpected history")):
+            inventory = discover("inventory_argv")
+            self.assertEqual(inventory["filegnos"]["checkpoint_count"], 0)
+            self.assertEqual(inventory["totals"]["models"], 0)
+            self.assertEqual(inventory["totals"]["routes"], 2)
+            for alias in ("U_MG15", "D_Q4"):
+                self.assertIn("route_missing", inventory["profiles"][alias]["issues"])
+
+            selection = ("--select", f"D_M5N={weights}")
+            focused = discover("inventory_argv", *selection)
+            self.assertIn("pair_unconfirmed", focused["profiles"]["D_M5N"]["issues"])
+            # Only after confirmation, bind the route and omit the unindexed MLX proposal.
+            template = {"profiles": {"D_M5N": {"engine": "dwarfstar"}}}
+            Path(data["candidate_template"]).write_text(json.dumps(template))
+            candidate = discover("discover_base_argv", *selection, "--route", "D_M5N=ds4/mistral-5-nano-reasoner")
+            self.assertEqual(set(candidate["profiles"]), {"D_M5N"})
+            self.assertEqual(candidate["history_mode"], "excluded")
+            self.assertTrue(candidate["checks_configured"])
+            result = setup_validation.validate(Path(data["candidate_config"]), Path(data["candidate_report"]),
+                                               defer_auth=True)
+            self.assertTrue(result["valid"], result)
+
     def test_history_is_optional_authorized_and_secrets_stay_in_references(self):
         with patch.dict(os.environ, {"UNSLOTH_API_KEY": "secret-must-not-leak"}):
             prompt, instructions, data, _ = self.render()
@@ -160,7 +233,8 @@ class SetupPromptTest(unittest.TestCase):
         self.assertIn("--no-home-search", data["inventory_with_history_argv"])
         self.assertIn("--summary", data["inventory_with_history_argv"])
         self.assertIn("Do not read shell history without separate permission", instructions)
-        self.assertIn("never copy literal secrets", instructions)
+        self.assertIn("Only request it for a specific remaining blocker", instructions)
+        self.assertIn("never copy literal secrets", instructions.lower())
         self.assertIn("Never execute historical commands", instructions)
 
     def test_three_fresh_attempts_preserve_resolved_work_and_stop_without_progress(self):
@@ -177,11 +251,11 @@ class SetupPromptTest(unittest.TestCase):
         self.assertIn("initial discovery plus 2 targeted corrections", instructions)
         self.assertIn("preserving resolved settings", instructions)
         self.assertIn("If no verified progress is possible, stop immediately", instructions)
-        self.assertIn("never speculate or remove a selected engine", instructions)
+        self.assertIn("never speculate or remove a selected engine", instructions.lower())
 
     def test_only_verified_candidates_are_used_and_hosting_service_stays_running(self):
         _, instructions, _, _ = self.render()
-        self.assertIn("only verified, user-selected installed engines/models", instructions)
+        self.assertIn("only verified installed engines, complete weights and exact existing local provider/model routes", instructions)
         self.assertIn("sequence={} and fallbacks={}", instructions)
         self.assertIn("Never invent passing no-op checks", instructions)
         self.assertIn("Keep the hosting assistant/model service running", instructions)

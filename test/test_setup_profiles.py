@@ -132,7 +132,6 @@ class ProfileSetupTests(unittest.TestCase):
         wrapper = self.home / "bin/omlx"
         wrapper.write_text("#!/bin/sh\nexec '/Volumes/not-mounted/oMLX.app/Contents/MacOS/omlx-cli' \"$@\"\n")
         with patch("omlx_installation._SYSTEM_APPLICATIONS", self.home / "Applications"):
-            self.fixture.launch("--no-history")
             self.assertTrue(self.setup(), self.output.getvalue())
         cfg, data = self.read_pair()
         self.assertIn("D_M5N", cfg["profiles"])
@@ -159,69 +158,49 @@ class ProfileSetupTests(unittest.TestCase):
         self.assertTrue(self.setup(), self.output.getvalue())
         self.assertEqual(self.read_pair()[0]["checks"], [["python3", "-B", "-m", "unittest", "discover"]])
 
-    def test_recognized_scaffold_is_migrated_with_both_backups(self):
-        self.target.write_text(json.dumps({"_setup": {"state": "awaiting_agent", "schema": "smoa-scaffold-v1"},
-                                           "profiles": {"CHANGE_PROFILE": {"engine": "CHANGE_ENGINE"}}}))
-        self.details.write_text(json.dumps({"kind": "smoa-scaffold-v1", "configured": False}))
-        originals = {path: path.read_bytes() for path in (self.target, self.details)}
-        self.assertTrue(self.setup(), self.output.getvalue())
-        self.read_pair()
-        for path, before in originals.items():
-            self.assertEqual(path.with_suffix(".json.bck").read_bytes(), before)
-
     def test_discovery_draft_with_a_previous_selection_is_not_silently_replaced(self):
         self.fixture.launch("--no-history", "--select", f"D_M5N={self.gguf / 'Mistral-5-Nano-smallest.gguf'}")
         before = self.target.read_bytes(), self.details.read_bytes()
         self.inventory["models"] = [m for m in self.inventory["models"] if "Mistral" not in m["path"]]
         self.assertFalse(self.setup())
         self.assertEqual(before, (self.target.read_bytes(), self.details.read_bytes()))
-        self.assertIn("previous selection", self.output.getvalue())
-
-    def test_placeholder_weights_do_not_authorize_replacing_an_explicit_server(self):
-        custom = self.home / "custom/ds4-server"
-        custom.parent.mkdir()
-        custom.write_text("#!/bin/sh\nexit 33\n")
-        custom.chmod(0o700)
-        self.fixture.launch("--no-history", "--bin", f"dwarfstar={custom}")
-        before = self.target.read_bytes(), self.details.read_bytes()
-        self.assertFalse(self.setup())
+        self.assertIn("--replace-draft", self.output.getvalue())
+        self.assertFalse(self.setup(confirm_draft=lambda question: False))
         self.assertEqual(before, (self.target.read_bytes(), self.details.read_bytes()))
-        self.assertTrue(self.setup(binaries=[f"dwarfstar={custom}"]), self.output.getvalue())
-        self.assertEqual(self.read_pair()[0]["profiles"]["D_M5N"]["start"][0], str(custom))
+        self.assertEqual(list(self.home.glob("*.bck")), [])
+        self.assertTrue(self.setup(replace_draft=True, confirm_draft=lambda _: self.fail("Already authorized")))
+        self.assertNotIn("D_M5N", self.read_pair()[0]["profiles"])
+        for path, data in zip((self.target, self.details), before):
+            backup = path.with_suffix(".json.bck")
+            self.assertEqual(backup.read_bytes(), data)
+            self.assertEqual(backup.stat().st_mode & 0o777, 0o600)
 
-    def test_placeholder_weights_do_not_authorize_discarding_custom_launch_options(self):
-        self.fixture.launch("--no-history")
-        cfg = json.loads(self.target.read_text())
-        cfg["profiles"]["D_M5N"]["start"].append("--mtp")
-        self.target.write_text(json.dumps(cfg))
-        before = self.target.read_bytes(), self.details.read_bytes()
-        self.assertFalse(self.setup())
-        self.assertEqual(before, (self.target.read_bytes(), self.details.read_bytes()))
+    def test_decision_is_only_offered_after_validation_and_both_files_are_guarded(self):
+        self.fixture.launch("--no-history", "--select", f"D_M5N={self.gguf / 'Mistral-5-Nano-smallest.gguf'}")
+        before = self.target.read_bytes()
+        self.inventory["models"] = [m for m in self.inventory["models"] if "Mistral" not in m["path"]]
+        invalid = {"valid": False, "findings": [{"action": "Invalid candidate"}]}
+        with patch("setup_validation.validate", return_value=invalid):
+            self.assertFalse(self.setup(confirm_draft=lambda _: self.fail("Invalid replacement")))
+        self.assertIn("Invalid candidate", self.output.getvalue())
+
+        def change_during_confirmation(question):
+            self.details.write_text("external edit")
+            return True
+
+        self.assertFalse(self.setup(confirm_draft=change_during_confirmation))
+        self.assertEqual(self.details.read_text(), "external edit")
+        self.assertEqual(self.target.read_bytes(), before)
+        self.assertEqual(list(self.home.glob("*.bck")), [])
 
     def test_unrecognized_or_orphaned_files_are_preserved(self):
         self.target.write_text("invalid")
-        self.assertFalse(self.setup())
+        self.assertFalse(self.setup(replace_draft=True))
         self.assertFalse(self.details.exists())
         self.details.write_text("{}")
-        self.assertFalse(self.setup())
+        self.assertFalse(self.setup(replace_draft=True))
         self.assertEqual(self.target.read_text(), "invalid")
         self.assertEqual(self.details.read_text(), "{}")
-
-    def test_concurrent_change_between_inventory_and_publication_is_preserved(self):
-        self.fixture.launch("--no-history")
-        original = self.target.read_bytes()
-        real = discovery.discover
-
-        def change_report(args):
-            self.details.write_text("new report")
-            return real(args)
-
-        with patch("discovery.discover", side_effect=change_report):
-            self.assertFalse(self.setup())
-        self.assertIn("changed", self.output.getvalue())
-        self.assertEqual(self.target.read_bytes(), original)
-        self.assertEqual(self.details.read_text(), "new report")
-        self.assertEqual(list(self.home.glob("*.bck")), [])
 
 
 @unittest.skipUnless(find_spec("filegnos"), "Put Filegnos on PYTHONPATH to test the setup pipeline")

@@ -62,12 +62,11 @@ class DiscoveryConsentTest(unittest.TestCase):
     def test_default_discovery_uses_the_index_and_excludes_history(self):
         for key in ("1", ""):
             with self.subTest(key=key):
-                output = self.launch("--out", f"test{key}.json", answer=key + "\n")
+                self.launch("--out", f"test{key}.json", answer=key + "\n")
                 report = json.loads((self.repo / f"test{key}.discovery.json").read_text())
                 self.assertGreater(self.consumed, 0)
                 self.assert_no_history(report)
                 self.assertIn("filegnos", report)
-                self.assertIn("Inventory and diagnostics", output)
 
     def test_choice_two_for_this_run_only(self):
         self.launch(answer="2\n")
@@ -80,23 +79,19 @@ class DiscoveryConsentTest(unittest.TestCase):
         self.assertGreater(self.consumed, 0)
         self.assert_no_history(json.loads(inventory))
 
-    def test_cancel_without_writing_files(self):
+    def test_cancel_or_eof_never_authorizes_history_or_writes_files(self):
         before = set(self.home.rglob("*"))
-        self.launch(answer="0\n")
-        self.assertGreater(self.consumed, 0)
-        self.assert_no_history()
-        self.assertEqual(set(self.home.rglob("*")), before)
+        for answer in ("0\n", ""):
+            with self.subTest(answer=answer):
+                self.launch(answer=answer)
+                self.assertEqual(self.consumed, len(answer))
+                self.assert_no_history()
+                self.assertEqual(set(self.home.rglob("*")), before)
 
     def test_nonterminal_does_not_read_piped_choice_two(self):
         self.launch(answer="2\n", tty=False)
         self.assertEqual(self.consumed, 0)
         self.assert_no_history(self.report())
-
-    def test_terminal_eof_does_not_authorize_history(self):
-        self.launch(answer="")
-        self.assert_no_history()
-        if (self.repo / "mac.json").exists() or (self.repo / "mac.discovery.json").exists():
-            self.assert_no_history(self.report())
 
     def test_no_history_skips_question(self):
         self.launch("--no-history", answer="2\n")
@@ -120,7 +115,7 @@ class DiscoveryConsentTest(unittest.TestCase):
     def test_interactive_inventory_question_on_stderr_and_json_only_on_stdout(self):
         before = set(self.home.rglob("*"))
         inventory = json.loads(self.launch("--inventory-only", answer="2\n"))
-        self.assertRegex(self.stderr.lower(), r"history")
+        self.assertTrue(self.stderr.strip())
         self.assertEqual(inventory["matches_by_service"], {"omlx": 1})
         self.assertEqual(set(self.home.rglob("*")), before)
 

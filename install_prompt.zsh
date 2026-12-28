@@ -24,7 +24,7 @@ script_dir=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd -P)
 export PATH="$PATH:${ASDF_DATA_DIR:-$HOME/.asdf}/shims:$HOME/.local/bin:/opt/homebrew/bin"
 source_dir="$script_dir"
 if [ ! -f "$source_dir/smoa.py" ]; then
-    source_dir="$HOME/.cache/smoa/launcher-source-v17"
+    source_dir="$HOME/.cache/smoa/launcher-source-v18"
     if [ ! -d "$source_dir" ]; then
         command -v git >/dev/null && git --version >/dev/null || fail 'Git is required to download SMoA.'
         mkdir -p "${source_dir%/*}"

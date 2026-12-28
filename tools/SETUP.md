@@ -30,6 +30,7 @@ resolves profiles using the local project and OpenCode configuration.
 | `--select PROFILE=PATH` | Choose a GGUF file or an indexed safetensors directory. |
 | `--route PROFILE=PROVIDER/MODEL` | Choose an existing local route. |
 | `--out CONFIG` | Write to a different configuration and companion report. |
+| `--replace-draft` | Authorize a validated rebuild and private backups of a recognized incomplete draft. |
 
 For a custom location, see [Filegnos scans and exclusions](../docs/FILEGNOS.md#empty-incomplete-or-outdated-indexes).
 `inventory --json` reads all current indexed matches. A format match leaves
@@ -66,8 +67,20 @@ A missing or ambiguous match produces directions in the terminal.
 The default target is `~/.config/smoa/mac.json` with `mac.discovery.json`
 beside it. Setup preserves a valid pair, even when repeated with new
 options. Use a fresh `--out` to change a selection or configure a different
-project. Migration of a recognized draft checks previous bindings and
-saves numbered private backups before replacement. Concurrent changes,
+project.
+
+Uninstall keeps both files. When a previous discovery left a draft,
+setup builds a fresh profile set from current Filegnos and OpenCode data.
+It can reuse project checks. Old model choices and launch options stay
+in the backups. The terminal shows the old and new profile names and
+asks for permission to replace the draft after static validation.
+Press Enter to keep both files untouched. The suggested retry uses
+an available output name.
+
+For unattended recovery from the same project, run
+`smoa prepare-setup --no-scan --replace-draft` with an up-to-date index.
+The option skips only the draft question. Setup validates the candidate,
+saves private numbered backups and prints their paths. Concurrent changes,
 unknown files and orphaned reports block replacement. See the
 [validation and publication commands](../docs/DIAGNOSTICS.md#configure-or-repair-an-apple-silicon-profile)
 for manual repairs.

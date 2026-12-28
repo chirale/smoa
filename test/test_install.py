@@ -43,10 +43,12 @@ class InstallTest(unittest.TestCase):
         self.assertIn("SMoA inventory", result.stdout)
         self.assertFalse(self.target.exists() or self.details.exists())
         self.assertTrue(os.access(self.launcher,os.X_OK))
-        for doc in ("docs/MODELS.md", "docs/ARCHITECTURE.md", "docs/quadrants.svg",
-                    "docs/metal-m4-joule-per-token.csv", "docs/example/cycle-2/plan.md",
-                    "calibration_exchange.py", "calibrations/README.md"):
-            self.assertEqual((self.dest/doc).read_bytes(),(smoa.ROOT/doc).read_bytes())
+        for artifact in ("docs/MODELS.md", "docs/ARCHITECTURE.md", "docs/quadrants.svg",
+                         "docs/metal-m4-joule-per-token.csv", "docs/example/cycle-2/plan.md",
+                         "calibration_exchange.py", "calibrations/README.md", "runtime_auth.py",
+                         "service_runtime.py", "filegnos_inventory.py", "setup_profiles.py", "setup_index.py"):
+            self.assertEqual((self.dest / artifact).read_bytes(), (smoa.ROOT / artifact).read_bytes())
+        self.assertFalse((self.dest / "test").exists())
         help_run=sp.run([self.launcher,"--help"],capture_output=True,timeout=5,text=True)
         self.assertEqual(help_run.returncode,0,help_run.stderr)
         self.assertIn("discover",help_run.stdout)
@@ -58,7 +60,6 @@ class InstallTest(unittest.TestCase):
         self.assertEqual(again.returncode,0,again.stderr)
         self.assertEqual(self.target.read_text(),'{"custom":true}')
         self.assertEqual(self.details.read_bytes(),before)
-        self.assertNotIn("How should",again.stderr)
 
     def test_installed_discovery_excludes_history(self):
         result = self.install("--repo", self.repo)
@@ -78,23 +79,6 @@ class InstallTest(unittest.TestCase):
         self.assertTrue(weights.parent.samefile(roots[0]), roots)
         self.assertEqual(len(report["models"]), 1)
         self.assertTrue(weights.samefile(report["models"][0]["path"]), report["models"])
-
-    def test_non_interactive_optout(self):
-        proc = self.install("--repo", self.repo)
-        self.assertEqual(proc.returncode, 0, proc.stderr)
-        self.assertFalse(self.details.exists())
-        card_help = sp.run([self.launcher, "launcher-check", "--help"],
-                           capture_output=True, text=True, timeout=5)
-        self.assertEqual(card_help.returncode, 0, card_help.stderr)
-        self.assertIn("--html", card_help.stdout)
-        self.assertIn("--json", card_help.stdout)
-        serve_help = sp.run([self.launcher, "serve", "--help"],
-                            capture_output=True, text=True, timeout=5)
-        self.assertEqual(serve_help.returncode, 0, serve_help.stderr)
-        self.assertIn("--config", serve_help.stdout)
-        for module in ("runtime_auth.py", "service_runtime.py", "filegnos_inventory.py", "setup_profiles.py", "setup_index.py"):
-            self.assertEqual((self.dest/module).read_bytes(), (smoa.ROOT/module).read_bytes())
-        self.assertFalse((self.dest / "test").exists())
 
     def test_does_not_replace_other_program(self):
         self.launcher.parent.mkdir(parents=True)

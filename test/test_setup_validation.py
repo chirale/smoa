@@ -202,6 +202,8 @@ class SetupValidationTest(unittest.TestCase):
         report = copy.deepcopy(self.report)
         report["configured"] = False
         self.assertFalse(self.result(report=report)["valid"])
+        self.cfg["_setup"] = {"state": "awaiting_agent"}
+        self.assertFalse(self.result()["valid"])
 
     def test_nonlocal_duplicate_or_mismatched_startup_endpoints_are_rejected(self):
         original = self.cfg["profiles"]["D_M5N"]["start"][:]
@@ -221,17 +223,13 @@ class SetupValidationTest(unittest.TestCase):
         self.assertNotIn(secret, json.dumps(result))
         self.assertTrue(any(f["field"] == "configuration.credentials" for f in result["findings"]))
 
-    def test_failed_credential_reference_is_reported_without_value_or_name(self):
-        self.fixture.providers["omlx"]["settings"]["apiKey"] = "{env:PRIVATE_UNAVAILABLE_VARIABLE}"
-        self.fixture.update_config()
-        result = self.result()
-        self.assertIn("credential_unavailable", result["issues"])
-        self.assertNotIn("PRIVATE_UNAVAILABLE_VARIABLE", json.dumps(result))
-
     def test_auth_availability_can_be_deferred_without_resolving_any_secret(self):
         self.fixture.providers["omlx"]["settings"]["apiKey"] = "{env:PRIVATE_UNAVAILABLE_VARIABLE}"
         self.fixture.update_config()
-        self.assertFalse(self.result()["valid"])
+        result = self.result()
+        self.assertFalse(result["valid"])
+        self.assertIn("credential_unavailable", result["issues"])
+        self.assertNotIn("PRIVATE_UNAVAILABLE_VARIABLE", json.dumps(result))
         with patch("credential_store.resolve", side_effect=AssertionError("Unexpected credential lookup")), \
                 patch("local_providers.resolve_credential", side_effect=AssertionError("Unexpected credential lookup")):
             result = self.result(defer_auth=True)
@@ -332,12 +330,6 @@ class SetupValidationTest(unittest.TestCase):
     def test_verified_startup_tuning_does_not_invalidate_weight_identity(self):
         self.cfg["profiles"]["D_M5N"]["start"].extend(["--ssd-streaming", "--mtp", "--ssd-streaming-cache-experts", "8"])
         self.assertTrue(self.result()["valid"])
-
-    def test_scaffold_marker_is_not_a_completed_candidate(self):
-        self.cfg["_setup"] = {"state": "awaiting_agent", "schema": "smoa-scaffold-v1"}
-        result = self.result()
-        self.assertFalse(result["valid"])
-        self.assertTrue(any(f["field"] == "configuration._setup" for f in result["findings"]))
 
     def test_explicit_custom_server_name_is_allowed_but_canonical_cli_is_not(self):
         custom = self.fixture.home / "bin/my-http-server"

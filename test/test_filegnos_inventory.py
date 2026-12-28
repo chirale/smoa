@@ -1,5 +1,4 @@
 """Model discovery uses only the required Filegnos service within authorized roots."""
-import argparse
 import json
 import os
 from pathlib import Path
@@ -8,10 +7,8 @@ import tempfile
 import unittest
 from unittest.mock import Mock, patch
 
-import discovery
 import discovery_summary
 from filegnos_inventory import Filegnos, FilegnosError, IndexCoverageError
-import installer
 import model_inventory
 from test.test_model_inventory import GGUF
 
@@ -88,7 +85,11 @@ class FilegnosTest(unittest.TestCase):
         with patch("model_inventory.os.scandir", side_effect=AssertionError):
             row, = self.scan()
         self.assertEqual(row["path"], str(self.first))
-        self.assertNotIn("private", json.dumps(self.client.report()))
+        report = self.client.report()
+        self.assertNotIn("private", json.dumps(report))
+        summary = discovery_summary.summarize({}, {"filegnos": report})
+        self.assertEqual(summary["filegnos"]["indexed_roots"], 1)
+        self.assertNotIn(str(self.root), json.dumps(summary))
 
     def test_unusable_roots_stop_instead_of_scanning(self):
         for node, reason in [(None, "not_indexed"), (dict(self.node, ino="0"), "stale"),
@@ -204,21 +205,6 @@ class FilegnosTest(unittest.TestCase):
         self.paths.append(self.root / "../private/demo.gguf")
         with self.assertRaisesRegex(FilegnosError, "Invalid Filegnos path"):
             self.scan()
-
-    def test_required_by_default_and_summary(self):
-        parser = argparse.ArgumentParser()
-        modes = parser.add_subparsers()
-        discovery.add_command(modes)
-        installer.add_command(modes)
-        for mode in ("discover", "install"):
-            self.assertFalse(hasattr(parser.parse_args([mode]), "filegnos"))
-        self.scan()
-        summary = discovery_summary.summarize({}, {"filegnos": self.client.report()})
-        self.assertEqual(summary["filegnos"]["indexed_roots"], 1)
-        self.assertNotIn("fallback_roots", summary["filegnos"])
-        self.assertEqual(summary["filegnos"]["metadata_reused"], 0)
-        self.assertIn("rescan", summary["filegnos"]["freshness"])
-        self.assertNotIn(str(self.root), json.dumps(summary))
 
 
 if __name__ == "__main__":

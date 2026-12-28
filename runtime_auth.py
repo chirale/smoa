@@ -1,4 +1,4 @@
-"""Resolve one selected server's credentials at runtime, never in the setup chat."""
+"""Resolve the selected server's credentials at runtime."""
 from __future__ import annotations
 
 import copy
@@ -202,7 +202,7 @@ def persist(config, alias, original_profile, effective_profile):
         raise ValueError("Authentication updates require a direct regular configuration path")
     raw, identity = setup_tools._snapshot(path)
     try:
-        data = json.loads(raw.decode("utf-8-sig"), object_pairs_hook=setup_tools._unique)
+        data = setup_validation.parse_object(raw)
         current = data["profiles"][alias]
         if not isinstance(current, dict) or current != original_profile:
             raise ValueError

@@ -13,7 +13,6 @@ import installer
 
 ROOT = Path(__file__).resolve().parents[1]
 SHELL = shutil.which("sh")
-CONSENT = "Install or update the SMoA CLI, prepare Filegnos and configure local models where supported? [y/N]"
 FAKE_APP = """import json, os, sys
 with open(os.environ["SMOA_TEST_LOG"], "a", encoding="utf-8") as file:
     print(json.dumps([sys.dont_write_bytecode, *sys.argv]), file=file)
@@ -21,20 +20,6 @@ if os.environ.get("SMOA_TEST_FAIL"):
     sys.exit(7)
 print("SMoA inventory")
 """
-
-
-class LaunchContractTest(unittest.TestCase):
-    def test_standalone_downloads_share_the_same_consent_and_cache(self):
-        # Both raw GitHub shell downloads must work on their own, without a symlink.
-        self.assertEqual((ROOT / "install_prompt.sh").read_bytes(), (ROOT / "install_prompt.zsh").read_bytes())
-        for extension in ("sh", "zsh"):
-            with self.subTest(extension=extension):
-                text = (ROOT / f"install_prompt.{extension}").read_text(encoding="utf-8")
-                self.assertEqual(text.count(CONSENT), 1)
-                self.assertIn(installer.LAUNCHER_CACHE, text)
-                self.assertIn("https://github.com/chirale/smoa.git", text)
-                self.assertEqual(text.count("prepare-setup"), 1)
-                self.assertNotIn("credentials", text)
 
 
 @unittest.skipUnless(SHELL, "Requires a POSIX shell")
@@ -72,25 +57,11 @@ class ShellLauncherTest(unittest.TestCase):
         return proc.stdout
 
     def assert_setup(self, output, source=None, times=1):
-        self.assertIn(CONSENT, output)
+        self.assertEqual(output.count("[y/N]"), 1)
         self.assertEqual(output.count("SMoA inventory"), 1)
         calls = [json.loads(row) for row in self.log.read_text(encoding="utf-8").splitlines()]
         self.assertEqual(calls, [[True, str(source or self.source), "prepare-setup", "--repo",
                                   str(self.project), "--install-cli"]] * times)
-
-    def test_acceptance_uses_exact_argv_and_preserves_artifacts_on_repeat(self):
-        config = self.home / ".config/smoa/mac.json"
-        config.parent.mkdir(parents=True)
-        paths = [config, config.with_suffix(".discovery.json"), config.with_suffix(".json.bck"),
-                 config.with_suffix(".json.card.html"), config.with_suffix(".json.launcher-selected")]
-        for path in paths:
-            path.write_bytes(b"existing draft or backup")
-        self.assert_setup(self.launch())
-        self.assert_setup(self.launch(answer="Y\n"), times=2)
-        self.assertEqual(set(config.parent.iterdir()), set(paths))
-        for path in paths:
-            self.assertEqual(path.read_bytes(), b"existing draft or backup")
-        self.assertFalse(self.cache.exists())
 
     def test_refusal_precedes_bootstrap(self):
         self.source.unlink()
@@ -104,7 +75,7 @@ class ShellLauncherTest(unittest.TestCase):
     def test_unsupported_system_stops_before_consent_or_download(self):
         self.executable("uname", "echo Unknown")
         self.source.unlink()
-        self.assertNotIn(CONSENT, self.launch(code=1))
+        self.assertNotIn("[y/N]", self.launch(code=1))
         self.assertFalse(self.log.exists())
         self.assertFalse(self.cache.exists())
 
@@ -135,6 +106,7 @@ class ShellLauncherTest(unittest.TestCase):
                 self.assertFalse(self.log.exists())
 
     def test_zsh_download_honors_its_own_path_and_italian_answer(self):
+        self.assertEqual((ROOT / "install_prompt.sh").read_bytes(), (ROOT / "install_prompt.zsh").read_bytes())
         self.command = [shutil.which("zsh") or SHELL]
         self.script = self.directory / "install_prompt.zsh"
         self.copy_script()

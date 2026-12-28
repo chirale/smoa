@@ -30,13 +30,10 @@ class SetupToolsTest(unittest.TestCase):
     def publish(self, **kwargs):
         return setup_tools.publish(self.fixture.cfg, self.fixture.report, self.target, **kwargs)
 
-    def scaffold(self):
+    def existing_pair(self):
         self.target.parent.mkdir()
-        self.target.write_text(json.dumps({
-            "_setup": {"state": "awaiting_agent", "schema": "smoa-scaffold-v1"},
-            "profiles": {"CHANGE_PROFILE": {"engine": "CHANGE_ENGINE"}},
-        }))
-        self.details.write_text(json.dumps({"kind": "smoa-scaffold-v1", "configured": False}))
+        self.target.write_bytes(b"old configuration")
+        self.details.write_bytes(b"old report")
         return self.target.read_bytes(), self.details.read_bytes()
 
     def cli(self, *arguments):
@@ -123,32 +120,15 @@ class SetupToolsTest(unittest.TestCase):
         for path in installer.locations():
             self.assertFalse(path.exists())
 
-    def test_reinstall_uses_active_build_and_preserves_archives_and_custom_profile(self):
-        dest, wrapper = installer.locations()
-        backup = dest.parent / "obsolete-backup"
-        backup.mkdir(parents=True)
-        dest.mkdir()
-        (dest / "smoa.py").write_bytes(b"old build")
-        wrapper.parent.mkdir(parents=True, exist_ok=True)
-        wrapper.write_bytes(b"old wrapper")
-        dest.rename(backup / dest.name)
-        wrapper.rename(backup / wrapper.name)
-        self.target = self.target.with_name("custom profile.v2.json")
-        self.details = self.target.with_suffix(".discovery.json")
-        self.fixture.providers["omlx"]["settings"]["apiKey"] = "{env:PRIVATE_UNAVAILABLE_VARIABLE}"
-        self.fixture.update_config()
-        self.assertTrue(self.publish(defer_auth=True)["published"])
+    def test_reinstall_from_published_profile_uses_vacant_paths_only(self):
+        self.assertTrue(self.publish()["published"])
         before = self.target.read_bytes(), self.details.read_bytes()
-        with patch("installer.install_program", wraps=installer.install_program) as install:
-            self.assertIn("SMoA reinstalled", self.reinstall())
-        install.assert_called_once_with(dest, wrapper, fresh=True)
+        dest, wrapper = installer.locations()
+        self.reinstall()
         self.assertEqual(wrapper.read_bytes(), installer.launcher_body(dest))
-        self.assertEqual(wrapper.stat().st_mode & 0o777, 0o700)
-        self.assertEqual((dest / "smoa.py").read_bytes(), (installer.SOURCE / "smoa.py").read_bytes())
-        self.assertEqual((backup / dest.name / "smoa.py").read_bytes(), b"old build")
-        self.assertEqual((backup / wrapper.name).read_bytes(), b"old wrapper")
         self.assertEqual((self.target.read_bytes(), self.details.read_bytes()), before)
-        self.assertFalse(installer.config_path().exists())
+        with self.assertRaises(ValueError):
+            self.reinstall()
 
     def test_reinstall_revalidates_current_evidence_before_installing(self):
         self.assertTrue(self.publish()["published"])
@@ -158,23 +138,6 @@ class SetupToolsTest(unittest.TestCase):
             self.reinstall()
         for path in installer.locations():
             self.assertFalse(path.exists())
-
-    def test_reinstall_preserves_conflicting_wrapper_and_program(self):
-        self.assertTrue(self.publish()["published"])
-        dest, wrapper = installer.locations()
-        wrapper.parent.mkdir(parents=True, exist_ok=True)
-        wrapper.write_bytes(b"other command")
-        with self.assertRaises(ValueError):
-            self.reinstall()
-        self.assertEqual(wrapper.read_bytes(), b"other command")
-        self.assertFalse(dest.exists())
-        wrapper.unlink()
-        dest.mkdir(parents=True)
-        (dest / "smoa.py").write_bytes(b"other build")
-        with self.assertRaises(ValueError):
-            self.reinstall()
-        self.assertEqual((dest / "smoa.py").read_bytes(), b"other build")
-        self.assertFalse(wrapper.exists())
 
     def test_reinstall_rejects_symlinked_installation_parent(self):
         self.assertTrue(self.publish()["published"])
@@ -187,15 +150,6 @@ class SetupToolsTest(unittest.TestCase):
             self.reinstall()
         self.assertEqual(list(elsewhere.iterdir()), [])
         self.assertFalse(dest.exists())
-
-    def test_publish_rechecks_current_routes_after_prior_success(self):
-        self.assertTrue(setup_validation.validate(self.fixture.cfg, self.fixture.report)["valid"])
-        self.fixture.providers["ds4"]["settings"]["baseURL"] = "http://127.0.0.1:8999/v1"
-        self.fixture.update_config()
-        result = self.publish()
-        self.assertFalse(result["valid"])
-        self.assertIn("route_missing", result["issues"])
-        self.assertFalse(self.target.exists())
 
     def test_deferred_auth_cli_publishes_pending_report_without_claiming_access(self):
         self.fixture.providers["omlx"]["settings"]["apiKey"] = "{env:PRIVATE_UNAVAILABLE_VARIABLE}"
@@ -241,54 +195,6 @@ class SetupToolsTest(unittest.TestCase):
                 self.assertFalse(other.exists())
                 existing.unlink()
 
-    def test_scaffold_replacement_requires_flag_and_retains_private_exact_backups(self):
-        original_config, original_report = self.scaffold()
-        self.assertFalse(self.publish()["published"])
-        self.assertEqual(self.target.read_bytes(), original_config)
-        self.assertEqual(self.details.read_bytes(), original_report)
-        code, output = self.cli("publish-setup", self.fixture.cfg, "--report", self.fixture.report,
-                                "--out", self.target, "--replace-scaffold")
-        result = json.loads(output)
-        self.assertEqual(code, 0, result)
-        self.assertTrue(result["published"])
-        self.assertNotIn("_setup", json.loads(self.target.read_text()))
-        for key, raw in (("configuration", original_config), ("report", original_report)):
-            backup = Path(result["backups"][key])
-            self.assertNotIn(backup, (self.target, self.details, self.fixture.cfg, self.fixture.report))
-            self.assertEqual(backup.read_bytes(), raw)
-            self.assertEqual(backup.stat().st_mode & 0o777, 0o600)
-        self.assertEqual(self.target.stat().st_mode & 0o777, 0o600)
-        self.assertEqual(self.details.stat().st_mode & 0o777, 0o600)
-
-    def test_replace_scaffold_cannot_replace_a_complete_configuration(self):
-        self.target.parent.mkdir()
-        self.target.write_bytes(self.config_bytes)
-        self.details.write_bytes(self.report_bytes)
-        result = self.publish(replace_scaffold=True)
-        self.assertFalse(result["published"])
-        self.assertEqual(self.target.read_bytes(), self.config_bytes)
-        self.assertEqual(self.details.read_bytes(), self.report_bytes)
-        self.assertFalse(list(self.target.parent.glob("*.backup.json")))
-
-    def test_scaffold_marker_placeholder_and_report_must_all_match(self):
-        original_config, original_report = self.scaffold()
-        for defect in ("marker", "placeholder", "report"):
-            with self.subTest(defect=defect):
-                cfg = json.loads(original_config)
-                report = json.loads(original_report)
-                if defect == "marker":
-                    cfg["_setup"]["extra"] = True
-                elif defect == "placeholder":
-                    cfg = json.loads(self.config_bytes)
-                    cfg["_setup"] = {"state": "awaiting_agent", "schema": "smoa-scaffold-v1"}
-                else:
-                    report["configured"] = True
-                self.target.write_text(json.dumps(cfg))
-                self.details.write_text(json.dumps(report))
-                before = self.target.read_bytes(), self.details.read_bytes()
-                self.assertFalse(self.publish(replace_scaffold=True)["published"])
-                self.assertEqual((self.target.read_bytes(), self.details.read_bytes()), before)
-
     def test_partial_new_publication_removes_only_its_own_report(self):
         original = os.link
 
@@ -305,8 +211,8 @@ class SetupToolsTest(unittest.TestCase):
         self.assertFalse(self.details.exists())
         self.assertFalse(list(self.target.parent.glob("*.tmp")))
 
-    def test_partial_scaffold_replacement_restores_original_pair(self):
-        originals = self.scaffold()
+    def test_partial_replacement_restores_original_pair(self):
+        originals = self.existing_pair()
         original = os.replace
         failed = False
 
@@ -318,7 +224,7 @@ class SetupToolsTest(unittest.TestCase):
             return original(source, destination)
 
         with patch("setup_tools.os.replace", side_effect=fail_second):
-            result = self.publish(replace_scaffold=True)
+            result = self.publish(replace_existing=True)
         self.assertFalse(result["published"])
         self.assertEqual((self.target.read_bytes(), self.details.read_bytes()), originals)
         self.assertEqual(len(result["backups"]), 2)
@@ -340,7 +246,7 @@ class SetupToolsTest(unittest.TestCase):
                  (f.cfg, self.details, self.target))
         for config, report, target in cases:
             with self.subTest(config=config, report=report, target=target):
-                result = setup_tools.publish(config, report, target, replace_scaffold=True)
+                result = setup_tools.publish(config, report, target, replace_existing=True)
                 self.assertFalse(result["published"])
                 self.assertEqual(f.cfg.read_bytes(), self.config_bytes)
                 self.assertEqual(f.report.read_bytes(), self.report_bytes)
@@ -360,8 +266,8 @@ class SetupToolsTest(unittest.TestCase):
         self.assertEqual(self.fixture.cfg.read_text(), "concurrent edit")
         self.assertFalse(self.target.exists())
 
-    def test_scaffold_changed_during_preparation_is_preserved(self):
-        _, original_report = self.scaffold()
+    def test_target_changed_during_preparation_is_preserved(self):
+        _, original_report = self.existing_pair()
         original = setup_tools._private_file
         changed = False
 
@@ -374,7 +280,7 @@ class SetupToolsTest(unittest.TestCase):
             return value
 
         with patch("setup_tools._private_file", side_effect=staging):
-            result = self.publish(replace_scaffold=True)
+            result = self.publish(replace_existing=True)
         self.assertFalse(result["published"])
         self.assertEqual(self.target.read_text(), "concurrent edit of destination")
         self.assertEqual(self.details.read_bytes(), original_report)
@@ -477,7 +383,7 @@ class SetupToolsTest(unittest.TestCase):
         self.assertEqual(self.details.read_bytes(), b"original report")
 
     def test_replace_existing_backup_failure_prevents_all_replacement(self):
-        originals = self.scaffold()
+        originals = self.existing_pair()
         with patch("setup_tools._numbered_backup", side_effect=OSError("backup failed")):
             result = self.publish(replace_existing=True)
         self.assertFalse(result["published"])

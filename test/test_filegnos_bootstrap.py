@@ -35,6 +35,7 @@ class PrepareTest(unittest.TestCase):
         self.socket.write_bytes(b"existing endpoint")
 
     def start(self, argv, **kwargs):
+        self.assertTrue(kwargs["start_new_session"])
         self.assertEqual(argv[1:], ["-B", "-m", "filegnos", "serve", "--enrich-batch", "0"])
         for key in ("stdin", "stdout", "stderr"):
             self.assertEqual(kwargs[key], subprocess.DEVNULL)
@@ -130,11 +131,6 @@ class PrepareTest(unittest.TestCase):
                 self.assertIsNone(setup.existing_interpreter())
         self.run.assert_not_called()
         self.spawn.assert_not_called()
-
-    def test_starts_a_new_session(self):
-        self.assertEqual(setup.managed_python().parts[-2:], ("bin", "python"))
-        self.assertEqual(setup.prepare()["service"], "started")
-        self.assertTrue(self.spawn.call_args.kwargs["start_new_session"])
 
     def test_unusable_existing_endpoint_is_never_replaced(self):
         self.endpoint()

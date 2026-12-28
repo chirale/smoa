@@ -122,12 +122,14 @@ def _bindings(models, providers, bins, selections, routes):
 
 
 def _draft(cfg, report, repo):
-    """Only migrate incomplete, recognizable discovery examples for this project."""
+    """Only a matching pair from incomplete discovery is eligible for a rebuild."""
     examples = discovery.config_template()
     profiles = cfg.get("profiles")
-    if (not isinstance(profiles, dict) or not profiles or not profiles.keys() <= examples["profiles"].keys()
+    if ("_setup" in cfg or not isinstance(profiles, dict) or not profiles or not profiles.keys() <= examples["profiles"].keys()
             or report.get("configured") is not False or not discovery.placeholder_fields(cfg)
             or not isinstance(report.get("profiles"), dict) or report["profiles"].keys() != profiles.keys()
+            or any(not isinstance(row, dict) or not isinstance(row.get("issues"), list)
+                   for row in report["profiles"].values())
             or cfg.get("repository") not in (str(repo), "CHANGE_REPOSITORY")
             or any(cfg.get(field) != examples[field] for field in ("backend", "platform"))
             or not isinstance(cfg.get("checks"), list)
@@ -138,46 +140,23 @@ def _draft(cfg, report, repo):
                    or not isinstance(row.get("opencode_model"), str)
                    for name, row in profiles.items())):
         raise ValueError("Existing setup preserved. Review it with launcher-check or choose a new --out path.")
-    return cfg, report
+    return tuple(profiles)
 
 
-def _preserves_draft(old, details, cfg, report):
-    for alias, previous in old["profiles"].items():
-        row = details["profiles"][alias]
-        if not isinstance(row, dict) or not isinstance(row.get("issues"), list):
-            return False
-        if row.get("selected") and row["selected"] != report["profiles"].get(alias, {}).get("selected"):
-            return False
-        current = cfg["profiles"].get(alias)
-        route_pending = "CHANGE_" in previous["opencode_model"]
-        start = previous.get("start")
-        if not isinstance(start, list) or not start or not all(isinstance(arg, str) for arg in start):
-            return False
-        # A partial route or weight placeholder is not consent to switch
-        # executables, including those shared with other active profiles.
-        for service, command in (("opencode", previous.get("opencode_bin")), (previous["engine"], start[0])):
-            if command and not discovery.placeholder_fields(command) and command != report["binaries"].get(service):
-                return False
-        if not current:
-            # A matching example route alone can be left behind when neither
-            # the engine nor the weights were available during discovery.
-            if not route_pending and not (row.get("match") == "incomplete" and not row.get("selected")
-                                          and previous["engine"] + "_missing" in row.get("issues", [])):
-                return False
-            continue
-        for key, value in previous.items():
-            if key == "start" or (route_pending and key == "port"):
-                continue
-            if not discovery.placeholder_fields(value) and value != current.get(key):
-                return False
-        if len(start) != len(current["start"]):
-            return False
-        for i, (before, after) in enumerate(zip(start, current["start"])):
-            if route_pending and i and start[i - 1] in ("--port", "-p"):
-                continue
-            if not discovery.placeholder_fields(before) and before != after:
-                return False
-    return True
+def _review_draft(previous, profiles, config, report, original, confirm):
+    # Publish checks again after the operator has had time to decide.
+    result = setup_validation.validate(config, report, defer_auth=True)
+    if not result["valid"]:
+        raise ValueError(result["findings"][0]["action"])
+    for path, identity in original.items():
+        setup_tools._require_same(path, identity)
+    print("Uninstall keeps profiles. Setup found an incomplete draft.")
+    print("Draft profiles: " + ", ".join(previous))
+    print("Validated replacement profiles: " + ", ".join(profiles))
+    print("Files to back up and replace:", *(ai_inventory._text(p) for p in original), sep="\n  ", flush=True)
+    if not confirm or not confirm("Save private backups and replace this draft?"):
+        raise ValueError("Kept the draft and report. Use --replace-draft to authorize replacement "
+                         "or --out for a separate profile.")
 
 
 def _project_checks(repo, checks):
@@ -195,10 +174,11 @@ def _project_checks(repo, checks):
     raise ValueError("No project check detected. Supply --check COMMAND.")
 
 
-def _configure(target, repo, inventory, checks, binaries, selections, routes, opencode_configs):
+def _configure(target, repo, inventory, checks, binaries, selections, routes, opencode_configs,
+               replace_draft, confirm_draft):
     target, details = setup_tools._profile_paths(target)
     original = {path: setup_tools._current(path) for path in (target, details)}
-    previous, scaffold = None, False
+    previous = None
     repo = discovery.repo_root(repo)
     if any(original.values()):
         if not all(original.values()):
@@ -215,13 +195,9 @@ def _configure(target, repo, inventory, checks, binaries, selections, routes, op
             return True
         if cfg is None or data is None:
             raise ValueError("Unreadable setup files preserved. Choose a new --out path.")
-        if "_setup" in cfg:
-            setup_tools._scaffold(target, details)
-            scaffold = True
-        else:
-            previous = _draft(cfg, data, repo)
-            if not checks and cfg.get("repository") == str(repo) and cfg.get("checks"):
-                checks = [shlex.join(command) for command in cfg["checks"]]
+        previous = _draft(cfg, data, repo)
+        if not checks and cfg.get("repository") == str(repo) and cfg.get("checks"):
+            checks = [shlex.join(command) for command in cfg["checks"]]
 
     if not (repo / ".git").exists():
         raise ValueError("Choose a Git project with --repo PATH.")
@@ -242,8 +218,7 @@ def _configure(target, repo, inventory, checks, binaries, selections, routes, op
     if len(pairs) > 128:
         raise ValueError("More than 128 profiles found. Narrow the selection with --select and --route.")
     defaults = {row["engine"]: row["default"] for row in credential_setup.read_defaults(target)}
-    template = dict(previous[0]) if previous else {}
-    template.update(profiles={}, sequence={}, fallbacks={})
+    template = {"profiles": {}, "sequence": {}, "fallbacks": {}}
     for alias, (engine, _, route) in pairs.items():
         profile = template["profiles"][alias] = {"engine": engine}
         if engine in defaults:
@@ -262,26 +237,27 @@ def _configure(target, repo, inventory, checks, binaries, selections, routes, op
         manual = _assignments(selections).keys() & _assignments(routes).keys()
         if any(row["match"] != "id" and alias not in manual for alias, row in data["profiles"].items()):
             raise ValueError("A model or route changed during discovery. Refresh the inventory and retry.")
-        if previous and not _preserves_draft(*previous, cfg, data):
-            raise ValueError("A previous selection could not be preserved. Review the draft or use a new --out path.")
         discovery.write_exclusive(config, cfg)
         discovery.write_exclusive(report, data)
-        result = setup_tools.publish(config, report, target, replace_scaffold=scaffold,
-                                     replace_existing=bool(previous), defer_auth=True,
-                                     expected_destinations=original)
+        if previous and not replace_draft:
+            _review_draft(previous, pairs, config, report, original, confirm_draft)
+        result = setup_tools.publish(config, report, target, replace_existing=bool(previous),
+                                     defer_auth=True, expected_destinations=original)
     if not result["published"]:
         raise ValueError(result["findings"][0]["action"])
     print("Published statically validated profiles: " + ", ".join(pairs))
     if result["backups"]:
-        print("Previous configuration and report saved in private numbered backups.")
+        print("Previous setup saved in private backups:",
+              *(ai_inventory._text(path) for path in result["backups"].values()), sep="\n  ")
     return True
 
 
 def configure(target, repo, *, inventory=None, checks=(), binaries=(), selections=(),
-              routes=(), opencode_configs=()):
+              routes=(), opencode_configs=(), replace_draft=False, confirm_draft=None):
     """Keep the CLI/inventory usable even when no profile can be published."""
     try:
-        return _configure(target, repo, inventory, checks, binaries, selections, routes, opencode_configs)
+        return _configure(target, repo, inventory, checks, binaries, selections, routes, opencode_configs,
+                          replace_draft, confirm_draft)
     except (OSError, ValueError, IndexCoverageError) as exc:
         print("Profile setup incomplete. " + ai_inventory._text(exc))
         return False

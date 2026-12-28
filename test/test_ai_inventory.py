@@ -58,16 +58,6 @@ class FormatTests(unittest.TestCase):
         self.assertTrue(all(not row["model_formats"] for row in rows))
         self.assertTrue(all(not row["format_candidates"] for row in models))
 
-    def test_manifest_linked_weights_stay_separate_from_standalone_files(self):
-        store = dict(store="ollama", format="gguf", complete=None, selectable=False)
-        engines = [dict(engine="llama.cpp", role="server", executable=True, selectable=False)]
-        engine_inventory.annotate_models(engines, [store])
-        self.assertFalse(store["store_engine_present"])
-        engines.append(dict(engine="ollama", role="cli", executable=True, selectable=False))
-        engine_inventory.annotate_models(engines, [store])
-        self.assertTrue(store["store_engine_present"])
-        self.assertEqual(store["format_candidates"], [])
-
     @unittest.skipUnless(find_spec("filegnos"), "Put the Filegnos checkout on PYTHONPATH")
     def test_live_index_before_and_after_enrichment_and_refresh(self):
         index, home = self.private_index()
@@ -149,6 +139,16 @@ class FormatTests(unittest.TestCase):
         self.assertFalse(row["selectable"])
         self.assertEqual(row["format_candidates"], [])
         self.assertEqual(index.status()["semantic"], before)
+        self.assertFalse(row["store_engine_present"])
+        command = root / "ollama"
+        command.write_text("#!/bin/sh\nexit 1\n")
+        command.chmod(0o700)
+        index.scan(root, exclude=[excluded])
+        stored = ai_inventory.collect()["models"]
+        self.assertCountEqual([item["path"] for item in stored],
+                              [str(blobs / ("sha256-" + letter * 64)) for letter in "af"])
+        self.assertTrue(all(item["store_engine_present"] for item in stored))
+        self.assertTrue(all(item["format_candidates"] == [] for item in stored))
         # A separate checkpoint for the manifest tree cannot authorize the
         # sibling paths, even when both trees have been indexed.
         other = home / "split"

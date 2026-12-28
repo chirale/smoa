@@ -64,6 +64,11 @@ def _read(path):
         raw = stream.read(_LIMIT + 1)
     if len(raw) > _LIMIT:
         raise ValueError("JSON size limit exceeded")
+    return parse_object(raw)
+
+
+def parse_object(raw):
+    """Use the same strict JSON rules for validation and credential updates."""
     value = json.loads(raw.decode("utf-8-sig"), object_pairs_hook=_unique, parse_constant=_constant)
     if not isinstance(value, dict):
         raise ValueError("Expected a JSON object")

@@ -12,7 +12,6 @@ import discovery
 import setup_validation
 
 
-SCAFFOLD_SCHEMA = "smoa-scaffold-v1"  # Read legacy drafts for migration only.
 _LIMIT = 8 * 1024 * 1024
 
 
@@ -75,27 +74,6 @@ def _snapshot(path):
         raise _PublicationError("publication.changed", "The configuration changed while being read. Retry after reviewing the files.")
     _require_same(path, _identity(before))
     return raw, _identity(before)
-
-
-def _unique(pairs):
-    result = {}
-    for key, value in pairs:
-        if key in result:
-            raise ValueError("Duplicate JSON field")
-        result[key] = value
-    return result
-
-
-def _scaffold(config, report):
-    originals = {path: _snapshot(path) for path in (report, config)}
-    cfg = json.loads(originals[config][0].decode("utf-8-sig"), object_pairs_hook=_unique)
-    details = json.loads(originals[report][0].decode("utf-8-sig"), object_pairs_hook=_unique)
-    if not (isinstance(cfg, dict) and cfg.get("_setup") == {
-                "state": "awaiting_agent", "schema": SCAFFOLD_SCHEMA}
-            and discovery.placeholder_fields(cfg) and isinstance(details, dict)
-            and details.get("kind") == SCAFFOLD_SCHEMA and details.get("configured") is False):
-        raise _PublicationError("publication.scaffold", "The existing pair is not an awaiting-agent scaffold. Choose a new output name; completed configurations are never replaced.")
-    return originals
 
 
 def _private_file(parent, prefix, suffix, raw):
@@ -207,7 +185,7 @@ def _failure(field, action, previous=None, issue="config_invalid"):
     return result
 
 
-def publish(config_path, report_path, target_path, *, replace_scaffold=False, replace_existing=False,
+def publish(config_path, report_path, target_path, *, replace_existing=False,
             defer_auth=False, expected_destinations=None):
     """Freshly validate and publish, backing up every explicitly replaced file."""
     temporaries, backups, created, installed = [], {}, {}, {}
@@ -224,14 +202,10 @@ def publish(config_path, report_path, target_path, *, replace_scaffold=False, re
         destinations = {path: _current(path) for path in (target, details)}
         if expected_destinations is not None and destinations != expected_destinations:
             raise _PublicationError("publication.changed", "The original setup changed during discovery. Review the saved files and retry.")
-        existing = [identity is not None for identity in destinations.values()]
-        if any(existing):
-            if replace_existing:
-                originals = {path: _snapshot(path) for path, identity in destinations.items() if identity is not None}
-            elif replace_scaffold and all(existing):
-                originals = _scaffold(target, details)
-            else:
-                raise _PublicationError("publication.destination", "An output file already exists. Choose a new output name, or explicitly authorize backed-up replacement with --replace-existing (--replace-scaffold only replaces a marked scaffold pair).")
+        if any(destinations.values()):
+            if not replace_existing:
+                raise _PublicationError("publication.destination", "An output file already exists. Choose a new output name or authorize backed-up replacement with --replace-existing.")
+            originals = {path: _snapshot(path) for path, identity in destinations.items() if identity is not None}
         target.parent.mkdir(parents=True, mode=0o700, exist_ok=True)
         payloads = {details: (json.dumps(data, ensure_ascii=False, indent=2) + "\n").encode("utf-8"),
                     target: (json.dumps(cfg, ensure_ascii=False, indent=2) + "\n").encode("utf-8")}
@@ -301,11 +275,8 @@ def add_commands(modes):
     publish_parser.add_argument("--report", type=Path, required=True)
     publish_parser.add_argument("--out", type=Path, required=True)
     publish_parser.add_argument("--defer-auth", action="store_true", help="Publish structurally valid setup with credential availability deferred to runtime")
-    replacement = publish_parser.add_mutually_exclusive_group()
-    replacement.add_argument("--replace-scaffold", action="store_true",
-                                help="Back up and replace only a verified awaiting-agent scaffold pair")
-    replacement.add_argument("--replace-existing", action="store_true",
-                             help="Back up and replace existing configuration/report files")
+    publish_parser.add_argument("--replace-existing", action="store_true",
+                                help="Back up and replace existing configuration/report files")
 
 
 def main(args):
@@ -322,7 +293,7 @@ def main(args):
                 print(f'{finding["field"]}: {finding["action"]}')
             print(diagnostics.format_report(result["issues"]))
     else:
-        result = publish(args.config, args.report, args.out, replace_scaffold=args.replace_scaffold,
+        result = publish(args.config, args.report, args.out,
                          replace_existing=args.replace_existing, defer_auth=args.defer_auth)
         print(json.dumps(result, ensure_ascii=False))
     return 0 if result["valid"] else 1

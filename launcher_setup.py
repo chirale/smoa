@@ -33,16 +33,33 @@ def report_path(config):
     return Path(config).with_name(Path(config).stem + ".discovery.json")
 
 
-def _confirm_reinstall():
+def _confirm(question):
     if sys.stdin is None or not sys.stdin.isatty():
         return False
-    print("A previous SMoA CLI was archived. Install a fresh copy and keep the archive? [y/N] > ",
-          end="", file=sys.stderr, flush=True)
+    print(question + " [y/N] > ", end="", file=sys.stderr, flush=True)
     try:
         return input().strip().casefold() in {"y", "yes", "s", "si", "sì"}
     except (EOFError, KeyboardInterrupt, OSError):
         print(file=sys.stderr)
         return False
+
+
+def _retry_command(prefix, args, target):
+    """Keep the supplied choices, but never send a failed migration back to the same files."""
+    candidate = target
+    version = 1
+    while os.path.lexists(candidate) or os.path.lexists(report_path(candidate)):
+        version += 1
+        candidate = target.with_name(f"{target.stem}-{version}{target.suffix}")
+    command = [*prefix, "prepare-setup", "--repo", str(absolute(args.repo)), "--out", str(candidate)]
+    for option in ("check", "bin", "select", "route", "opencode_config"):
+        for value in getattr(args, option):
+            command.extend(["--" + option.replace("_", "-"), str(value)])
+    if args.no_scan:
+        command.append("--no-scan")
+    if args.filegnos_db:
+        command.extend(["--filegnos-db", str(args.filegnos_db)])
+    return shlex.join(command)
 
 
 def prepare(args):
@@ -68,7 +85,7 @@ def prepare(args):
     if args.install_cli:
         dest, launcher = installer.locations()
         archived = installer.pending_reinstall()
-        if not archived or _confirm_reinstall():
+        if not archived or _confirm("A previous SMoA CLI was archived. Install a fresh copy and keep the archive?"):
             installer.install_program(dest, launcher, fresh=archived)
             print("SMoA command:", _text(launcher))
             prefix = [str(launcher)]
@@ -79,10 +96,11 @@ def prepare(args):
     target = absolute(args.out)
     if not setup_profiles.configure(target, absolute(args.repo), inventory=inventory,
                                     checks=args.check, binaries=args.bin, selections=args.select,
-                                    routes=args.route, opencode_configs=args.opencode_config):
-        retry = shlex.join([*prefix, "prepare-setup", "--out", str(target)])
+                                    routes=args.route, opencode_configs=args.opencode_config,
+                                    replace_draft=args.replace_draft, confirm_draft=_confirm):
+        retry = _retry_command(prefix, args, target)
         if _text(retry) == retry:
-            print(f"Retry from the Git project with the missing options:\n  {retry}")
+            print(f"To keep existing files, retry with a free output path and any missing options:\n  {retry}")
         return 1
     command = shlex.join([*prefix, "serve", "--config", str(target)])
     if _text(command) == command:
@@ -145,15 +163,6 @@ def write_html_card(path, document, *, protected=()):
     finally:
         temporary.unlink(missing_ok=True)
     return path
-
-
-def technical_card(cfg, report, config):
-    """Legacy entry point: saved information is not a fresh validation."""
-    snapshot = system_card.build_snapshot(cfg, report,
-        {"valid": False, "findings": [], "warnings": []},
-        config_path=config, report_path=report_path(Path(config)),
-        hardware=calibration.machine())
-    return system_card.render_terminal(snapshot)
 
 
 def check(config, *, report=None, quiet=False, details=False, inventory=False,

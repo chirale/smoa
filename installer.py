@@ -14,7 +14,7 @@ from install_state import (DIRECTORIES, FILES, SOURCE, VERSION, launcher_body,
                            locations, pending_reinstall)
 import setup_tools
 
-LAUNCHER_CACHE = "launcher-source-v17"
+LAUNCHER_CACHE = "launcher-source-v18"
 
 
 def config_path():
@@ -24,7 +24,10 @@ def config_path():
 def add_setup_options(setup):
     setup.add_argument("--out", type=Path, default=config_path(), help="Configuration destination")
     setup.add_argument("--repo", type=Path, default=Path.cwd(), help="Git project for the profile")
-    setup.add_argument("--inventory-only", action="store_true", help="Skip profile setup even on Apple Silicon")
+    profiles = setup.add_mutually_exclusive_group()
+    profiles.add_argument("--inventory-only", action="store_true", help="Skip profile setup even on Apple Silicon")
+    profiles.add_argument("--replace-draft", action="store_true",
+                          help="Back up and rebuild a recognized incomplete draft without asking for confirmation")
     scope = setup.add_mutually_exclusive_group()
     scope.add_argument("--scan", type=Path, action="append", default=[], metavar="DIR",
                        help="Authorize a Filegnos metadata scan of this directory only (repeatable)")

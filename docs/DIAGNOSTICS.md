@@ -54,12 +54,17 @@ OpenCode routes. If two IDs differ, verify the pairing before explicitly
 binding both sides with `--select` and `--route`. See the
 [setup options and example](../tools/SETUP.md).
 
-A valid configuration and report stay intact. If a recognized draft can
-be migrated while preserving its bindings, publication saves private
-numbered backups before replacement. Unrecognized or unpaired files,
-competing choices and concurrent edits can block migration. Choose a new
-`--out` path to keep both versions. To make a separate backup at any time,
-use `python3 smoa.py backup-setup /path/to/mac.json`.
+Uninstall leaves the profile and report in place. If setup reports an
+incomplete draft, rerun the current launcher from your project. It validates
+a new configuration from current inventory and displays the previous and
+proposed profiles. Approving replacement saves private backups of both
+files. The new configuration can omit old selections or launch options.
+Declining preserves the draft and prints a command with a free output path.
+
+For unattended use, `prepare-setup --replace-draft` authorizes this rebuild
+only for a recognized incomplete discovery pair. A valid setup stays intact.
+Unmatched or unknown files and concurrent edits prevent replacement. To make
+a separate backup, use `python3 smoa.py backup-setup /path/to/mac.json`.
 
 Inspect `binary_candidates`, `executable_search_truncated` and `omitted` in
 `discover --inventory-only --summary --no-home-search --no-history`.
@@ -95,8 +100,7 @@ Publication revalidates fresh and writes private files. `--replace-existing`
 backs up the current configuration and report using the next available `.bck`
 names before replacing them; it can repair malformed or incomplete files as well
 as update a completed configuration. Without a replacement flag, occupied targets
-are refused. The legacy `--replace-scaffold` flag remains limited to a verified
-awaiting-agent scaffold pair. Resolve any publication failure before continuing.
+are refused.
 
 When setup succeeds, run the printed `serve --config CONFIG` command to
 start a server. An incomplete profile returns status 1. The inventory and

@@ -1,5 +1,4 @@
 """Static hardware information and fresh validation of saved setups."""
-import copy
 from contextlib import redirect_stderr, redirect_stdout
 import io
 import json
@@ -56,11 +55,19 @@ class LauncherValidationTest(unittest.TestCase):
         self.cfg["fallbacks"] = {}
         self.fixture.cfg.write_text(json.dumps(self.cfg))
         original = self.fixture.cfg.read_bytes()
-        with patch("calibration.machine", return_value=HOST), \
+        host = dict(HOST, processor=HOST["processor"] + "\x1b[2J\u202e\x07")
+        with patch("calibration.machine", return_value=host), \
                 patch("subprocess.Popen", side_effect=AssertionError("Unexpected inference")), \
                 patch("socket.socket", side_effect=AssertionError("Unexpected connection")), \
                 patch("history_hints.collect", side_effect=AssertionError("Unexpected history")):
             status, output, errors = command("launcher-check", self.fixture.cfg)
+            detail_status, details, detail_errors = command("launcher-check", self.fixture.cfg, "--details", "--inventory")
+        self.assertEqual((detail_status, detail_errors), (0, ""))
+        for control in ("\x1b", "\u202e", "\x07"):
+            self.assertNotIn(control, output + details)
+        self.assertNotIn("Gemma-4-4bit", output)
+        self.assertIn("Gemma-4-4bit", details)
+        self.assertNotIn("local-secret", details)
         self.assertEqual(status, 0, output)
         self.assertEqual(errors, "")
         for expected in ("Mac-test", "Apple test chip", "32.0 GiB", "CPU cores: 10",
@@ -70,6 +77,7 @@ class LauncherValidationTest(unittest.TestCase):
             self.assertIn(profile["engine"], output)
             self.assertIn(profile["model"], output)
             self.assertNotIn(profile["opencode_model"], output)
+            self.assertIn(profile["opencode_model"], details)
         self.assertEqual(output.count("unassigned; to calibrate"),
                          len(self.cfg["profiles"]))
         self.assertNotIn("local-secret", output)
@@ -133,21 +141,6 @@ class LauncherValidationTest(unittest.TestCase):
         self.assertFalse(selected.with_suffix(".discovery.json").exists())
         self.assertEqual(command("launcher-check", selected, "--quiet")[0], 1)
 
-    def test_terminal_card_removes_controls_and_does_not_change_role_assignments(self):
-        cfg, report = copy.deepcopy(self.cfg), copy.deepcopy(self.report)
-        alias = next(iter(cfg["profiles"]))
-        cfg["profiles"][alias]["model"] = "model\x1b[2J\rspoofed\u202e"
-        cfg["profiles"][alias]["opencode_model"] = "provider/model\x07"
-        report["warnings"] = ["warning\x1b[31m"]
-        host = dict(HOST, processor="chip\x1b[2J")
-        before = copy.deepcopy(cfg)
-        with patch("calibration.machine", return_value=host):
-            output = launcher_setup.technical_card(cfg, report, "config\x00.json")
-        for control in ("\x1b", "\r", "\u202e", "\x07", "\x00"):
-            self.assertNotIn(control, output)
-        self.assertIn("saved assignments", output)
-        self.assertEqual(cfg, before)
-
     def test_json_and_html_share_one_fresh_snapshot_without_another_discovery(self):
         weights = Path(self.report["profiles"]["X_I2M"]["selected"])
         (weights / "config.json").write_text(json.dumps({
@@ -193,16 +186,6 @@ class LauncherValidationTest(unittest.TestCase):
         self.assertNotIn("Static validation passed", output)
         self.assertIn("Setup needs attention", output_path.read_text(encoding="utf-8"))
 
-    def test_details_and_inventory_are_explicit_views_of_the_same_evidence(self):
-        with patch("calibration.machine", return_value=HOST):
-            status, output, errors = command("launcher-check", self.fixture.cfg, "--details", "--inventory")
-        self.assertEqual((status, errors), (0, ""))
-        self.assertIn("Executable:", output)
-        self.assertIn("Metadata file:", output)
-        self.assertIn("Route:", output)
-        self.assertIn("Unselected inventory", output)
-        self.assertIn("Gemma-4-4bit", output)
-
     def test_quiet_rejects_all_display_and_export_options_before_work(self):
         output_path = self.fixture.home / "should-not-exist.html"
         for extra in (("--details",), ("--inventory",), ("--json",), ("--html", output_path)):
@@ -223,7 +206,7 @@ class LauncherValidationTest(unittest.TestCase):
         self.assertIn("Could not save the system card", errors)
         self.assertEqual(output_path.read_bytes(), b"user-owned page")
 
-    def test_json_discovery_writes_parseable_diagnostics_without_support_or_questions(self):
+    def test_json_discovery_reports_ambiguity_without_interactive_input(self):
         alternate = self.fixture.home / "Local MLX/Inkling-2-Mini-4bit"
         alternate.mkdir()
         (alternate / "config.json").write_text('{"model_type":"demo"}')
@@ -251,7 +234,6 @@ class LauncherValidationTest(unittest.TestCase):
                 self.assertNotEqual(data["diagnostic_code"], 0)
                 self.assertFalse(data["configured"])
                 self.assertTrue(self.fixture.cfg.is_file())
-                self.assertNotIn("Choice", output)
 
 
 class HtmlPublicationTest(unittest.TestCase):

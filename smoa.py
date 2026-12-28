@@ -799,7 +799,7 @@ def _main():
     if args.mode == "install":
         if (args.from_setup is not None) != args.confirm_reinstall:
             parser.error("--from-setup CONFIG and --confirm-reinstall must be used together")
-        if args.from_setup is not None and (args.scan or args.check or args.select or args.route
+        if args.from_setup is not None and (args.replace_draft or args.scan or args.check or args.select or args.route
                                             or args.bin or args.opencode_config or args.filegnos_db):
             parser.error("--from-setup cannot run discovery or scan directories")
     os.umask(0o077)

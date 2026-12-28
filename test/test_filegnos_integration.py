@@ -5,10 +5,7 @@ import json
 import os
 from pathlib import Path
 import struct
-import subprocess
-import sys
 import tempfile
-import threading
 import unittest
 from unittest.mock import patch
 
@@ -16,57 +13,28 @@ import discovery
 from filegnos_inventory import Filegnos, IndexCoverageError
 import model_inventory
 from test import test_discovery
-from test import test_model_inventory
+from test.fixtures.index_service import FilegnosService
+
+
+def gguf_header(entries):
+    def string(value):
+        raw = value.encode()
+        return struct.pack("<Q", len(raw)) + raw
+    data = b"GGUF" + struct.pack("<IQQ", 3, 0, len(entries))
+    for key, value in entries:
+        data += string(key)
+        data += struct.pack("<I", 8 if isinstance(value, str) else 4)
+        data += string(value) if isinstance(value, str) else struct.pack("<I", value)
+    return data
 
 
 @unittest.skipUnless(find_spec("filegnos"), "Install Filegnos to run the real socket tests")
-class FilegnosIntegrationTest(unittest.TestCase):
-    def test_cli_with_installed_client_and_no_server(self):
-        import filegnos
-
-        home = Path(self.enterContext(tempfile.TemporaryDirectory())).resolve()
-        env = {"HOME": str(home), "PATH": str(home), "PYTHONDONTWRITEBYTECODE": "1",
-               "PYTHONPATH": str(Path(filegnos.__file__).resolve().parents[1])}
-        cli = [sys.executable, "-B", str(Path(discovery.__file__).with_name("smoa.py"))]
-        for args in (["install"], ["discover", "--inventory-only", "--no-history"]):
-            with self.subTest(args=args):
-                proc = subprocess.run([*cli, *args], env=env, cwd=home, stdin=subprocess.DEVNULL,
-                                      capture_output=True, text=True, timeout=10)
-                self.assertEqual(proc.returncode, 1)
-                self.assertEqual(proc.stdout, "")
-                self.assertIn("Cannot query Filegnos", proc.stderr)
-                self.assertIn("filegnos-prepare", proc.stderr)
-                self.assertNotIn("Traceback", proc.stderr)
-                for name in (".config", ".local", ".filegnos", "mac.json", "mac.discovery.json"):
-                    self.assertFalse((home / name).exists())
-
-    def serve(self, *roots, enrich=False):
-        from filegnos import Index
-        from filegnos.ipc import IndexServer
-
-        writer = self.enterContext(Index())
-        for root in roots:
-            writer.scan(root)
-        if enrich:
-            writer.enrich()
-        reader = self.enterContext(Index(read_only=True))
-        server = self.enterContext(IndexServer(reader))
-        stop = threading.Event()
-        thread = threading.Thread(target=server.serve_forever, args=(stop,), daemon=True)
-        thread.start()
-
-        def shutdown():
-            stop.set()
-            thread.join(3)
-            self.assertFalse(thread.is_alive())
-
-        self.addCleanup(shutdown)
-        return writer
-
+class FilegnosIntegrationTest(FilegnosService, unittest.TestCase):
     def test_paged_inventory_and_excluded_subtree(self):
         fixture = test_discovery.DiscoveryTest()
         self.addCleanup(fixture.doCleanups)
-        fixture.setUp(fake_filegnos=False)
+        with patch.object(tempfile, "tempdir", "/tmp"):
+            fixture.setUp(fake_filegnos=False)
         root = fixture.home / "DS4"
         mlx = fixture.home / "Local MLX"
         sibling = fixture.home / "DS4-private"
@@ -81,10 +49,10 @@ class FilegnosIntegrationTest(unittest.TestCase):
         parser = argparse.ArgumentParser()
         discovery.add_command(parser.add_subparsers())
 
-        def inventory(*options):
+        def inventory():
             args = parser.parse_args(["discover", "--no-history", "--inventory-only",
                                       "--repo", str(fixture.repo), "--models", str(root),
-                                      "--models", str(mlx), *options])
+                                      "--models", str(mlx)])
             return discovery.discover(args)[1]
 
         writer = self.serve(root, mlx, sibling)
@@ -101,13 +69,13 @@ class FilegnosIntegrationTest(unittest.TestCase):
             inventory()
 
     def test_enriched_headers_and_changed_blob(self):
-        fixture = test_model_inventory.InventoryTests()
-        self.addCleanup(fixture.doCleanups)
-        fixture.setUp(fake_filegnos=False)
-        root = fixture.root
+        home = Path(self.enterContext(tempfile.TemporaryDirectory(dir="/tmp"))).resolve()
+        self.enterContext(patch.dict(os.environ, {"HOME": str(home)}, clear=True))
+        root = home / "models"
+        root.mkdir()
         gguf = root / "plain.gguf"
-        gguf.write_bytes(fixture.gguf([("general.architecture", "gemma"), ("general.file_type", 15),
-                                       ("general.quantization_version", 2)]))
+        gguf.write_bytes(gguf_header([("general.architecture", "gemma"), ("general.file_type", 15),
+                                     ("general.quantization_version", 2)]))
         repo = root / "models--org--Example"
         blob = repo / "blobs/opaque"
         link = repo / "snapshots/abc/named.gguf"
@@ -115,7 +83,7 @@ class FilegnosIntegrationTest(unittest.TestCase):
         link.parent.mkdir(parents=True)
         link.symlink_to("../../blobs/opaque")
         # Filegnos preserves the preceding fields when its tokenizer array limit is hit.
-        header = bytearray(fixture.gguf([("general.architecture", "llama"), ("general.file_type", 7)]))
+        header = bytearray(gguf_header([("general.architecture", "llama"), ("general.file_type", 7)]))
         struct.pack_into("<QQ", header, 8, 1, 3)
         key = b"tokenizer.ggml.scores"
         blob.write_bytes(header + struct.pack("<Q", len(key)) + key
@@ -146,7 +114,7 @@ class FilegnosIntegrationTest(unittest.TestCase):
         self.assertEqual(meta[mlx]["architecture"], "gemma")
         self.assertEqual(meta[mlx]["quantization"], {"bits": 4})
 
-        blob.write_bytes(fixture.gguf([("general.architecture", "changed")]))
+        blob.write_bytes(gguf_header([("general.architecture", "changed")]))
         client = Filegnos()
         rows = model_inventory.scan([root], filegnos=client)
         self.assertEqual(client.report()["metadata_reused"], 2)

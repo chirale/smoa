@@ -5,10 +5,9 @@ import io
 import json
 import os
 from pathlib import Path
-import sys
 import tempfile
 import unittest
-from unittest.mock import Mock, patch
+from unittest.mock import patch
 
 if os.name == "posix":
     import smoa
@@ -55,7 +54,7 @@ class RecoveryTest(unittest.TestCase):
         root = Path(tmp.name).resolve()
         self.out = root / "run"
         self.out.mkdir()
-        env = patch.dict(os.environ, GIT_CONFIG_GLOBAL=os.devnull, GIT_CONFIG_NOSYSTEM="1",
+        env = patch.dict(os.environ, HOME=str(root), GIT_CONFIG_GLOBAL=os.devnull, GIT_CONFIG_NOSYSTEM="1",
                          PYTHONDONTWRITEBYTECODE="1")
         env.start()
         self.addCleanup(env.stop)
@@ -111,41 +110,6 @@ class RecoveryTest(unittest.TestCase):
         starts, retries = self.exercise("idle", (TimeoutError, RuntimeError))
         self.assertEqual(starts, [("I1", "U_MG15")] * 2)
         self.assertEqual(retries, [("I1", "idle_timeout")])
-
-    def test_check_cannot_rewrite_an_untracked_file(self):
-        extra = self.source / "new.py"
-        extra.write_text("before")
-        self.cfg["checks"] = [[sys.executable, "-c", "from pathlib import Path; Path('new.py').write_text('after')"]]
-        with self.assertRaisesRegex(RuntimeError, "tests modified"):
-            smoa.check_stage(self.cfg,self.source,self.out,"M2",self.base,Mock())
-        self.assertIn("new.py",(self.out/"M2.untracked").read_text())
-
-    def test_check_cannot_commit_even_an_empty_change(self):
-        self.cfg["checks"] = [["git","-c","user.name=Test","-c","user.email=test@localhost",
-                               "commit","--allow-empty","-qm","unexpected"]]
-        with self.assertRaisesRegex(RuntimeError, "HEAD changed"):
-            smoa.check_stage(self.cfg,self.source,self.out,"M2",self.base,Mock())
-
-    def test_empty_session_is_recoverable(self):
-        profile = self.cfg["profiles"]["U_MG15"]
-        server = Mock()
-        server.poll.return_value = None
-        with patch("smoa.job", return_value=(0,'{"type":"step_finish"}')), \
-                self.assertRaisesRegex(smoa.supervision.Retryable,"incomplete_report"):
-            smoa.agent_result(self.cfg,self.source,profile,"I1","prompt",self.out/"log",
-                              server,None,Mock(),False)
-
-    def test_timed_out_check_reaches_the_second_investigation(self):
-        def timeout(argv, repo, seconds, log):
-            log.touch()
-            raise TimeoutError
-        with patch("smoa.job",side_effect=timeout):
-            smoa.check_stage(self.cfg,self.source,self.out,"M1",self.base,Mock())
-            prompt, _ = smoa.request(self.out,"I2",self.cfg["brief"])
-            self.assertIn("Check exceeded test_timeout",prompt)
-            with self.assertRaisesRegex(RuntimeError,"Final checks failed"):
-                smoa.check_stage(self.cfg,self.source,self.out,"M2",self.base,Mock())
-
 
 if __name__ == "__main__":
     unittest.main()

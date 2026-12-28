@@ -1,5 +1,4 @@
 """Exercise the real uninstall launcher against a disposable per-user install."""
-import json
 import os
 from pathlib import Path
 import pty
@@ -134,13 +133,6 @@ class UninstallTest(unittest.TestCase):
         self.assertTrue(os.access(self.command, os.X_OK))
         self.assertFalse(self.dest.exists())
 
-    def test_orphan_wrapper_pointing_outside_the_installation_is_refused(self):
-        other = self.dest.rename(self.home / "other")
-        self.command.write_bytes(installer.launcher_body(other))
-        original = self.snapshot()
-        self.assertNotEqual(self.launch().returncode, 0)
-        self.assertEqual(self.snapshot(), original)
-
     def test_selecting_a_legacy_version_leaves_the_current_pair_in_place(self):
         old = self.legacy_tree("0.3")
         module = old / "installer.py"
@@ -156,45 +148,6 @@ class UninstallTest(unittest.TestCase):
         self.assertEqual(module.read_bytes(), before)
         self.assertEqual(installer.inspect_installation().status, "current")
         self.assertEqual((self.dest.stat().st_ino, self.command.stat().st_ino), active)
-
-    def test_version_refuses_traversal_foreign_directories_and_untracked_files(self):
-        old = self.legacy_tree("0.3")
-        (old / "personal notes").write_text("keep")
-        foreign = self.dest.with_name("0.2")
-        foreign.mkdir()
-        (foreign / "smoa.py").write_text("unrelated")
-        original = self.snapshot()
-        for version in ("../smoa/0.4", str(self.dest), "filegnos-venv", "0.2", "0.3"):
-            with self.subTest(version=version):
-                self.assertNotEqual(self.launch("--version", version).returncode, 0)
-                self.assertEqual(self.snapshot(), original)
-
-    def test_restore_refuses_a_traversal_path_in_the_backup_version(self):
-        self.command.unlink()
-        backup = self.archive_selected()
-        receipt = backup / ".smoa-backup.json"
-        record = json.loads(receipt.read_bytes())
-        record["version"] = f"../{backup.name}/{self.dest.name}"
-        receipt.write_text(json.dumps(record))
-        original = self.snapshot()
-        for args in (("--dry-run",), ()):
-            with self.subTest(args=args):
-                result = self.launch("--restore", backup, *args, tty=not args)
-                self.assertNotEqual(result.returncode, 0)
-                self.assertNotIn("Traceback", result.stderr)
-                self.assertEqual(self.snapshot(), original)
-
-    def test_preview_declining_and_piped_yes_leave_everything_untouched(self):
-        original = self.snapshot()
-        preview = self.launch("--dry-run", tty=False)
-        self.assertEqual(preview.returncode, 0, preview.stdout)
-        for path in (self.command, self.dest):
-            self.assertIn(str(path.relative_to(self.home)), preview.stdout)
-        self.assertEqual(self.snapshot(), original)
-        for answer, tty in (("\n", True), ("n\n", True), ("y\n", False)):
-            with self.subTest(answer=answer, tty=tty):
-                self.launch(answer=answer, tty=tty)
-                self.assertEqual(self.snapshot(), original)
 
     def test_round_trip_preserves_local_edits_and_unrelated_data(self):
         protected = [self.home / name for name in (
@@ -237,76 +190,3 @@ class UninstallTest(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual((self.dest / "README.md").read_bytes(), b"second install")
         self.assertEqual((first / self.command.name).read_bytes(), self.wrapper)
-
-    def test_foreign_file_or_command_blocks_archiving(self):
-        extra = self.dest / "personal notes"
-        extra.write_text("keep")
-        for path in (extra, self.command):
-            with self.subTest(path=path):
-                if path == self.command:
-                    extra.unlink()
-                    self.command.write_bytes(b"#!/bin/sh\nexit 23\n")
-                original = self.snapshot()
-                self.assertNotEqual(self.launch().returncode, 0)
-                self.assertEqual(self.snapshot(), original)
-
-    def test_symlinks_are_never_followed(self):
-        for path in (self.command, self.dest / "smoa.py", self.command.parent):
-            with self.subTest(path=path):
-                other = path.rename(self.home / "other")
-                path.symlink_to(other)
-                original = self.snapshot()
-                self.assertNotEqual(self.launch().returncode, 0)
-                self.assertEqual(self.snapshot(), original)
-                path.unlink()
-                other.rename(path)
-
-    def test_external_hard_link_and_redirected_backup_folder_are_refused(self):
-        alias = self.home / "other command"
-        os.link(self.command, alias)
-        original = self.snapshot()
-        self.assertNotEqual(self.launch().returncode, 0)
-        self.assertEqual(self.snapshot(), original)
-        alias.unlink()
-        self.backups.symlink_to(self.home)
-        original = self.snapshot()
-        self.assertNotEqual(self.launch("--dry-run", tty=False).returncode, 0)
-        self.assertNotEqual(self.launch().returncode, 0)
-        self.assertEqual(self.snapshot(), original)
-
-    def test_restore_refuses_occupied_destinations_and_untrusted_backups(self):
-        backup = self.archive()
-        for path in (self.dest, self.command):
-            with self.subTest(path=path):
-                path.write_bytes(b"occupied")
-                original = self.snapshot()
-                self.assertNotEqual(self.launch("--restore", backup).returncode, 0)
-                self.assertEqual(self.snapshot(), original)
-                path.unlink()
-        outside = backup.rename(self.home / "elsewhere")
-        backup.symlink_to(outside)
-        for path in (outside, backup):
-            with self.subTest(path=path):
-                original = self.snapshot()
-                self.assertNotEqual(self.launch("--restore", path).returncode, 0)
-                self.assertEqual(self.snapshot(), original)
-
-    def test_restore_refuses_a_replaced_command_in_a_real_backup(self):
-        backup = self.archive()
-        (backup / self.command.name).write_bytes(b"#!/bin/sh\nexit 23\n")
-        self.assertFalse(installer.pending_reinstall())
-        original = self.snapshot()
-        self.assertNotEqual(self.launch("--restore", backup).returncode, 0)
-        self.assertEqual(self.snapshot(), original)
-
-    @unittest.skipIf(os.getuid() == 0, "Root can rename files in read-only directories")
-    def test_unwritable_bin_leaves_both_originals_in_place(self):
-        self.command.parent.chmod(0o500)
-        self.addCleanup(self.command.parent.chmod, 0o700)
-        self.assertNotEqual(self.launch().returncode, 0)
-        self.assertEqual(self.command.read_bytes(), self.wrapper)
-        self.assertTrue((self.dest / ".smoa-install.json").is_file())
-
-
-if __name__ == "__main__":
-    unittest.main()

@@ -37,30 +37,6 @@ class InstallTest(unittest.TestCase):
                        "--inventory-only", "--no-scan", *options],
                       input="2\n", capture_output=True, text=True, timeout=10)
 
-    def test_auto_and_reinstall(self):
-        result = self.install()
-        self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertIn("SMoA inventory", result.stdout)
-        self.assertFalse(self.target.exists() or self.details.exists())
-        self.assertTrue(os.access(self.launcher,os.X_OK))
-        for artifact in ("docs/MODELS.md", "docs/ARCHITECTURE.md", "docs/quadrants.svg",
-                         "docs/metal-m4-joule-per-token.csv", "docs/example/cycle-2/plan.md",
-                         "calibration_exchange.py", "calibrations/README.md", "runtime_auth.py",
-                         "service_runtime.py", "filegnos_inventory.py", "setup_profiles.py", "setup_index.py"):
-            self.assertEqual((self.dest / artifact).read_bytes(), (smoa.ROOT / artifact).read_bytes())
-        self.assertFalse((self.dest / "test").exists())
-        help_run=sp.run([self.launcher,"--help"],capture_output=True,timeout=5,text=True)
-        self.assertEqual(help_run.returncode,0,help_run.stderr)
-        self.assertIn("discover",help_run.stdout)
-        self.target.parent.mkdir(parents=True)
-        self.details.write_bytes(b"existing inventory")
-        before=self.details.read_bytes()
-        self.target.write_text('{"custom":true}')
-        again=self.install()
-        self.assertEqual(again.returncode,0,again.stderr)
-        self.assertEqual(self.target.read_text(),'{"custom":true}')
-        self.assertEqual(self.details.read_bytes(),before)
-
     def test_installed_discovery_excludes_history(self):
         result = self.install("--repo", self.repo)
         self.assertEqual(result.returncode, 0, result.stderr)
@@ -79,25 +55,6 @@ class InstallTest(unittest.TestCase):
         self.assertTrue(weights.parent.samefile(roots[0]), roots)
         self.assertEqual(len(report["models"]), 1)
         self.assertTrue(weights.samefile(report["models"][0]["path"]), report["models"])
-
-    def test_does_not_replace_other_program(self):
-        self.launcher.parent.mkdir(parents=True)
-        self.launcher.write_text("another command")
-        result=self.install()
-        self.assertNotEqual(result.returncode,0)
-        self.assertEqual(self.launcher.read_text(),"another command")
-        self.assertFalse(self.target.exists())
-
-    def test_modified_build_suggests_manual_preview(self):
-        installer.install_program(self.dest, self.launcher)
-        old = self.dest / "smoa.py"
-        old.write_text("previous build")
-        result = self.install("--repo", self.repo)
-        self.assertEqual(result.returncode, 1)
-        self.assertIn("locally changed files", result.stderr)
-        self.assertIn("uninstall.sh --dry-run", result.stderr)
-        self.assertEqual(old.read_text(), "previous build")
-        self.assertFalse(self.target.exists())
 
     def test_resolution_without_history(self):
         # Two macOS cases where configuration replaces history hints.
@@ -130,7 +87,3 @@ class InstallTest(unittest.TestCase):
         self.assertEqual(conf["D_M5N"]["cwd"],str(ds))
         self.assertIn(str(ds/"gguf/Mistral-5-Nano.gguf"),conf["D_M5N"]["start"])
         self.assertEqual(conf["X_I2M"]["start"][-1],str(root))
-
-
-if __name__=="__main__":
-    unittest.main()

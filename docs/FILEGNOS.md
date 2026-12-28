@@ -342,7 +342,7 @@ export PYTHONPATH=../filegnos
 export PYTHONDONTWRITEBYTECODE=1
 old=$(mktemp -d)
 git show dab9fbd:model_inventory.py > "$old/model_inventory.py"
-python3 -B -m unittest -v test.test_filegnos_inventory test.test_filegnos_integration test.test_filegnos_setup
+python3 -B -m unittest -v test.test_filegnos_integration test.test_portable_inventory test.test_setup_index
 python3 -B tools/benchmark_filegnos.py --baseline "$old" --enrich --trials 8 --groups 1 --noise 0
 python3 -B tools/benchmark_filegnos.py --baseline "$old" --enrich --trials 8 --noise 2000
 python3 -B tools/benchmark_filegnos.py --baseline "$old" --enrich --trials 8 --noise 20000

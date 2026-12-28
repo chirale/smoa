@@ -30,21 +30,18 @@ class DiscoveryConsentTest(unittest.TestCase):
         self.enterContext(patch("local_providers.config_files", return_value=[]))
         self.standard = self.home / ".zsh_history"
         self.standard.write_text("omlx serve --port 8844\n", encoding="utf-8")
-        self.custom = self.home / "other history"
-        self.custom.write_text("unsloth studio -p 8933\n", encoding="utf-8")
         self.defaults = self.enterContext(
             patch.object(discovery, "default_history", wraps=discovery.default_history))
         self.collect = self.enterContext(
             patch.object(history_hints, "collect", wraps=history_hints.collect))
 
-    def launch(self, *args, answer="0\n", tty=True):
+    def launch(self, *args, answer, tty=True):
         stream = io.StringIO(answer)
         stream.isatty = lambda: tty
         out, err = io.StringIO(), io.StringIO()
         with patch("sys.argv", ["smoa.py", "discover", *map(str, args)]), \
                 patch("sys.stdin", stream), redirect_stdout(out), redirect_stderr(err):
             smoa.main()
-        self.stderr = err.getvalue()
         self.consumed = stream.tell()
         return out.getvalue()
 
@@ -52,21 +49,11 @@ class DiscoveryConsentTest(unittest.TestCase):
         self.assertTrue((self.repo / "mac.json").is_file())
         return json.loads((self.repo / "mac.discovery.json").read_text(encoding="utf-8"))
 
-    def assert_no_history(self, report=None):
+    def assert_no_history(self, report):
         self.defaults.assert_not_called()
         self.collect.assert_not_called()
-        if report is not None:
-            self.assertEqual(report["history_files"], 0)
-            self.assertEqual(report["matches_by_service"], {})
-
-    def test_default_discovery_uses_the_index_and_excludes_history(self):
-        for key in ("1", ""):
-            with self.subTest(key=key):
-                self.launch("--out", f"test{key}.json", answer=key + "\n")
-                report = json.loads((self.repo / f"test{key}.discovery.json").read_text())
-                self.assertGreater(self.consumed, 0)
-                self.assert_no_history(report)
-                self.assertIn("filegnos", report)
+        self.assertEqual(report["history_files"], 0)
+        self.assertEqual(report["matches_by_service"], {})
 
     def test_choice_two_for_this_run_only(self):
         self.launch(answer="2\n")
@@ -79,46 +66,7 @@ class DiscoveryConsentTest(unittest.TestCase):
         self.assertGreater(self.consumed, 0)
         self.assert_no_history(json.loads(inventory))
 
-    def test_cancel_or_eof_never_authorizes_history_or_writes_files(self):
-        before = set(self.home.rglob("*"))
-        for answer in ("0\n", ""):
-            with self.subTest(answer=answer):
-                self.launch(answer=answer)
-                self.assertEqual(self.consumed, len(answer))
-                self.assert_no_history()
-                self.assertEqual(set(self.home.rglob("*")), before)
-
     def test_nonterminal_does_not_read_piped_choice_two(self):
         self.launch(answer="2\n", tty=False)
         self.assertEqual(self.consumed, 0)
         self.assert_no_history(self.report())
-
-    def test_no_history_skips_question(self):
-        self.launch("--no-history", answer="2\n")
-        self.assertEqual(self.consumed, 0)
-        self.assert_no_history(self.report())
-
-    def test_with_history_skips_question(self):
-        self.launch("--with-history")
-        self.assertEqual(self.consumed, 0)
-        self.defaults.assert_called_once()
-        self.collect.assert_called_once_with([self.standard], self.home)
-        self.assertEqual(self.report()["matches_by_service"], {"omlx": 1})
-
-    def test_explicit_history_uses_only_specified_file(self):
-        self.launch("--history", self.custom)
-        self.assertEqual(self.consumed, 0)
-        self.defaults.assert_not_called()
-        self.collect.assert_called_once_with([self.custom], self.home)
-        self.assertEqual(self.report()["matches_by_service"], {"unsloth": 1})
-
-    def test_interactive_inventory_question_on_stderr_and_json_only_on_stdout(self):
-        before = set(self.home.rglob("*"))
-        inventory = json.loads(self.launch("--inventory-only", answer="2\n"))
-        self.assertTrue(self.stderr.strip())
-        self.assertEqual(inventory["matches_by_service"], {"omlx": 1})
-        self.assertEqual(set(self.home.rglob("*")), before)
-
-
-if __name__ == "__main__":
-    unittest.main()

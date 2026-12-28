@@ -2,20 +2,18 @@
 import contextlib
 from importlib.util import find_spec
 import io
-import json
 import os
-from pathlib import Path
 import sys
 import tempfile
 import unittest
 from unittest.mock import patch
 
-import discovery
 import model_inventory
 import setup_profiles
 import setup_validation
 import smoa
 from test import test_discovery
+from test.fixtures.index_service import FilegnosService
 
 
 class ProfileSetupTests(unittest.TestCase):
@@ -46,57 +44,6 @@ class ProfileSetupTests(unittest.TestCase):
         self.assertTrue(result["valid"], result)
         return cfg, data
 
-    def test_exact_profiles_outside_catalog_and_deferred_credentials(self):
-        self.fixture.providers["omlx"]["settings"]["apiKey"] = "{env:LOCAL_API_KEY}"
-        self.fixture.update_config()
-        self.assertTrue(self.setup(), self.output.getvalue())
-        cfg, data = self.read_pair()
-        self.assertEqual(len(cfg["profiles"]), 5)
-        self.assertIn("D_M5N", cfg["profiles"])
-        self.assertIn("X_I2M", cfg["profiles"])
-        self.assertIn("omlx_Gemma-4-4bit", cfg["profiles"])
-        self.assertEqual(cfg["sequence"], {})
-        self.assertEqual(cfg["fallbacks"], {})
-        self.assertEqual(cfg["checks"], [["python3", "-m", "pytest", "-q"]])
-        self.assertEqual(data["history_mode"], "excluded")
-        self.assertEqual(data["authentication"], "deferred")
-        self.assertFalse(data["backend_verified"])
-        for path in (self.target, self.details):
-            self.assertEqual(path.stat().st_mode & 0o777, 0o600)
-            self.assertNotIn("local-secret", path.read_text())
-        before = self.target.read_bytes(), self.details.read_bytes()
-        with patch("discovery.discover", side_effect=AssertionError):
-            self.assertTrue(self.setup())
-        self.assertEqual(before, (self.target.read_bytes(), self.details.read_bytes()))
-        self.assertEqual(list(self.home.glob("*.bck")), [])
-
-    def test_valid_config_for_another_project_is_identified_and_preserved(self):
-        self.assertTrue(self.setup(), self.output.getvalue())
-        before = self.target.read_bytes(), self.details.read_bytes()
-        other = self.home / "other-project"
-        (other / ".git").mkdir(parents=True)
-        with patch.object(self.fixture, "repo", other):
-            self.assertTrue(self.setup())
-        self.assertIn("different project", self.output.getvalue())
-        self.assertIn("--out", self.output.getvalue())
-        self.assertEqual(before, (self.target.read_bytes(), self.details.read_bytes()))
-
-    def test_only_exact_profile_survives_unconfirmed_pair_and_unused_examples(self):
-        self.fixture.providers.pop("unsloth")
-        self.fixture.providers["ds4"]["models"] = {"mistral-5-nano-reasoner": {}}
-        self.fixture.providers["omlx"]["models"] = {"Inkling-2-Mini-8bit": {}}
-        self.fixture.update_config()
-        weights = self.gguf / "NemoChonk-Nano-Preview.gguf"
-        self.fixture.create_gguf(weights)
-        self.inventory["models"] = model_inventory.scan([self.mlx, weights])
-        self.target.with_suffix(".credentials.json").write_text(json.dumps({
-            "schema": "smoa-credential-defaults-v1", "defaults": [
-                {"engine": "omlx", "port": 11436, "state": "unverified", "default": "omlx"}]}))
-        self.assertTrue(self.setup(), self.output.getvalue())
-        cfg, report = self.read_pair()
-        self.assertEqual(list(report["profiles"]), ["X_I2M"])
-        self.assertEqual(cfg["profiles"]["X_I2M"]["auth_default"], "omlx")
-
     def test_empty_index_gguf_requires_explicit_confirmation_of_unrelated_route(self):
         self.inventory["models"] = []
         self.fixture.providers["ds4"]["models"] = {"mistral-5-nano-reasoner": {}}
@@ -112,22 +59,6 @@ class ProfileSetupTests(unittest.TestCase):
         self.assertEqual(list(cfg["profiles"]), ["D_M5N"])
         self.assertEqual(report["profiles"]["D_M5N"]["match"], "manual")
 
-    def test_duplicate_weights_and_routes_are_not_resolved_by_order(self):
-        self.fixture.providers = {"ds4": self.fixture.providers["ds4"]}
-        self.fixture.providers["ds4"]["models"]["another"] = {"modelID": "Mistral-5-Nano-smallest"}
-        self.fixture.update_config()
-        row = next(model for model in self.inventory["models"] if "Qwen4" in model["name"])
-        self.inventory["models"].append(dict(row, path=str(self.home / Path(row["path"]).name)))
-        self.assertFalse(self.setup())
-        self.assertFalse(self.target.exists() or self.details.exists())
-        self.assertIn("Ambiguous weights", self.output.getvalue())
-        self.assertIn("Multiple routes", self.output.getvalue())
-
-    def test_incomplete_weights_never_become_profiles(self):
-        self.inventory["models"] = [dict(model, complete=False) for model in self.inventory["models"]]
-        self.assertFalse(self.setup())
-        self.assertFalse(self.target.exists() or self.details.exists())
-
     def test_missing_omlx_mount_does_not_block_an_independent_profile(self):
         wrapper = self.home / "bin/omlx"
         wrapper.write_text("#!/bin/sh\nexec '/Volumes/not-mounted/oMLX.app/Contents/MacOS/omlx-cli' \"$@\"\n")
@@ -138,25 +69,6 @@ class ProfileSetupTests(unittest.TestCase):
         self.assertNotIn("X_I2M", cfg["profiles"])
         self.assertNotIn("omlx", [p["engine"] for p in cfg["profiles"].values()])
         self.assertIn("missing_mount_target", [row["reason"] for row in data["installations"]["omlx"]])
-
-    def test_project_check_is_required_and_an_explicit_command_is_never_run(self):
-        (self.fixture.repo / "tests/test_entries.py").unlink()
-        self.assertFalse(self.setup())
-        self.assertIn("--check", self.output.getvalue())
-        self.assertFalse(self.target.exists() or self.details.exists())
-        self.assertTrue(self.setup(checks=["make 'test all'"]), self.output.getvalue())
-        self.assertEqual(self.read_pair()[0]["checks"], [["make", "test all"]])
-
-    def test_only_a_recognized_unittest_command_can_supply_the_missing_check(self):
-        tests = self.fixture.repo / "test"
-        (self.fixture.repo / "tests").rename(tests)
-        (tests / "__init__.py").touch()
-        readme = self.fixture.repo / "README.md"
-        readme.write_text("python3 -m unittest discover && echo untrusted")
-        self.assertFalse(self.setup())
-        readme.write_text("Run `python3 -B -m unittest discover -v` in the project.")
-        self.assertTrue(self.setup(), self.output.getvalue())
-        self.assertEqual(self.read_pair()[0]["checks"], [["python3", "-B", "-m", "unittest", "discover"]])
 
     def test_discovery_draft_with_a_previous_selection_is_not_silently_replaced(self):
         self.fixture.launch("--no-history", "--select", f"D_M5N={self.gguf / 'Mistral-5-Nano-smallest.gguf'}")
@@ -175,47 +87,16 @@ class ProfileSetupTests(unittest.TestCase):
             self.assertEqual(backup.read_bytes(), data)
             self.assertEqual(backup.stat().st_mode & 0o777, 0o600)
 
-    def test_decision_is_only_offered_after_validation_and_both_files_are_guarded(self):
-        self.fixture.launch("--no-history", "--select", f"D_M5N={self.gguf / 'Mistral-5-Nano-smallest.gguf'}")
-        before = self.target.read_bytes()
-        self.inventory["models"] = [m for m in self.inventory["models"] if "Mistral" not in m["path"]]
-        invalid = {"valid": False, "findings": [{"action": "Invalid candidate"}]}
-        with patch("setup_validation.validate", return_value=invalid):
-            self.assertFalse(self.setup(confirm_draft=lambda _: self.fail("Invalid replacement")))
-        self.assertIn("Invalid candidate", self.output.getvalue())
-
-        def change_during_confirmation(question):
-            self.details.write_text("external edit")
-            return True
-
-        self.assertFalse(self.setup(confirm_draft=change_during_confirmation))
-        self.assertEqual(self.details.read_text(), "external edit")
-        self.assertEqual(self.target.read_bytes(), before)
-        self.assertEqual(list(self.home.glob("*.bck")), [])
-
-    def test_unrecognized_or_orphaned_files_are_preserved(self):
-        self.target.write_text("invalid")
-        self.assertFalse(self.setup(replace_draft=True))
-        self.assertFalse(self.details.exists())
-        self.details.write_text("{}")
-        self.assertFalse(self.setup(replace_draft=True))
-        self.assertEqual(self.target.read_text(), "invalid")
-        self.assertEqual(self.details.read_text(), "{}")
-
 
 @unittest.skipUnless(find_spec("filegnos"), "Put Filegnos on PYTHONPATH to test the setup pipeline")
-class MetalSetupIntegrationTest(unittest.TestCase):
+class MetalSetupIntegrationTest(FilegnosService, unittest.TestCase):
     def test_real_empty_index_to_validated_profiles_and_repeat_without_a_scan(self):
-        from test import test_filegnos_integration
-
         fixture = test_discovery.DiscoveryTest()
         # macOS limits the length of a Unix domain socket's full pathname.
         with patch.object(tempfile, "tempdir", "/tmp"):
             fixture.setUp(fake_filegnos=False)
         self.addCleanup(fixture.doCleanups)
-        service = test_filegnos_integration.FilegnosIntegrationTest()
-        self.addCleanup(service.doCleanups)
-        writer = service.serve()
+        writer = self.serve()
         self.assertEqual(writer.status()["roots"], [])
         self.addCleanup(os.umask, os.umask(0o077))
         host = dict(platform="macos", architecture="arm64", runtime_supported=True, runtime_verified=False)

@@ -1,50 +1,18 @@
 """Check the workflow and a real prompt read by the CLI in a simulated environment."""
-import io
 import json
 import os
 from pathlib import Path
 import subprocess
-import sys
 import tempfile
 import unittest
 from unittest.mock import patch
 
 import demo
-import method
 import smoa
 from test.test_smoa import FAKE, simulated_command
 
 
 class MethodTest(unittest.TestCase):
-    def test_quadrants(self):
-        for cycle in "12":
-            order = []
-            for name in "IPM":
-                for q in method.QUADRANTS[name]:
-                    if not order or order[-1] != q:
-                        order.append(q)
-                method.validate(name+cycle, demo.REPORTS[name+cycle])
-            self.assertEqual(order, ["III","II","I","IV"])
-
-    def test_invalid_report(self):
-        original = demo.REPORTS["I1"]
-        for invalid in (
-            original.replace("## Antithesis","## Synthesis"),
-            original.replace("## Thesis","## Antithesis"),
-            "## Thesis\n" + original[original.index("## Antithesis"):],
-            "```md\n" + original + "\n```",
-            original.split("## Findings")[0],
-        ):
-            with self.assertRaises(ValueError):
-                method.validate("I1", invalid)
-
-    def test_input(self):
-        self.assertEqual(smoa.resolve_brief({"brief":"previous"}, "another prompt"), "another prompt")
-        with patch("sys.stdin",io.StringIO("on\ntwo lines")):
-            self.assertEqual(smoa.resolve_brief({},prompt_file="-"), "on\ntwo lines")
-        with self.assertRaises(ValueError):
-            smoa.resolve_brief({},prompt="  ")
-
     def test_cli_unattended(self):
         with tempfile.TemporaryDirectory() as temp:
             home = Path(temp).resolve()

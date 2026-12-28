@@ -309,9 +309,9 @@ The demo uses a fixed example and simulated local HTTP services. The processes, 
 
 This fixture deliberately needs two cycles: `demo --cycles 1` ends blocked on its remaining failed check. Extra demo cycles validate the corrected code without further edits.
 
-To run the suite in `test/` from the repository root, use `python3 -B -m unittest discover -v`. To run one module, use its package name, for example `python3 -B -m unittest -v test.test_launcher`.
+The suite covers end-to-end workflows and regressions from reported failures. Tests use temporary homes and simulated inference. For the full suite, check out Filegnos alongside this repository and run `export PYTHONPATH=../filegnos` from the SMoA root. Then run `python3 -B -m unittest discover -v`. Tests that use a real Filegnos service are skipped if the package is unavailable.
 
-The **Portable Filegnos inventory** workflow runs only when started manually from GitHub Actions. Pushes and pull requests do not start it.
+The **Portable Filegnos inventory** workflow runs the same suite on Linux and macOS when started manually from GitHub Actions.
 
 To use your own models, configure the machine once. For each task, run the following command from the program directory.
 

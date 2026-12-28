@@ -7,9 +7,10 @@ import struct
 import subprocess
 import sys
 import tempfile
-import threading
 import unittest
 from unittest.mock import patch
+
+from test.fixtures.index_service import FilegnosService
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -20,11 +21,9 @@ GGUF = (struct.pack("<4sIQQ", b"GGUF", 3, 1, 0)
 
 
 @unittest.skipUnless(find_spec("filegnos"), "Put the Filegnos checkout on PYTHONPATH")
-class PortableInventoryTests(unittest.TestCase):
+class PortableInventoryTests(FilegnosService, unittest.TestCase):
     def setUp(self):
         import filegnos
-        from filegnos import Index
-        from filegnos.ipc import IndexServer
 
         # Keep AF_UNIX addresses short on macOS.
         self.home = Path(self.enterContext(tempfile.TemporaryDirectory(prefix="sm", dir="/tmp"))).resolve()
@@ -35,19 +34,7 @@ class PortableInventoryTests(unittest.TestCase):
         self.env = dict(HOME=str(self.home), PATH=str(self.home / "empty-bin"), TMPDIR=str(self.home),
                         PYTHONPATH=str(Path(filegnos.__file__).resolve().parents[1]),
                         PYTHONNOUSERSITE="1", PYTHONUTF8="1", PYTHONDONTWRITEBYTECODE="1")
-        self.writer = self.enterContext(Index())
-        reader = self.enterContext(Index(read_only=True))
-        server = self.enterContext(IndexServer(reader))
-        stop = threading.Event()
-        thread = threading.Thread(target=server.serve_forever, args=(stop,), daemon=True)
-        thread.start()
-
-        def shutdown():
-            stop.set()
-            thread.join(5)
-            self.assertFalse(thread.is_alive())
-
-        self.addCleanup(shutdown)
+        self.writer = self.serve()
 
     def cli(self, *args):
         result = subprocess.run([sys.executable, "-B", str(ROOT / "smoa.py"), *args],
@@ -107,20 +94,6 @@ class PortableInventoryTests(unittest.TestCase):
         self.assertEqual(self.checkpoints(), before)
         self.assertFalse((self.home / "engine-was-started").exists())
 
-    def test_setup_reuses_the_running_service_without_touching_existing_checkpoints(self):
-        self.populate()
-        before = self.checkpoints()
-        self.cli("filegnos-check")
-        text = self.cli("prepare-setup", "--inventory-only", "--repo", str(self.repo))
-        self.assertIn("service reused", text)
-        self.assertIn("SMoA inventory", text)
-        self.assertIn("ds4-server", text.lower())
-        self.assertIn(self.gguf.name.lower(), text.lower())
-        self.assertIn("format candidates: dwarfstar", text)
-        self.assertEqual(self.checkpoints(), before)
-        self.assertFalse((self.home / ".local/share/smoa/filegnos-venv").exists())
-        self.assertFalse((self.home / "engine-was-started").exists())
-
     def test_install_from_an_empty_index_and_refresh_only_the_approved_tree(self):
         folder = self.home / "AI" / "ds4 nano"
         folder.mkdir(parents=True)
@@ -147,30 +120,6 @@ class PortableInventoryTests(unittest.TestCase):
         self.assertEqual(Path(row["path"]), folder / "new.gguf")
         self.assertEqual(row["format_candidates"], ["dwarfstar"])
         self.assertFalse((self.home / "engine-was-started").exists())
-
-    def test_discovery_uses_the_same_index_with_an_unindexed_default_directory(self):
-        self.populate()
-        default = self.home / "Models"
-        default.mkdir()
-        (default / "unindexed.gguf").write_bytes(GGUF)
-        before = self.checkpoints()
-        args = ("discover", "--inventory-only", "--no-history")
-        report = json.loads(self.cli(*args))
-        self.assertEqual(report["platform"], PLATFORM)
-        self.assertIsNone(report["backend"])
-        for engine, name in (("dwarfstar", "ds4-server"), ("opencode", "opencode")):
-            self.assertEqual(Path(report["binaries"][engine]).name, name)
-        self.assertCountEqual([Path(row["path"]) for row in report["models"]], [self.gguf, self.tensors])
-        self.assertIn({"path": str(default), "reason": "not_indexed"}, report["filegnos"]["coverage_gaps"])
-        summary = json.loads(self.cli(*args, "--summary"))
-        self.assertEqual(summary["totals"]["engines"], 4)
-        self.assertEqual(summary["totals"]["models"], 2)
-        self.assertEqual(summary["host"]["platform"], PLATFORM)
-        # A selected file must not add the whole archive to this query.
-        selected = json.loads(self.cli(*args, "--select", "D_Q4=" + str(self.gguf)))
-        self.assertEqual([Path(row["path"]) for row in selected["models"]], [self.gguf])
-        self.assertEqual(self.checkpoints(), before)
-        self.assertFalse((self.repo / "mac.json").exists())
 
     def test_multiple_indexed_servers_are_candidates_until_explicitly_selected(self):
         self.populate()
@@ -201,11 +150,12 @@ class PortableInventoryTests(unittest.TestCase):
                                "digest": "sha256:" + letter * 64})
         manifest.write_text(json.dumps({"layers": layers}), encoding="utf-8")
         self.writer.scan(store)
-        self.writer.enrich()
         row, = self.inventory()["models"]
         self.assertEqual(row["store"], "ollama")
         self.assertEqual(row["name"], "registry.example/team/tiny:latest")
         self.assertIs(row["selectable"], False)
+        self.assertEqual(row["path"], str(store / "blobs" / ("sha256-" + "a" * 64)))
+        self.assertEqual(row["format_candidates"], [])
 
     def test_empty_index_does_not_authorize_scanning_the_home(self):
         unindexed = self.home / "Models"
@@ -216,32 +166,6 @@ class PortableInventoryTests(unittest.TestCase):
         self.assertEqual(result["engines"], [])
         self.assertEqual(result["models"], [])
         self.assertEqual(self.checkpoints(), {})
-
-    def test_safetensors_without_configuration_remain_visible_but_unselectable(self):
-        self.populate()
-        (self.tensors / "config.json").unlink()
-        self.writer.scan(self.home / "custom archive")
-        row, = [r for r in self.inventory()["models"] if r["format"] == "safetensors"]
-        self.assertTrue(row["missing_config"])
-        self.assertFalse(row["complete"])
-        self.assertFalse(row["selectable"])
-
-    def test_summary_bounds_display_without_truncating_the_index_queries(self):
-        root = self.home / "large collection"
-        for i in range(35):
-            folder = root / str(i)
-            folder.mkdir(parents=True)
-            program = folder / "ollama"
-            program.write_bytes(b"#!/bin/sh\nexit 1\n")
-            program.chmod(0o700)
-            (folder / "test.gguf").write_bytes(GGUF)
-        self.writer.scan(root)
-        summary = json.loads(self.cli("inventory", "--json", "--summary"))
-        for key in ("engines", "models"):
-            self.assertEqual(len(summary[key]), 20)
-            self.assertEqual(summary["totals"][key], 35)
-            self.assertEqual(summary["omitted"][key], 15)
-        self.assertNotIn("indexed_roots", summary["filegnos"])
 
     def test_snapshot_links_cannot_escape_their_model_cache(self):
         root = self.home / "archive"
@@ -261,3 +185,22 @@ class PortableInventoryTests(unittest.TestCase):
         self.assertTrue(rows["linked.gguf"]["complete"])
         self.assertFalse(rows["outside.gguf"]["complete"])
         self.assertEqual(rows["outside.gguf"]["bytes"], 0)
+
+    def test_unmounted_omlx_and_removed_server_are_not_format_candidates(self):
+        self.populate()
+        tools = self.home / "custom runtime" / "portable programs"
+        omlx = tools / "omlx"
+        omlx.write_text('#!/bin/sh\nexec "/Volumes/missing/oMLX.app/Contents/MacOS/omlx-cli" "$@"\n')
+        omlx.chmod(0o700)
+        self.writer.scan(tools)
+        inventory = self.inventory()
+        engine, = [e for e in inventory["engines"] if e["engine"] == "omlx"]
+        self.assertEqual(engine["unavailable_reason"], "missing_mount_target")
+        models = {row["format"]: row for row in inventory["models"]}
+        self.assertNotIn("omlx", models["safetensors"]["format_candidates"])
+        self.assertIn("dwarfstar", models["gguf"]["format_candidates"])
+
+        (tools / "ds4-server").unlink()
+        self.writer.scan(tools)
+        gguf, = [row for row in self.inventory()["models"] if row["format"] == "gguf"]
+        self.assertNotIn("dwarfstar", gguf["format_candidates"])

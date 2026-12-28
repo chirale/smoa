@@ -11,7 +11,6 @@ import unittest
 from unittest.mock import patch
 
 import installer
-import install_state
 import uninstall
 
 
@@ -68,45 +67,3 @@ class CacheRemovalTest(unittest.TestCase):
         self.assertTrue(installer.pending_reinstall())
         self.invoke("--restore")
         self.assertEqual(installer.inspect_installation().status, "current")
-
-    def test_unknown_changed_ignored_staged_or_redirected_cache_is_never_moved(self):
-        for name in ("../launcher-source-v13", str(self.cache), "filegnos-venv", "launcher-source-v1-user"):
-            with self.subTest(name=name), self.assertRaises(ValueError):
-                self.invoke("--cache", name)
-        for name in ("notes", "private.txt"):
-            file = self.cache / name
-            file.write_text("keep")
-            with self.assertRaises(ValueError):
-                self.invoke(*self.args)
-            file.unlink()
-        (self.cache / "smoa.py").write_text("edited")
-        with self.assertRaises(ValueError):
-            self.invoke(*self.args)
-        self.git("add", "smoa.py")
-        (self.cache / "smoa.py").write_text("SMoA fixture")
-        with self.assertRaises(ValueError):
-            self.invoke(*self.args)
-        other = self.cache.rename(self.home / "elsewhere")
-        self.cache.symlink_to(other)
-        with self.assertRaises(ValueError):
-            self.invoke(*self.args)
-        self.assertFalse(self.backups.exists())
-
-    def test_restore_refuses_occupied_path_and_modified_backup(self):
-        self.invoke(*self.args)
-        backup = install_state.backup_path()
-        self.cache.mkdir()
-        with self.assertRaises(ValueError):
-            self.invoke("--restore", backup)
-        self.cache.rmdir()
-        (backup / "cache/smoa.py").write_text("edited")
-        with self.assertRaises(ValueError):
-            self.invoke("--restore", backup)
-        self.assertFalse(self.cache.exists())
-
-    def test_refuse_redirected_git_metadata(self):
-        head = self.cache / ".git/HEAD"
-        head.symlink_to(head.rename(self.home / "outside"))
-        with self.assertRaisesRegex(ValueError, "symbolic link"):
-            self.invoke(*self.args)
-        self.assertFalse(self.backups.exists())

@@ -35,14 +35,8 @@ jobs:
         env:
           PYTHONPATH: ${{ github.workspace }}/filegnos
         run: python -B -c "from filegnos import Index; from filegnos.ipc import IndexServer"
-      - name: Test launchers, bootstrap and inventory over a private socket
+      - name: Run end-to-end and regression tests
         working-directory: smoa
         env:
           PYTHONPATH: ${{ github.workspace }}/filegnos
-        run: >-
-          python -B -m unittest -v
-          test.test_filegnos_bootstrap test.test_filegnos_recovery test.test_engine_inventory
-          test.test_launcher test.test_launcher_setup test.test_portable_inventory
-          test.test_setup_index test.test_ai_inventory test.test_setup_profiles test.test_prepare_setup
-          test.test_install test.test_install_state test.test_uninstall test.test_uninstall_cache
-          test.test_setup_tools
+        run: python -B -m unittest discover -v

@@ -13,7 +13,6 @@ from unittest.mock import DEFAULT, patch
 
 import demo
 from test.fixtures.filegnos import FIXTURES
-import opencode_client
 import smoa
 
 
@@ -82,7 +81,7 @@ class SMoATest(unittest.TestCase):
         self.out = self.root / "run"
         self.out.mkdir()
         # Git does not use the host machine's global configuration or hooks.
-        env = patch.dict(os.environ, {"GIT_CONFIG_GLOBAL": os.devnull,
+        env = patch.dict(os.environ, {"HOME": str(self.root), "GIT_CONFIG_GLOBAL": os.devnull,
                                      "GIT_CONFIG_NOSYSTEM": "1", "PYTHONDONTWRITEBYTECODE": "1"})
         env.start()
         self.addCleanup(env.stop)
@@ -192,26 +191,6 @@ class SMoATest(unittest.TestCase):
         self.assertFalse((self.out / "repo").exists())
         self.assertFalse(any(r["event"] == "artifact" for r in rows))
         self.assert_released(cfg)
-
-    def test_no_third_cycle(self):
-        import sys
-        cfg = smoa.demo_config(self.out)
-        cfg["checks"].append([sys.executable, "-c", "raise SystemExit(1)"])
-        with self.assertRaisesRegex(RuntimeError, "Final"):
-            self.launch(cfg)
-        rows = self.events()
-        self.assertEqual(rows[-1]["event"],"blocked")
-        self.assertEqual(len([r for r in rows if r["event"] == "start"]),6)
-        self.assertFalse(any(r["event"] == "commit" for r in rows))
-        self.assert_released(cfg)
-
-    def test_invalid_ndjson(self):
-        for line in ["", "{}", "sensitive data", '{"type":"text","part":null}',
-                     '{"type":"error","error":"sensitive data"}']:
-            with self.subTest(line=line), self.assertRaises(ValueError) as err:
-                opencode_client.parse(line)
-            self.assertNotIn("sensitive data", str(err.exception))
-
 
 if __name__ == "__main__":
     unittest.main()

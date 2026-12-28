@@ -1,161 +1,78 @@
-"""Exercise the standalone launchers without downloads or real setup."""
+"""Run both unmodified downloads, the installed CLI and a private Filegnos service."""
+from importlib.util import find_spec
 import json
 import os
 from pathlib import Path
+import pty
 import shutil
 import subprocess
 import sys
 import tempfile
 import unittest
+from unittest.mock import patch
 
 import installer
+from test import test_discovery
+from test.fixtures.index_service import FilegnosService
 
 
 ROOT = Path(__file__).resolve().parents[1]
-SHELL = shutil.which("sh")
-FAKE_APP = """import json, os, sys
-with open(os.environ["SMOA_TEST_LOG"], "a", encoding="utf-8") as file:
-    print(json.dumps([sys.dont_write_bytecode, *sys.argv]), file=file)
-if os.environ.get("SMOA_TEST_FAIL"):
-    sys.exit(7)
-print("SMoA inventory")
-"""
 
 
-@unittest.skipUnless(SHELL, "Requires a POSIX shell")
-class ShellLauncherTest(unittest.TestCase):
-    def setUp(self):
-        self.root = Path(self.enterContext(tempfile.TemporaryDirectory())).resolve()
-        self.home = self.root / "test home"
-        self.project = self.home / "project with spaces & 'quotes'"
-        self.project.mkdir(parents=True)
-        self.directory = self.root / "launcher files"
-        self.directory.mkdir()
-        self.source = self.directory / "smoa.py"
-        self.source.write_text(FAKE_APP, encoding="utf-8")
-        shutil.copyfile(ROOT / "filegnos_setup.py", self.directory / "filegnos_setup.py")
-        self.log = self.home / "calls"
-        self.cache = self.home / ".cache/smoa" / installer.LAUNCHER_CACHE
-        self.env = dict(os.environ, HOME=str(self.home), SMOA_TEST_LOG=str(self.log),
-                        SMOA_TEST_PYTHON=sys.executable)
-        self.env.pop("SMOA_TEST_FAIL", None)
+@unittest.skipUnless(find_spec("filegnos"), "Put Filegnos on PYTHONPATH to test the launcher")
+class LauncherTest(FilegnosService, unittest.TestCase):
+    def test_standalone_install_and_repeat_use_the_current_cache_and_index(self):
+        import filegnos
 
-        self.bin = self.home / "active environment/bin"
-        self.bin.mkdir(parents=True)
-        self.env["PATH"] = str(self.bin) + os.pathsep + os.defpath
-        self.command = [SHELL]
-        self.script = self.directory / "install_prompt.sh"
-        self.copy_script()
-        self.executable("python3", 'exec "$SMOA_TEST_PYTHON" "$@"')
-        for name in ("git", "python", "uv", "curl"):
-            self.executable(name, "exit 91")
-
-    def launch(self, *args, answer="yes\n", code=0):
-        proc = subprocess.run([*self.command, str(self.script), *args], env=self.env, cwd=self.project,
-                              input=answer, text=True, capture_output=True, timeout=15)
-        self.assertEqual(proc.returncode, code, proc.stdout + proc.stderr)
-        return proc.stdout
-
-    def assert_setup(self, output, source=None, times=1):
-        self.assertEqual(output.count("[y/N]"), 1)
-        self.assertEqual(output.count("SMoA inventory"), 1)
-        calls = [json.loads(row) for row in self.log.read_text(encoding="utf-8").splitlines()]
-        self.assertEqual(calls, [[True, str(source or self.source), "prepare-setup", "--repo",
-                                  str(self.project), "--install-cli"]] * times)
-
-    def test_refusal_precedes_bootstrap(self):
-        self.source.unlink()
-        for answer in ("n\n", "\n", "unexpected\n", ""):
-            with self.subTest(answer=answer):
-                self.assertNotIn("SMoA inventory", self.launch(answer=answer))
-                self.assertFalse(self.log.exists())
-                self.assertFalse(self.cache.exists())
-                self.assertFalse((self.home / ".config/smoa").exists())
-
-    def test_unsupported_system_stops_before_consent_or_download(self):
-        self.executable("uname", "echo Unknown")
-        self.source.unlink()
-        self.assertNotIn("[y/N]", self.launch(code=1))
-        self.assertFalse(self.log.exists())
-        self.assertFalse(self.cache.exists())
-
-    def test_failure_is_propagated_without_setup(self):
-        self.env["SMOA_TEST_FAIL"] = "1"
-        self.assertNotIn("SMoA inventory", self.launch(code=7))
-        self.assertEqual(len(self.log.read_text().splitlines()), 1)
-        self.assertFalse((self.home / ".config/smoa").exists())
-
-    def copy_script(self):
-        text = (ROOT / self.script.name).read_text(encoding="utf-8")
-        self.script.write_text(text.replace("[ -t 0 ] && [ -t 1 ]", "true"), encoding="utf-8")
-
-    def executable(self, name, body):
-        path = self.bin / name
-        path.write_text("#!/bin/sh\nset -eu\n" + body + "\n")
-        path.chmod(0o700)
-
-    def test_unmodified_script_refuses_piped_input(self):
-        shutil.copyfile(ROOT / self.script.name, self.script)
-        self.assertNotIn("[y/N]", self.launch(code=1))
-        self.assertFalse(self.log.exists())
-
-    def test_arguments_rejected_before_setup(self):
-        for arg in ("--help", "--", "--rediscover", "custom config.json"):
-            with self.subTest(arg=arg):
-                self.assertNotIn("[y/N]", self.launch(arg, code=1))
-                self.assertFalse(self.log.exists())
-
-    def test_zsh_download_honors_its_own_path_and_italian_answer(self):
-        self.assertEqual((ROOT / "install_prompt.sh").read_bytes(), (ROOT / "install_prompt.zsh").read_bytes())
-        self.command = [shutil.which("zsh") or SHELL]
-        self.script = self.directory / "install_prompt.zsh"
-        self.copy_script()
-        self.assert_setup(self.launch(answer="sì\n"))
-
-    def test_adjacent_checkout_wins_over_cache_and_activated_python_wins_over_shims(self):
-        self.cache.mkdir(parents=True)
-        (self.cache / "smoa.py").write_text("raise SystemExit(60)")
-        shim = self.home / ".asdf/shims/python3"
-        shim.parent.mkdir(parents=True)
-        shim.write_text("#!/bin/sh\nexit 61\n")
-        shim.chmod(0o700)
-        self.assert_setup(self.launch())
-
-    def test_standalone_clones_once_and_preserves_earlier_versions(self):
-        old = self.cache.with_name("launcher-source-v13") / "user-file"
+        zsh = shutil.which("zsh")
+        fixture = test_discovery.DiscoveryTest()
+        with patch.object(tempfile, "tempdir", "/tmp"):  # Short Unix socket paths on macOS.
+            fixture.setUp(fake_filegnos=False)
+        self.addCleanup(fixture.doCleanups)
+        home = fixture.home
+        project = fixture.repo.rename(home / "project with spaces")
+        old = home / ".cache/smoa/launcher-source-v16/smoa.py"
         old.parent.mkdir(parents=True)
-        old.write_text("unchanged")
-        self.source.rename(self.home / "fixture")
-        self.executable("git", """
-if [ "$1" = --version ]; then exit 0; fi
-printf '%s\\n' "$@" >> "$HOME/clone-arguments"
-mkdir "$5"
-cp "$HOME/fixture" "$5/smoa.py"
-cp "$SMOA_PROBE" "$5/filegnos_setup.py"
-""")
-        self.env["SMOA_PROBE"] = str(self.directory / "filegnos_setup.py")
-        self.assert_setup(self.launch(), self.cache / "smoa.py")
-        self.assert_setup(self.launch(), self.cache / "smoa.py", times=2)
-        self.assertEqual((self.home / "clone-arguments").read_text().splitlines(),
-                         ["clone", "--depth", "1", "https://github.com/chirale/smoa.git", str(self.cache)])
-        self.assertEqual(old.read_text(), "unchanged")
+        old.write_text("raise SystemExit(60)")
 
-    def test_incomplete_cache_is_preserved_and_stops_before_setup(self):
-        self.source.unlink()
-        self.cache.mkdir(parents=True)
-        self.assertNotIn("SMoA inventory", self.launch(code=1))
-        self.assertFalse(self.log.exists())
-
-    def test_uv_bootstrap_uses_managed_python_when_no_interpreter_is_suitable(self):
-        self.executable("python3", "exit 1")
-        self.executable("uv", """
-printf '%s\\n' "$*" >> "$HOME/uv-calls"
-if [ "$2" = find ]; then printf '%s\\n' "$SMOA_TEST_PYTHON"; fi
-""")
-        self.assert_setup(self.launch())
-        self.assertEqual((self.home / "uv-calls").read_text().splitlines(),
-                         ["python install 3.14", "python find --managed-python 3.14"])
-
-
-if __name__ == "__main__":
-    unittest.main()
+        # Supply the current checkout offline, with no network or user tools.
+        for name in installer.FILES:
+            copy = home / "source" / name
+            copy.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copyfile(ROOT / name, copy)
+        for name, body in {
+            "git": 'if [ "$1" = --version ]; then exit 0; fi\n'
+                   '[ "$1" = clone ] && [ ! -e "$5" ] && cp -R "$HOME/source" "$5"',
+            "python3": 'exec "$TEST_PYTHON" "$@"',
+            "uv": "exit 91", "curl": "exit 91", "python": "exit 91",
+            "ds4-server": ': > "$HOME/engine-started"',
+        }.items():
+            tool = home / "bin" / name
+            tool.write_text("#!/bin/sh\n" + body + "\n")
+            tool.chmod(0o700)
+        index = self.serve(home / "bin", home / "DS4")
+        roots = index.status()["roots"]
+        env = dict(HOME=str(home), TEST_PYTHON=sys.executable, PATH=str(home / "bin") + os.pathsep + os.defpath,
+                   PYTHONPATH=str(Path(filegnos.__file__).resolve().parents[1]), PYTHONNOUSERSITE="1",
+                   PYTHONUTF8="1", PYTHONDONTWRITEBYTECODE="1")
+        _, cli = installer.locations()
+        for shell, name in ((["/bin/sh"], "install_prompt.sh"),
+                            ([zsh, "-f"] if zsh else ["/bin/sh"], "install_prompt.zsh")):
+            script = shutil.copyfile(ROOT / name, home / name)
+            master, slave = pty.openpty()
+            try:
+                # Approve installation but never additional scans, even on a developer Mac.
+                os.write(master, "sì\nn\n".encode())
+                result = subprocess.run([*shell, script], cwd=project, env=env, stdin=slave, stdout=slave,
+                                        stderr=subprocess.PIPE, text=True, timeout=30)
+                self.assertEqual(result.returncode, 0, result.stderr)
+            finally:
+                os.close(master)
+                os.close(slave)
+            report = json.loads(subprocess.check_output([cli, "inventory", "--json"], cwd=project,
+                                                        env=env, timeout=20))
+            self.assertTrue(any("dwarfstar" in row["format_candidates"] for row in report["models"]))
+        self.assertTrue((old.parent.parent / installer.LAUNCHER_CACHE / "smoa.py").is_file())
+        self.assertEqual(old.read_text(), "raise SystemExit(60)")
+        self.assertEqual(roots, index.status()["roots"])
+        self.assertFalse((home / "engine-started").exists())

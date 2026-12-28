@@ -113,7 +113,7 @@ class InstallationStateTest(unittest.TestCase):
 
     def test_missing_module_or_local_edit_prevents_update_even_with_new_source(self):
         self.simulate_next_build()
-        for name in ("setup_prompt.py", "models.toml", "README.md"):
+        for name in ("setup_profiles.py", "models.toml", "README.md"):
             path = self.dest / name
             before = path.read_bytes()
             if name.endswith(".py"):

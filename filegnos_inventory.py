@@ -2,7 +2,10 @@
 from contextlib import contextmanager
 import os
 from pathlib import Path
+import re
 import stat
+
+_MANIFEST_LIMIT = 256 * 1024
 
 
 class FilegnosError(Exception):
@@ -264,6 +267,69 @@ class Filegnos:
                         "metadata": {"provider": "filegnos", "architecture": identity.get("architecture"),
                                      "quantization": {"label": identity.get("quantization")}}})
                 self._indexed[root] = self._snapshot[node["root"]]["scanned_ns"]
+        self._pending_ollama()
+
+    def _pending_ollama(self):
+        """Resolve indexed tags on a metadata-only scan without enriching the database."""
+        try:
+            from filegnos.ai import is_manifest
+            from filegnos.semantic import enrich_file
+        except ImportError:
+            # A minimal client can still return stored identities from the service.
+            return
+        known = {Path(row["path"]): row for row in self.stored_models}
+        stores = {}
+        for path, node in self.search("/manifests/"):
+            if (not is_manifest(path) or node.get("semantic_status") not in ("pending", "ready")
+                    or not self.current_file(path, node) or not 0 < node["size"] <= _MANIFEST_LIMIT):
+                continue
+            root = Path(node["root"])
+            store = path.parents[4]
+            if not store.is_relative_to(root):
+                continue
+            if store not in stores:
+                folder = self._call("get", path=str(store / "blobs"))
+                stores[store] = folder and folder["root"] == str(root) and folder["kind"] == "directory"
+            if not stores[store]:
+                continue
+            details = node.get("details", {})
+            if node.get("semantic_status") == "pending":
+                # The Filegnos extractor rejects links, checks file identity,
+                # and limits manifest bytes and the number of references.
+                details = enrich_file(str(path), max_bytes=_MANIFEST_LIMIT)
+                if not self.current_file(path, node):
+                    continue
+            if details.get("metadata", {}).get("parser") != "ollama-json":
+                continue
+            tag = "/".join(path.parts[-4:-1]) + ":" + path.name
+            for edge in details["relations"]:
+                if (edge["relation"] != "ollama_blob" or edge["evidence"]["role"] != "model"
+                        or not re.fullmatch("sha256:[0-9a-f]{64}", edge["target"])):
+                    continue
+                blob = store / "blobs" / edge["target"].replace(":", "-")
+                if blob in known:
+                    if tag not in known[blob]["aliases"]:
+                        known[blob]["aliases"].append(tag)
+                    continue
+                exclusions = self._snapshot[str(root)]["exclusions"]
+                if any(blob.is_relative_to(p) for p in (*exclusions["paths"], *exclusions["mount_paths"])):
+                    continue
+                weight = self._call("get", path=str(blob))
+                if (not weight or weight["root"] != str(root) or not self.current_file(blob, weight)
+                        or weight["size"] <= 24
+                        or "pending" not in (weight["semantic_status"], node["semantic_status"])):
+                    continue
+                # Only ask for the GGUF signature, version and tensor count.
+                header = enrich_file(str(blob), max_bytes=24)
+                if (header.get("format") != "gguf" or header["metadata"].get("role") != "weights_candidate"
+                        or not self.current_file(blob, weight)):
+                    continue
+                known[blob] = {"path": str(blob), "name": tag, "aliases": [tag], "store": "ollama",
+                               "format": "gguf", "bytes": weight["size"], "selectable": False,
+                               "complete": None, "download_status": "unknown",
+                               "metadata": {"source": "ollama_manifest"}}
+                self.stored_models.append(known[blob])
+                self._indexed[root] = self._snapshot[str(root)]["scanned_ns"]
 
     def identity(self, path):
         node = self._weights.get(path)

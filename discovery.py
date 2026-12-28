@@ -24,7 +24,6 @@ import credential_store
 import credential_probe
 import model_catalog
 import model_inventory
-import setup_scaffold
 import omlx_installation
 
 BIN = {"unsloth":"unsloth", "omlx":"omlx", "dwarfstar":"ds4-server", "opencode":"opencode"}
@@ -47,7 +46,6 @@ def add_sources(p):
     g.add_argument("--history", action="append", type=Path, help="Authorize only the specified file; repeatable")
     g.add_argument("--with-history", action="store_true", help="Authorize local history for this invocation")
     g.add_argument("--no-history", action="store_true", help="Automatic discovery only, without history")
-    g.add_argument("--assistant-setup", action="store_true", help="Create a placeholder scaffold, print the installation prompt and pause")
     p.add_argument("--models", action="append", type=Path, default=[], help="Additional model directory indexed by Filegnos; repeatable")
     p.add_argument("--engine-dir", action="append", type=Path, default=[], metavar="PATH",
                    help="Search DwarfStar executables recursively in this explicit directory instead of home; repeatable, metadata only")
@@ -63,27 +61,8 @@ def add_sources(p):
 
 
 
-def choose_sources(args, *, target=None):
-    """One choice per invocation. Neither the program nor the report stores permission."""
-    def assistant_handoff():
-        from launcher_setup import handoff
-
-        if getattr(args, "inventory_only", False):
-            raise ValueError("--assistant-setup cannot be combined with --inventory-only")
-        if getattr(args, "json", False):
-            raise ValueError("--assistant-setup cannot be combined with --json")
-        destination = abs_path(target or getattr(args, "out", Path("mac.json")))
-        repo = abs_path(args.repo or Path.cwd())
-        if ai_inventory.host()["runtime_supported"]:
-            setup_scaffold.create(destination, repo)
-            print(f"Setup scaffold ready at {destination}.")
-        else:
-            print("Inventory setup prompt ready. No Metal configuration created.")
-        handoff(destination, repo, Path(__file__).with_name("smoa.py"))
-        return False
-
-    if getattr(args, "assistant_setup", False):
-        return assistant_handoff()
+def choose_sources(args):
+    """History authorization applies to this invocation alone."""
     if args.history or args.with_history or args.no_history:
         return True
     args.no_history = True
@@ -91,17 +70,10 @@ def choose_sources(args, *, target=None):
         return True
     print(
         "\nHow should SMoA discover local services and models?\n\n"
-        + ("  1  Configure with your preferred assistant (recommended) [Enter]\n"
-           "     Open a graphical harness with file/terminal tools and your preferred engine/model.\n"
-           "     Copy the installation prompt and continue the setup inside that harness.\n"
-           if not getattr(args, "inventory_only", False) else
-           "  1  Automatic discovery without reading history [Enter]\n") +
+        "  1  Automatic discovery without reading history [Enter]\n"
         "  2  Also allow history access for this invocation\n"
         "     Look for Unsloth Studio, oMLX, DwarfStar and OpenCode launches in zsh and bash history.\n"
         "     May save paths, ports and model IDs. Does not copy the original lines.\n"
-        + ("  3  Automatic discovery without reading history\n"
-           "     Look for executables, OpenCode configurations and model files.\n"
-           if not getattr(args, "inventory_only", False) else "") +
         "  0  Cancel\n\n"
         "Everything stays local. No commands from history will be executed.",
         file=sys.stderr,
@@ -114,18 +86,13 @@ def choose_sources(args, *, target=None):
             print("\nOperation cancelled.",file=sys.stderr)
             return False
         if choice in ("", "1", "2"):
-            if choice in ("", "1") and not getattr(args, "inventory_only", False):
-                return assistant_handoff()
             args.no_history = choice != "2"
             args.with_history = choice == "2"
             return True
         if choice == "0":
             print("Operation cancelled.", file=sys.stderr)
             return False
-        if choice == "3" and not getattr(args, "inventory_only", False):
-            return True
-        print("Choose 1, 2 or 0." if getattr(args, "inventory_only", False)
-              else "Choose 1, 2, 3 or 0.", file=sys.stderr)
+        print("Choose 1, 2 or 0.", file=sys.stderr)
 
 
 def history_sources(args, home):
@@ -728,6 +695,7 @@ def _discover(args, index):
     # default or historical location should not block an indexed selection.
     weights = model_inventory.scan(roots, filegnos=index, adjacent=ds_roots, automatic=not explicit,
                                    optional_roots=set(roots).difference(explicit))
+    engine_inventory.annotate_models(engines, weights)
     observed={h["model_id"] for h in hints if h.get("model_id")}
     used_routes=sorted({oc_key(r) for r in routes if oc_key(r) in observed or r["server_id"] in observed})
     cfg.update(repository=str(repo),checks=discover_checks(repo,args.check))
@@ -861,13 +829,17 @@ def _discover(args, index):
             p["start"]=[exe,"-m",m["path"] if m else "CHANGE_GGUF","--metal",*launch_args,*common,"--ctx",str(context)]
     report["required_env"] = sorted({p["key_env"] for p in cfg["profiles"].values()
                                      if p.get("key_env") and not p.get("opencode_auth") and not p.get("auth_default")})
-    report["env_missing"] = [k for k in report["required_env"] if not credential_store.available(k)]
+    defer_auth = getattr(args, "defer_auth", False)
+    report["env_missing"] = [] if defer_auth else [
+        k for k in report["required_env"] if not credential_store.available(k)]
+    if defer_auth:
+        report["authentication"] = "deferred"
     report["auth_missing"] = {}
     for alias, p in cfg["profiles"].items():
         profile_issues = report["profiles"][alias]["issues"]
         if p.get("key_env") in report["env_missing"] and not p.get("opencode_auth"):
             profile_issues.append("env_missing")
-        if p.get("opencode_auth"):
+        if not defer_auth and p.get("opencode_auth"):
             try:
                 local_providers.resolve_credential(p["opencode_auth"], default=p.get("auth_default"))
             except ValueError as exc:
@@ -904,10 +876,9 @@ def main(args):
     if not args.inventory_only:
         target=abs_path(args.out)
         details=target.with_name(target.stem+".discovery.json")
-        if any(os.path.lexists(p) for p in (target,details)) and not (
-                getattr(args, "assistant_setup", False) and setup_scaffold.is_scaffold(target)):
+        if any(os.path.lexists(p) for p in (target,details)):
             raise ValueError("File already exists. Choose a new name with --out")
-    if not choose_sources(args, target=None if args.inventory_only else target):
+    if not choose_sources(args):
         return
     cfg,report=discover(args)
     if args.inventory_only:

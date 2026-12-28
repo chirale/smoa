@@ -292,13 +292,6 @@ class PrepareTest(unittest.TestCase):
         pause.assert_called_once()
         self.spawn.assert_called_once()
 
-    def test_recovery_prompt_prepares_before_checking_with_chosen_interpreter(self):
-        text = setup.installation_prompt()
-        commands = [json.loads(line) for line in text.splitlines() if line.startswith("[")]
-        self.assertEqual([cmd[-1] for cmd in commands], ["filegnos-prepare", "filegnos-check"])
-        self.assertIn('returned "python"', text)
-        self.assertIn("Reuse the existing index", text)
-
 
 @unittest.skipUnless(find_spec("filegnos"), "Install Filegnos to run the real bootstrap test")
 class FilegnosBootstrapIntegrationTest(unittest.TestCase):

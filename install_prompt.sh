@@ -12,7 +12,7 @@ case "$(uname -s)" in
 esac
 
 printf '%s\n' 'Setup downloads SMoA and Python (via uv) only if needed.'
-printf '%s' 'Install Filegnos if missing, start its local service if needed and use its existing index to find AI applications and models for the SMoA setup prompt? [y/N] > '
+printf '%s' 'Install or update the SMoA CLI, prepare Filegnos and configure local models where supported? [y/N] > '
 IFS= read -r answer || exit 0
 case "$answer" in
     [yY]|[yY][eE][sS]|[sS]|[sS][iI]|sì|Sì|SÌ) ;;
@@ -21,11 +21,10 @@ esac
 
 starting_dir=$(pwd -P)
 script_dir=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd -P)
-launcher_path="$script_dir/${0##*/}"
 export PATH="$PATH:${ASDF_DATA_DIR:-$HOME/.asdf}/shims:$HOME/.local/bin:/opt/homebrew/bin"
 source_dir="$script_dir"
 if [ ! -f "$source_dir/smoa.py" ]; then
-    source_dir="$HOME/.cache/smoa/launcher-source-v16"
+    source_dir="$HOME/.cache/smoa/launcher-source-v17"
     if [ ! -d "$source_dir" ]; then
         command -v git >/dev/null && git --version >/dev/null || fail 'Git is required to download SMoA.'
         mkdir -p "${source_dir%/*}"
@@ -55,4 +54,4 @@ if [ -z "$python_bin" ]; then
     uv python install 3.14
     python_bin=$(uv python find --managed-python 3.14)
 fi
-exec "$python_bin" -B "$source_dir/smoa.py" prepare-setup --repo "$starting_dir" --launcher "$launcher_path"
+exec "$python_bin" -B "$source_dir/smoa.py" prepare-setup --repo "$starting_dir" --install-cli

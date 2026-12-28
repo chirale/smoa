@@ -139,6 +139,11 @@ def _config_metadata(path, config, *, indexed=False):
     if config is None:
         result["status"] = "unreadable"
         return result
+    # Mirror Filegnos' explicit claim. Neither a filename nor a particular
+    # safetensors quantization establishes the model's framework.
+    claim_fields = ("framework_claim",) if indexed else ("framework", "format")
+    if any(config.get(key) == "mlx" for key in claim_fields):
+        result["framework_claim"] = "mlx"
     if indexed:
         # Filegnos merges the two possible quantization blocks. Its output
         # cannot establish which block in the original file supplied a field.

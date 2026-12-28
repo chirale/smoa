@@ -3,7 +3,6 @@ from importlib.util import find_spec
 import json
 import os
 from pathlib import Path
-import platform
 import struct
 import subprocess
 import sys
@@ -108,31 +107,45 @@ class PortableInventoryTests(unittest.TestCase):
         self.assertEqual(self.checkpoints(), before)
         self.assertFalse((self.home / "engine-was-started").exists())
 
-    def test_prepare_setup_uses_the_running_service_before_prompt_handoff(self):
+    def test_setup_reuses_the_running_service_without_touching_existing_checkpoints(self):
         self.populate()
         before = self.checkpoints()
-        self.cli("filegnos-check")  # Require the supplied client and live endpoint before preparation.
-        launcher = ROOT / {"macos": "install_prompt.zsh", "linux": "install_prompt.sh"}[PLATFORM]
-        text = self.cli("prepare-setup", "--repo", str(self.repo), "--launcher", str(launcher))
-        summary, prompt = text.split("--- BEGIN SMOA SETUP PROMPT ---", 1)
-        self.assertIn("service reused", summary)
-        self.assertNotIn("copied to the clipboard", text)
-        self.assertIn("SMoA inventory", summary)
-        self.assertIn("ds4-server", summary.lower())
-        self.assertIn(self.gguf.name.lower(), summary.lower())
-        prompt = prompt.split("--- END SMOA SETUP PROMPT ---", 1)[0]
-        self.assertNotIn(self.gguf.name.lower(), prompt.lower())
-        context = json.loads(prompt[prompt.index("\n{"):])
-        self.assertEqual(context["filegnos_prepare_argv"][-1], "filegnos-prepare")
-        if PLATFORM == "macos" and platform.machine().lower() in {"arm64", "aarch64"}:
-            self.assertIn("discover", context["inventory_argv"])
-            self.assertIn("--inventory-only", context["inventory_argv"])
-            self.assertIn("--no-history", context["inventory_argv"])
-        else:
-            self.assertIn("inventory", context["inventory_argv"])
-            self.assertNotIn("serve_argv", context)
+        self.cli("filegnos-check")
+        text = self.cli("prepare-setup", "--inventory-only", "--repo", str(self.repo))
+        self.assertIn("service reused", text)
+        self.assertIn("SMoA inventory", text)
+        self.assertIn("ds4-server", text.lower())
+        self.assertIn(self.gguf.name.lower(), text.lower())
+        self.assertIn("format candidates: dwarfstar", text)
         self.assertEqual(self.checkpoints(), before)
         self.assertFalse((self.home / ".local/share/smoa/filegnos-venv").exists())
+        self.assertFalse((self.home / "engine-was-started").exists())
+
+    def test_install_from_an_empty_index_and_refresh_only_the_approved_tree(self):
+        folder = self.home / "AI" / "ds4 nano"
+        folder.mkdir(parents=True)
+        server = folder / "ds4-server"
+        server.write_text('#!/bin/sh\n: > "$HOME/engine-was-started"\n')
+        server.chmod(0o700)
+        (folder / "test.gguf").write_bytes(GGUF)
+        (self.home / "private.gguf").write_bytes(GGUF)
+        args = ("prepare-setup", "--inventory-only", "--install-cli", "--scan", str(folder),
+                "--filegnos-db", str(self.home / ".filegnos/index.sqlite"))
+        text = self.cli(*args)
+        self.assertIn("format candidates: dwarfstar", text)
+        self.assertEqual(set(self.checkpoints()), {folder})
+        wrapper = self.home / ".local/bin/smoa"
+        info = wrapper.stat()
+        self.assertTrue(os.access(wrapper, os.X_OK))
+        self.assertFalse((self.home / ".config/smoa/mac.json").exists())
+        (folder / "test.gguf").rename(folder / "new.gguf")
+        self.cli(*args)
+        self.assertEqual(wrapper.stat().st_ino, info.st_ino)
+        result = subprocess.run([str(wrapper), "inventory", "--json"], env=self.env, cwd=self.repo,
+                                capture_output=True, text=True, timeout=30, check=True)
+        row, = json.loads(result.stdout)["models"]
+        self.assertEqual(Path(row["path"]), folder / "new.gguf")
+        self.assertEqual(row["format_candidates"], ["dwarfstar"])
         self.assertFalse((self.home / "engine-was-started").exists())
 
     def test_discovery_uses_the_same_index_with_an_unindexed_default_directory(self):

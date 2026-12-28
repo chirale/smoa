@@ -11,29 +11,27 @@ shell history. SMoA manages inference only on Apple Silicon with Metal.
 Run the launcher without arguments in an interactive terminal from the
 SMoA checkout. Press Enter or answer no to stop before preparation.
 
-| Platform | Command | What the assistant does after you paste the prompt |
+| Platform | Command | Result |
 | --- | --- | --- |
-| Linux | `sh ./install_prompt.sh` | Report indexed applications, models and coverage. |
-| macOS | `zsh ./install_prompt.zsh` | Prepare a validated configuration on native Apple Silicon. On other Macs, report inventory only. |
+| Linux | `sh ./install_prompt.sh` | Install the CLI and show indexed applications, model formats and coverage. |
+| macOS | `zsh ./install_prompt.zsh` | Install the CLI and show the inventory. On native Apple Silicon, also validate local profiles. |
 
-After you accept, the launcher uses Python 3.11 or later to check the
-installed SMoA CLI before preparing Filegnos. Follow the
-[CLI recovery instructions](../README.md#update-uninstall-or-restore-the-cli)
-for an installation mismatch. SMoA's `uninstall.sh` leaves the Filegnos
-environment, running service, sockets and shared index in place.
+The launcher checks the installed CLI, prepares Filegnos and offers a
+single list of existing AI directories that lack coverage or have changed
+at the root. Enter skips scanning. Approval lets Filegnos index the displayed
+directories recursively, preserving exclusions and leaving global enrichment
+off. The local inventory then lists up to 20 applications and 20 models.
 
-The launcher displays up to 20 applications and 20 models locally, then
-shows one prompt and asks whether to copy it. Press **c**
-to copy just the prompt. Press **n** or **Enter** to leave the clipboard
-unchanged. Review the paths and commands, then paste the prompt into a
-trusted assistant with local filesystem and command access.
+Candidates include configured oMLX and Ollama model directories, Hugging
+Face caches, Studio exports, `~/AI`, `~/Models` and directories containing
+recognized commands on PATH. This list cannot locate every custom installation.
+Supply additional paths with `--scan`. The whole existing index remains
+searchable regardless of the location of new scans.
 
-The assistant checks preparation again and uses the returned interpreter.
-On Apple Silicon, it also inspects the project and OpenCode routes, backs
-up existing settings before reading them, and validates a candidate before
-publication. The launcher asks for no keys. The user handles any missing
-authentication when starting a selected service. See the
-[local setup utilities](../tools/SETUP.md) for the exact commands.
+On Apple Silicon, setup also checks the project and OpenCode routes,
+and validates any new candidate before publication. Authentication is
+deferred to the selected service at runtime. See the
+[local setup utilities](../tools/SETUP.md) for exact commands.
 
 ## Direct commands
 
@@ -68,10 +66,13 @@ python3 -B smoa.py inventory --json
 - `inventory` prints all matches. Use `--json --summary` for a compact
   report with `totals` and `omitted`. Remove `--summary` to see full rows,
   metadata and coverage details. Paths in the output may be private.
-- `prepare-setup` combines preparation, the local preview and prompt
-  generation. Use `setup-prompt` alone to generate instructions even
-  without Filegnos. Adding `--show-inventory` requires a working service.
-  Both commands leave the clipboard unchanged with noninteractive input.
+- `prepare-setup` combines preparation, optional scanning, inventory and
+  profile setup. Add `--install-cli` to install the per-user command or
+  `--inventory-only` to skip profiles. `install` uses the same inventory
+  and profile checks with an already running service.
+- `--no-scan` uses existing checkpoints. `--scan DIR` authorizes one
+  recursive metadata scan and replaces all suggestions. Repeat it for
+  additional directories. Noninteractive runs perform no implicit scans.
 
 ## Recover an incompatible installation
 
@@ -119,11 +120,30 @@ the index is empty. The full report lists known `coverage_gaps` with paths
 and reasons. The summary gives their count. A checkpoint can omit files
 added later even when it reports complete coverage.
 
-Choose the application and model directories to include. For each approved
-directory, use the interpreter returned by `filegnos-prepare` and replace
-`DIRECTORY` with its absolute path. Use the existing root when refreshing
-an indexed tree. Keep exclusions in place. If the running service uses a
-custom database, pass `--db DATABASE` before `scan` or `enrich`.
+For a missing or changed subtree, select the narrowest known directory.
+For example, after installing DwarfStar and oMLX weights under the following
+directories, refresh both and inspect the resulting inventory.
+
+```sh
+python3 -B smoa.py prepare-setup --inventory-only \
+    --scan "$HOME/AI/ds4-nano-best" --scan "$HOME/.omlx/models" \
+    --filegnos-db "$HOME/.filegnos/index.sqlite"
+python3 -B smoa.py inventory --json
+```
+
+Pass the exact path to the running service's database with `--filegnos-db`
+if it differs from the default. Filegnos API v1 omits the database path.
+SMoA compares checkpoint generations and scan times before and after the
+update. Two empty indexes are indistinguishable, so a reused empty service
+requires terminal confirmation of the database or an explicit path.
+
+Review the owning root when a targeted scan could expand outside the
+approved directory. Existing exclusions still apply. New files deep in a
+tree may leave the root timestamp unchanged. Use `--scan` for a deliberate
+refresh or manage a separate Filegnos watch. SMoA does not start a watcher.
+For a manual scan, use the interpreter returned by `filegnos-prepare`
+and replace `DIRECTORY` with the absolute path. For a custom database pass
+`--db DATABASE` before `scan` or `enrich`.
 
 ```sh
 filegnos_python='/absolute/path/from/the/python/field'
@@ -154,10 +174,24 @@ MLX LM. A file marked `selectable` is eligible for further checks. The host
 flag `runtime_supported` describes platform support. Inventory leaves
 `runtime_verified` false.
 
+**Matching by format.** Each engine lists `model_formats`. Each complete
+standalone model lists `format_candidates` across the full index, even
+in a truncated preview. A GGUF can be a format candidate for DwarfStar,
+llama.cpp and Unsloth. A safetensors directory can match oMLX, MLX LM,
+vLLM and Unsloth. The list excludes unavailable wrappers, GUI launchers,
+clients such as OpenCode and incomplete weights. A `splash` command stays
+unclassified. Architecture, build options, quantization and memory limits
+can rule out a format match at runtime. Only a separate, validated local
+route can become a managed profile.
+
 **Models.** SMoA groups GGUF shards and safetensors directories. Automatic
 inventory flags missing `config.json` files in safetensors directories and
 keeps those entries out of profile selection. It can show
 Ollama weights linked to installed manifest tags as inventory-only entries.
+`store_engine_present` indicates whether an executable Ollama CLI was indexed.
+With the full Filegnos client, a metadata-only checkpoint can also provide
+tags. SMoA uses the Filegnos parser for bounded reads of indexed manifests
+and GGUF headers under the same checkpoint, without writing enrichment.
 Incomplete downloads and auxiliary files cannot establish a usable model.
 Explicit GGUF selections can check sibling names for the same shard group.
 For eligible rows SMoA reuses saved observations of the architecture,
@@ -186,7 +220,7 @@ engine settings, local provider routes and project checks. Explicit
 `--bin` choices and ordinary command lookup take precedence. A unique
 eligible indexed command can fill an unresolved binding. If DwarfStar still
 has no eligible candidate, manual discovery can run a bounded executable search.
-The guided prompt disables the recursive home fallback with `--no-home-search`.
+Automatic setup disables the recursive home fallback.
 Use `--engine-dir` to narrow indexed application matches and the DwarfStar
 fallback search. Passing `--models` or `--select` switches model discovery to
 scoped checks. Missing, stale, excluded or incomplete coverage of a requested

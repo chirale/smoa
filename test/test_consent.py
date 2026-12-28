@@ -59,18 +59,15 @@ class DiscoveryConsentTest(unittest.TestCase):
             self.assertEqual(report["history_files"], 0)
             self.assertEqual(report["matches_by_service"], {})
 
-    def test_choice_three_uses_automatic_discovery(self):
-        self.launch(answer="3\n")
-        self.assertGreater(self.consumed, 0)
-        self.assert_no_history(self.report())
-
-    def test_enter(self):
-        with patch("ai_inventory.host", return_value={"runtime_supported": True}):
-            output = self.launch(answer="\n")
-        self.assertGreater(self.consumed, 0)
-        self.assert_no_history(self.report())
-        self.assertIn("BEGIN SMOA SETUP PROMPT", output)
-        self.assertFalse(self.report()["configured"])
+    def test_default_discovery_uses_the_index_and_excludes_history(self):
+        for key in ("1", ""):
+            with self.subTest(key=key):
+                output = self.launch("--out", f"test{key}.json", answer=key + "\n")
+                report = json.loads((self.repo / f"test{key}.discovery.json").read_text())
+                self.assertGreater(self.consumed, 0)
+                self.assert_no_history(report)
+                self.assertIn("filegnos", report)
+                self.assertIn("Inventory and diagnostics", output)
 
     def test_choice_two_for_this_run_only(self):
         self.launch(answer="2\n")

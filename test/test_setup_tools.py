@@ -9,7 +9,6 @@ import unittest
 from unittest.mock import patch
 
 import installer
-import setup_scaffold
 import setup_tools
 import setup_validation
 import diagnostics
@@ -32,7 +31,12 @@ class SetupToolsTest(unittest.TestCase):
         return setup_tools.publish(self.fixture.cfg, self.fixture.report, self.target, **kwargs)
 
     def scaffold(self):
-        setup_scaffold.create(self.target, self.fixture.repo)
+        self.target.parent.mkdir()
+        self.target.write_text(json.dumps({
+            "_setup": {"state": "awaiting_agent", "schema": "smoa-scaffold-v1"},
+            "profiles": {"CHANGE_PROFILE": {"engine": "CHANGE_ENGINE"}},
+        }))
+        self.details.write_text(json.dumps({"kind": "smoa-scaffold-v1", "configured": False}))
         return self.target.read_bytes(), self.details.read_bytes()
 
     def cli(self, *arguments):

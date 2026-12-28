@@ -1,4 +1,4 @@
-"""Fresh static validation of agent setup candidates; never execute their commands."""
+"""Fresh static validation of local setup candidates without executing their commands."""
 from __future__ import annotations
 
 from datetime import datetime, timezone

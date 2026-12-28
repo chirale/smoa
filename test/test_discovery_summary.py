@@ -1,4 +1,4 @@
-"""Assistant discovery summaries are bounded views, never replacement reports."""
+"""Discovery summaries are bounded views, never replacement reports."""
 import copy
 import json
 from pathlib import Path
@@ -35,7 +35,6 @@ class DiscoverySummaryTest(unittest.TestCase):
         self.assertIn("metadata", report["models"][0])
         self.assertEqual(summary["opencode_config_files"], report["opencode_config_files"])
         self.assertNotIn("provenance", output)
-        self.assertNotIn("SUPPORT PROMPT", output)
         self.assertNotIn("local-secret", output)
         for alias, row in report["profiles"].items():
             self.assertEqual(summary["profiles"][alias]["selected"], row.get("selected"))

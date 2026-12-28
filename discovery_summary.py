@@ -1,4 +1,4 @@
-"""Compact discovery views for assistants; full reports remain on disk unchanged."""
+"""Compact discovery views with omission counts."""
 from __future__ import annotations
 
 
@@ -112,7 +112,8 @@ def summarize(config, report, *, report_path=None):
             result["binary_candidates"][service] = bounded(sorted(hints), "binary_candidates." + service, CHOICE_LIMIT)
     for row in bounded(models, "models"):
         item = {key: row.get(key) for key in ("path", "name", "format", "bytes", "complete")}
-        item.update({k: row[k] for k in ("selectable", "store", "role", "download_status", "missing_config") if k in row})
+        item.update({k: row[k] for k in ("selectable", "store", "role", "download_status", "missing_config",
+                                          "format_candidates", "store_engine_present") if k in row})
         metadata = row.get("metadata", {})
         if metadata.get("architecture"):
             item["architecture"] = metadata["architecture"]

@@ -1,6 +1,7 @@
 """Local per-user installation without changing the shell or services."""
 from __future__ import annotations
 
+import argparse
 import os
 from pathlib import Path
 import shlex
@@ -8,49 +9,45 @@ import shutil
 import sys
 import tempfile
 
-import discovery
 import install_state
 from install_state import (DIRECTORIES, FILES, SOURCE, VERSION, launcher_body,
                            locations, pending_reinstall)
 import setup_tools
 
-LAUNCHER_CACHE = "launcher-source-v16"
+LAUNCHER_CACHE = "launcher-source-v17"
 
 
 def config_path():
     return Path.home()/".config"/"smoa"/"mac.json"
 
 
+def add_setup_options(setup):
+    setup.add_argument("--out", type=Path, default=config_path(), help="Configuration destination")
+    setup.add_argument("--repo", type=Path, default=Path.cwd(), help="Git project for the profile")
+    setup.add_argument("--inventory-only", action="store_true", help="Skip profile setup even on Apple Silicon")
+    scope = setup.add_mutually_exclusive_group()
+    scope.add_argument("--scan", type=Path, action="append", default=[], metavar="DIR",
+                       help="Authorize a Filegnos metadata scan of this directory only (repeatable)")
+    scope.add_argument("--no-scan", action="store_true", help="Use the current index without proposing scans")
+    setup.add_argument("--filegnos-db", type=Path, help="Existing database used by the running service")
+    setup.add_argument("--check", action="append", default=[], help="Project check to save without running it")
+    setup.add_argument("--select", action="append", default=[], metavar="PROFILE=PATH", help="Explicit model selection")
+    setup.add_argument("--route", action="append", default=[], metavar="PROFILE=PROVIDER/MODEL", help="Explicit OpenCode route")
+    setup.add_argument("--bin", action="append", default=[], metavar="SERVICE=PATH", help="Explicit executable")
+    setup.add_argument("--opencode-config", action="append", type=Path, default=[], help="Local OpenCode JSON or JSONC")
+
+
 def add_command(modes):
     p = modes.add_parser("install",help="Install or update the per-user CLI and preserve existing settings")
-    discovery.add_sources(p)
+    add_setup_options(p)
+    # Older scripts may explicitly request the current safe defaults.
+    p.add_argument("--no-history", action="store_true", help=argparse.SUPPRESS)
+    p.add_argument("--no-home-search", action="store_true", help=argparse.SUPPRESS)
+    p.set_defaults(install_cli=True, prepared_service="reused")
     p.add_argument("--from-setup", type=Path, metavar="CONFIG",
                    help="Revalidate a published profile and install only the program and CLI in vacant paths")
     p.add_argument("--confirm-reinstall", action="store_true",
                    help="Authorize a fresh CLI installation from a validated setup")
-
-
-def ask_repo():
-    """Inventory also works before a project has been selected."""
-    cwd = discovery.repo_root(Path.cwd())
-    if (cwd/".git").exists() or not sys.stdin.isatty():
-        return cwd
-    while True:
-        print("Git project directory [Enter to choose later] > ",
-              end="", file=sys.stderr, flush=True)
-        try:
-            path = input().strip()
-        except EOFError:
-            return cwd
-        if not path:
-            return cwd
-        if len(path)>1 and path[0]==path[-1] and path[0] in ("'", '"'):
-            path=path[1:-1]
-        repo=discovery.abs_path(path.replace("\\ ", " "))
-        if repo.is_dir() and (discovery.repo_root(repo)/".git").exists():
-            return discovery.repo_root(repo)
-        print("Git repository not found. Enter an existing directory or press Enter.",
-              file=sys.stderr)
 
 
 class InstallConflict(ValueError):
@@ -132,32 +129,5 @@ def main(args):
         install_program(dest, launcher, fresh=True)
         print(f"SMoA reinstalled at {dest}. Command: {launcher}. Published profile preserved.")
         return 0
-    target = config_path()
-    details = target.with_name("mac.discovery.json")
-    check_existing(dest, launcher)
-    if getattr(args, "assistant_setup", False):
-        discovery.choose_sources(args, target=target)
-        install_program(dest, launcher)
-        return
-    print(f"SMoA {VERSION} · Installation for the current user",file=sys.stderr)
-    print(f"Command   {launcher}\nProfile   {target}",file=sys.stderr)
-    if os.path.lexists(target):
-        if not target.is_file() or target.is_symlink():
-            raise ValueError("Invalid configuration path. No files replaced.")
-        install_program(dest,launcher)
-        print("Existing profile preserved. No discovery or history reading.")
-    else:
-        if os.path.lexists(details):
-            raise ValueError(f"{details} already exists. No files replaced.")
-        if not discovery.choose_sources(args, target=target):
-            if discovery.setup_scaffold.is_scaffold(target):
-                install_program(dest, launcher)
-            return
-        if args.repo is None:
-            args.repo=ask_repo()
-        cfg,report=discovery.discover(args)
-        install_program(dest,launcher)
-        discovery.publish(target,details,cfg,report)
-    available = shutil.which("smoa")
-    name = "smoa" if available and Path(available).resolve()==launcher.resolve() else shlex.quote(str(launcher))
-    print("SMoA installed. Help available with",name,"--help")
+    install_program(dest, launcher)
+    return 0

@@ -20,7 +20,7 @@ VERSION = "0.4"
 SOURCE = Path(__file__).resolve().parent
 FILES = (
     "credential_store.py", "credential_setup.py", "credential_probe.py", "runtime_auth.py", "service_runtime.py",
-    "smoa.py", "installer.py", "install_state.py", "method.py", "demo.py", "opencode_client.py", "diagnostics.py", "setup_prompt.py", "setup_scaffold.py",
+    "smoa.py", "installer.py", "install_state.py", "method.py", "demo.py", "opencode_client.py", "diagnostics.py", "setup_index.py", "setup_profiles.py",
     "setup_validation.py", "setup_tools.py", "launcher_setup.py", "system_card.py", "system_card_html.py", "discovery_summary.py", "omlx_installation.py", "tools/SETUP.md",
     "engine_inventory.py", "ai_inventory.py",
     "runtime_profiles.py", "discovery.py", "local_providers.py", "model_inventory.py", "filegnos_inventory.py", "filegnos_setup.py", "filegnos_recovery.py", "executable_inventory.py",
@@ -214,7 +214,7 @@ def _inspect(dest, launcher, source, command):
     metadata = dest / MANIFEST
     if not os.path.lexists(metadata):
         # Pre-manifest 0.4 releases used the same wrapper and file layout.
-        files = _tree(dest, set(FILES) | {"quadranti.svg"})
+        files = _tree(dest, set(FILES) | {"quadranti.svg", "setup_prompt.py", "setup_scaffold.py"})
         if (not _CORE <= files.keys() or b"launcher_body" not in _read(dest / "installer.py")
                 or b"SMoA" not in _read(dest / "smoa.py")):
             raise ValueError(f"Cannot identify the installation at {dest}.")

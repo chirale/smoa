@@ -4,7 +4,6 @@ from importlib.util import find_spec
 import json
 import os
 from pathlib import Path
-import pty
 import struct
 import subprocess
 import sys
@@ -15,7 +14,6 @@ from unittest.mock import patch
 
 import discovery
 from filegnos_inventory import Filegnos, IndexCoverageError
-import filegnos_setup
 import model_inventory
 from test import test_discovery
 from test import test_model_inventory
@@ -29,32 +27,16 @@ class FilegnosIntegrationTest(unittest.TestCase):
         home = Path(self.enterContext(tempfile.TemporaryDirectory())).resolve()
         env = {"HOME": str(home), "PATH": str(home), "PYTHONDONTWRITEBYTECODE": "1",
                "PYTHONPATH": str(Path(filegnos.__file__).resolve().parents[1])}
-        clipboard = home / "clipboard"
-        command = home / "pbcopy"
-        command.write_text('#!/bin/sh\n/bin/cat > "$HOME/clipboard"\n')
-        command.chmod(0o700)
         cli = [sys.executable, "-B", str(Path(discovery.__file__).with_name("smoa.py"))]
-        for choice, args in [("n", ["install"]), ("c", ["discover", "--inventory-only", "--no-history"])]:
-            with self.subTest(choice=choice):
-                master, slave = pty.openpty()
-                try:
-                    os.write(master, (choice + "\n").encode())
-                    proc = subprocess.run([*cli, *args], env=env, cwd=home, stdin=slave,
-                                          capture_output=True, text=True, timeout=10)
-                finally:
-                    os.close(master)
-                    os.close(slave)
+        for args in (["install"], ["discover", "--inventory-only", "--no-history"]):
+            with self.subTest(args=args):
+                proc = subprocess.run([*cli, *args], env=env, cwd=home, stdin=subprocess.DEVNULL,
+                                      capture_output=True, text=True, timeout=10)
                 self.assertEqual(proc.returncode, 1)
                 self.assertEqual(proc.stdout, "")
                 self.assertIn("Cannot query Filegnos", proc.stderr)
-                self.assertIn(filegnos_setup.installation_prompt(), proc.stderr)
-                self.assertIn("Press c to copy or n to skip.", proc.stderr)
-                self.assertNotIn("SMOA SUPPORT PROMPT", proc.stderr)
+                self.assertIn("filegnos-prepare", proc.stderr)
                 self.assertNotIn("Traceback", proc.stderr)
-                if choice == "n":
-                    self.assertFalse(clipboard.exists())
-                else:
-                    self.assertEqual(clipboard.read_text(), filegnos_setup.installation_prompt())
                 for name in (".config", ".local", ".filegnos", "mac.json", "mac.discovery.json"):
                     self.assertFalse((home / name).exists())
 

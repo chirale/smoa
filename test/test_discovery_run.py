@@ -104,9 +104,12 @@ class IntegrationTest(unittest.TestCase):
                     (home/"weights").rename(storage/"weights")
                     (home/"DS4").rename(storage/"DS4")
                     os.environ["OMLX_MODEL_DIR"]=str(home/"MLX")
-                    invoke("install","--no-history","--repo",str(src),
-                           "--check",shlex.join(smoa.DEMO+["check"]))
+                    invoke("install", "--inventory-only", "--no-scan")
+                    # This simulation needs the example's preassigned six roles.
+                    # Automatic setup deliberately leaves role selection to calibration.
                     cfg=home/".config/smoa/mac.json"
+                    invoke("discover", "--no-history", "--no-home-search", "--repo", str(src),
+                           "--check", shlex.join(smoa.DEMO+["check"]), "--out", str(cfg))
                 else:
                     invoke("discover","--with-history","--repo",str(src),
                            "--check",shlex.join(smoa.DEMO+["check"]))

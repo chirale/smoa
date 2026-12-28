@@ -287,41 +287,6 @@ def prepare(*, interactive=False):
     return {"python": str(python), "installed": installed, "service": service, "indexed_roots": count}
 
 
-def installation_prompt():
-    """Identify the exact Python environment without copying user arguments."""
-    prefix = [sys.executable, "-B", str(_HERE / "smoa.py")]
-    return """Install Filegnos for SMoA on this computer using the official project
-https://github.com/chirale/filegnos. Run this argument list without a shell:
-""" + json.dumps([*prefix, "filegnos-prepare"]) + """
-
-This reuses the client or installs it in a per-user environment and starts
-the local service only if needed. Leave existing checkouts, sockets and
-indexes intact. Never request administrator privileges. If preparation
-fails, report the error and stop. Use the returned "python" for every
-subsequent SMoA and Filegnos command, including the check below.
-
-Reuse the existing index for engine and model discovery before proposing
-new scans. Scan only model directories I approve and ask separately before
-indexing application directories. Enrichment can process pending files
-across the entire database. Confirm its scope with me first.
-
-Verify the connection with this argument list, replacing the first element
-with the returned "python". Then resume the original SMoA workflow.
-""" + json.dumps([*prefix, "filegnos-check"])
-
-
-def show_prompt(error):
-    """Keep the CLI's stdout and piped input available for machine use."""
-    prompt = installation_prompt()
-    print(f"SMoA requires Filegnos. {error}", file=sys.stderr)
-    print("Paste this installation prompt into your preferred AI agent.", file=sys.stderr)
-    print("--- BEGIN FILEGNOS SETUP PROMPT ---\n" + prompt +
-          "\n--- END FILEGNOS SETUP PROMPT ---", file=sys.stderr)
-    from launcher_setup import ask_copy
-
-    ask_copy(prompt)
-
-
 if __name__ == "__main__":
     if sys.argv[1:] != ["--launcher-python"] or not launcher_python_available():
         raise SystemExit(1)

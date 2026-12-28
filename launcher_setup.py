@@ -1,10 +1,11 @@
-"""One assistant handoff, or fresh validation and a terminal technical card."""
+"""Local Filegnos setup and static validation of saved profiles."""
 from __future__ import annotations
 
 import argparse
 import json
 import os
 from pathlib import Path
+import shlex
 import shutil
 import stat
 import subprocess
@@ -16,7 +17,8 @@ import ai_inventory
 import calibration
 import filegnos_setup
 import installer
-import setup_prompt
+import setup_index
+import setup_profiles
 import setup_validation
 import system_card
 import system_card_html
@@ -31,132 +33,61 @@ def report_path(config):
     return Path(config).with_name(Path(config).stem + ".discovery.json")
 
 
-def copy_prompt(prompt):
-    """Copy only the executable prompt, never surrounding terminal messages."""
-    commands = [("pbcopy",)]
-    if os.environ.get("WAYLAND_DISPLAY"):
-        commands.append(("wl-copy",))
-    if os.environ.get("DISPLAY"):
-        commands.extend([("xclip", "-selection", "clipboard"), ("xsel", "--clipboard", "--input")])
-    for name, *args in commands:
-        executable = shutil.which(name)
-        if executable:
-            break
-    else:
-        return False
-    try:
-        subprocess.run([executable, *args], input=prompt, text=True, encoding="utf-8",
-                       stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
-                       env={**os.environ, "LC_CTYPE": "en_US.UTF-8"} if name == "pbcopy" else None,
-                       timeout=10, check=True)
-    except (OSError, subprocess.SubprocessError):
-        return False
-    return True
-
-
-def ask_copy(prompt) -> bool:
-    """Return whether the prompt was copied, without consuming piped input."""
-    question = "Do you want to copy the prompt to the clipboard? Press c to copy or n to skip."
+def _confirm_reinstall():
     if sys.stdin is None or not sys.stdin.isatty():
-        print(question + " (skipped without a terminal)", file=sys.stderr)
         return False
-    try:
-        for _ in range(2):
-            print(question + " > ", end="", file=sys.stderr, flush=True)
-            choice = input().strip().lower()
-            if choice in ("n", ""):
-                return False
-            if choice == "c":
-                copied = copy_prompt(prompt)
-                print("Prompt copied to the clipboard." if copied else
-                      "Clipboard unavailable. Copy the prompt above manually.", file=sys.stderr)
-                return copied
-        print("Skipped clipboard copy.", file=sys.stderr)
-    except (EOFError, KeyboardInterrupt, OSError):
-        print(file=sys.stderr)
-    return False
-
-
-def check_cli(*, inventory_only, ask=False):
-    """Explain local conflicts outside the assistant prompt. Never change the CLI."""
-    state = installer.inspect_installation()
-    if state.status in {"absent", "current"}:
-        return True
-    print("SMoA CLI: " + _text(state.reason), file=sys.stderr)
-    command = None
-    if state.can_archive and (state.status == "damaged" or (state.status == "legacy" and not inventory_only)):
-        command = installer.uninstall_command()
-        if command and _text(command) != command:
-            command = None
-    if inventory_only:
-        print("Inventory runs from this source and leaves the CLI unchanged.", file=sys.stderr)
-        if command:
-            print(f"Optional CLI recovery preview:\n  {command} --dry-run", file=sys.stderr)
-        return True
-    if state.status == "update":
-        print("Use the install command from this source to update the CLI.", file=sys.stderr)
-        return True
-    if command:
-        print("Preview a reversible uninstall before continuing:\n"
-              f"  {command} --dry-run\n"
-              "To archive the CLI, run the same command without --dry-run, then restart setup. "
-              "Your profile and Filegnos index stay in place.", file=sys.stderr)
-    else:
-        print("Check the installed files manually. Setup leaves them unchanged.", file=sys.stderr)
-    if not ask or sys.stdin is None or not sys.stdin.isatty():
-        return True
-    print("Continue setup from this source and leave the installed CLI unchanged? [y/N] > ",
+    print("A previous SMoA CLI was archived. Install a fresh copy and keep the archive? [y/N] > ",
           end="", file=sys.stderr, flush=True)
     try:
-        answer = input().strip().casefold()
+        return input().strip().casefold() in {"y", "yes", "s", "si", "sì"}
     except (EOFError, KeyboardInterrupt, OSError):
         print(file=sys.stderr)
         return False
-    return answer in {"y", "yes", "s", "si", "sì"}
 
 
 def prepare(args):
-    """Run after the launcher's opt-in. Continue in the actual client environment."""
-    if not check_cli(inventory_only=not ai_inventory.host()["runtime_supported"], ask=True):
-        print("Setup stopped before Filegnos preparation.", file=sys.stderr)
+    """Continue in the prepared interpreter, preserving cwd and the exact options."""
+    if args.install_cli:
+        installer.check_existing(*installer.locations())
+    service = args.prepared_service
+    if service is None:
+        state = filegnos_setup.prepare(interactive=True)
+        service = state["service"]
+        print(f"Filegnos client {'installed' if state['installed'] else 'available'}, "
+              f"service {service}.", flush=True)
+        if Path(state["python"]) != Path(sys.executable):
+            command = [state["python"], "-B", str(Path(__file__).with_name("smoa.py")),
+                       *sys.argv[1:], "--prepared-service", service]
+            return subprocess.run(command).returncode
+
+    if not args.no_scan:
+        setup_index.update(args.scan, database=args.filegnos_db, started=service == "started")
+    inventory = ai_inventory.collect()
+    ai_inventory.display(inventory, limit=20)
+    prefix = [sys.executable, "-B", str(Path(__file__).resolve().with_name("smoa.py"))]
+    if args.install_cli:
+        dest, launcher = installer.locations()
+        archived = installer.pending_reinstall()
+        if not archived or _confirm_reinstall():
+            installer.install_program(dest, launcher, fresh=archived)
+            print("SMoA command:", _text(launcher))
+            prefix = [str(launcher)]
+        else:
+            print("Kept the CLI archived. Rerun setup in a terminal to reinstall it.")
+    if not inventory["runtime_supported"] or args.inventory_only:
         return 0
-    state = filegnos_setup.prepare(interactive=True)
-    print(f"Filegnos client {'installed' if state['installed'] else 'available'}, "
-          f"service {state['service']}.", flush=True)
-    if Path(state["python"]) != Path(sys.executable):
-        argv = [state["python"], "-B", str(Path(__file__).with_name("smoa.py")), "setup-prompt",
-                "--cli-checked", "--show-inventory", "--out", str(args.out), "--repo", str(args.repo),
-                "--launcher", str(args.launcher)]
-        code = subprocess.run(argv).returncode
-        if code:
-            raise SystemExit(code)
-    else:
-        handoff(args.out, args.repo, args.launcher, show_inventory=True, cli_checked=True)
+    target = absolute(args.out)
+    if not setup_profiles.configure(target, absolute(args.repo), inventory=inventory,
+                                    checks=args.check, binaries=args.bin, selections=args.select,
+                                    routes=args.route, opencode_configs=args.opencode_config):
+        retry = shlex.join([*prefix, "prepare-setup", "--out", str(target)])
+        if _text(retry) == retry:
+            print(f"Retry from the Git project with the missing options:\n  {retry}")
+        return 1
+    command = shlex.join([*prefix, "serve", "--config", str(target)])
+    if _text(command) == command:
+        print("Start a configured server when ready:\n  " + command)
     return 0
-
-
-def handoff(target, repo, launcher, *, show_inventory=False, cli_checked=False):
-    """Display the local inventory separately. Never copy its contents to the clipboard."""
-    inventory_only = not ai_inventory.host()["runtime_supported"]
-    if not cli_checked:
-        check_cli(inventory_only=inventory_only)
-    if show_inventory:
-        ai_inventory.display(ai_inventory.collect(), limit=20)
-    target, repo, launcher = map(absolute, (target, repo, launcher))
-    prompt = setup_prompt.render(
-        source=Path(__file__).resolve().with_name("smoa.py"),
-        interpreter=sys.executable, repo=repo, target=target,
-        inventory_only=inventory_only,
-        pending_reinstall=not inventory_only and installer.pending_reinstall(),
-        launcher=launcher, working_directory=Path.cwd(),
-        path_dirs=list(dict.fromkeys(str(absolute(path or ".")) for path in os.get_exec_path())))
-    print("Paste this prompt into your preferred assistant with local file and command access.")
-    print("--- BEGIN SMOA SETUP PROMPT ---\n" + prompt + "\n--- END SMOA SETUP PROMPT ---", flush=True)
-    if ask_copy(prompt):
-        print("If the chat turns the prompt into an attachment, you can add a message like this "
-              "in your own language before sending it.\n"
-              '  "Please run the attached SMoA steps on this computer and ask for confirmation where indicated."',
-              file=sys.stderr)
 
 
 def _text(value):
@@ -260,15 +191,12 @@ def check(config, *, report=None, quiet=False, details=False, inventory=False,
 
 def add_commands(modes):
     modes.add_parser("machine-info", help="Print local hardware metadata as JSON without starting inference")
-    prepare_parser = modes.add_parser("prepare-setup", help="Prepare Filegnos, show indexed AI apps and models, then generate the prompt")
-    prompt = modes.add_parser("setup-prompt", help="Print an assistant prompt and offer to copy it, even without Filegnos")
-    prompt.add_argument("--show-inventory", action="store_true", help="Display indexed candidates before the prompt")
-    prompt.add_argument("--cli-checked", action="store_true", help=argparse.SUPPRESS)
-    for sub in (prepare_parser, prompt):
-        sub.add_argument("--out", type=Path, default=Path.home() / ".config/smoa/mac.json")
-        sub.add_argument("--repo", type=Path, default=Path.cwd())
-        sub.add_argument("--launcher", type=Path, default=Path(__file__).with_name("smoa.py"),
-                         help="Path of the setup script that prepared this session")
+    setup = modes.add_parser("prepare-setup", help="Prepare Filegnos, inventory local models and configure Apple Silicon profiles")
+    installer.add_setup_options(setup)
+    setup.add_argument("--install-cli", action="store_true", help="Install or update the per-user smoa command")
+    setup.add_argument("--prepared-service", choices=("started", "reused"), help=argparse.SUPPRESS)
+    # Older standalone downloads also pass their own script path.
+    setup.add_argument("--launcher", type=Path, help=argparse.SUPPRESS)
     check_parser = modes.add_parser("launcher-check", help="Validate saved setup and show its machine/model card without inference")
     check_parser.add_argument("config", type=Path)
     check_parser.add_argument("--quiet", action="store_true", help="Return validity only, without collecting hardware details")
@@ -284,9 +212,6 @@ def add_commands(modes):
 def main(args):
     if args.mode == "machine-info":
         print(json.dumps(calibration.machine(), ensure_ascii=False))
-        return 0
-    if args.mode == "setup-prompt":
-        handoff(args.out, args.repo, args.launcher, show_inventory=args.show_inventory, cli_checked=args.cli_checked)
         return 0
     report = report_path(args.report_for) if args.report_for is not None else args.report
     return check(args.config, report=report, quiet=args.quiet, details=args.details,

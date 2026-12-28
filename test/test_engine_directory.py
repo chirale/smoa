@@ -9,7 +9,6 @@ from unittest.mock import patch
 
 import discovery
 import executable_inventory
-import installer
 from test import test_discovery
 
 
@@ -28,14 +27,12 @@ class EngineDirectoryTest(unittest.TestCase):
         path.chmod(0o700 if executable else 0o600)
         return path
 
-    def test_discover_and_install_accept_repeatable_engine_directories(self):
+    def test_discover_accepts_repeatable_engine_directories(self):
         parser = argparse.ArgumentParser()
         modes = parser.add_subparsers()
         discovery.add_command(modes)
-        installer.add_command(modes)
-        for mode in ("discover", "install"):
-            args = parser.parse_args([mode, "--engine-dir", "first", "--engine-dir", "second dir"])
-            self.assertEqual(args.engine_dir, [Path("first"), Path("second dir")])
+        args = parser.parse_args(["discover", "--engine-dir", "first", "--engine-dir", "second dir"])
+        self.assertEqual(args.engine_dir, [Path("first"), Path("second dir")])
 
     def test_default_home_finds_ai_checkout_and_adjacent_weights(self):
         root = self.fixture.home / "AI/ds4-nano-best"

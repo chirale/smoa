@@ -244,8 +244,8 @@ def _verify_default(engine, port, public, defaults):
             print("Unsloth requires Keyless API Access with full scope explicitly enabled on loopback, "
                   "or a personal API key with full access. Check this locally before use.", file=sys.stderr)
         else:
-            print("Check the local service's port, version and authentication during assistant setup; "
-                  "this result does not prove working API access.", file=sys.stderr)
+            print("Check the local service's port, version and authentication before launch. "
+                  "This result does not prove working API access.", file=sys.stderr)
     return state
 
 
@@ -319,8 +319,8 @@ def _ensure(item, defaults):
         # switching to personal authentication must clear that preference too.
         defaults[:] = [row for row in defaults if row["engine"] != engine]
         if item["profile"].get("auth_default") == public:
-            print(f"The saved profile still selects keyless authentication. Ask the setup assistant to "
-                  f"replace its auth_default with the key_env reference {name}; the configuration was not changed.",
+            print("The saved profile still selects keyless authentication. To use the personal key, "
+                  f"replace its auth_default with the key_env reference {name}. The configuration was not changed.",
                   file=sys.stderr)
 
 

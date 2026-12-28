@@ -4,7 +4,6 @@ import contextlib
 import io
 import json
 import os
-import pty
 import subprocess as sp
 import sys
 import tempfile
@@ -33,45 +32,38 @@ class InstallTest(unittest.TestCase):
         self.details=self.target.with_name("mac.discovery.json")
         self.dest,self.launcher=installer.locations()
 
-    def install(self,keys,*options):
-        with contextlib.ExitStack() as stack:
-            master,slave=pty.openpty()
-            stack.callback(os.close,master)
-            stack.callback(os.close,slave)
-            os.write(master,keys.encode())
-            return sp.run([sys.executable,"-B",str(smoa.ROOT/"smoa.py"),"install",*options],
-                          stdin=slave, capture_output=True,text=True,timeout=10)
+    def install(self, *options):
+        return sp.run([sys.executable, "-B", str(smoa.ROOT/"smoa.py"), "install",
+                       "--inventory-only", "--no-scan", *options],
+                      input="2\n", capture_output=True, text=True, timeout=10)
 
     def test_auto_and_reinstall(self):
-        result=self.install("3\n"+str(self.repo)+"\n")
-        self.assertEqual(result.returncode,0,result.stderr)
-        self.assertIn("history",result.stderr)
-        self.assertEqual(json.loads(self.target.read_text())["repository"],str(self.repo))
-        self.assertEqual(json.loads(self.details.read_text())["history_mode"],"excluded")
+        result = self.install()
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn("SMoA inventory", result.stdout)
+        self.assertFalse(self.target.exists() or self.details.exists())
         self.assertTrue(os.access(self.launcher,os.X_OK))
         for doc in ("docs/MODELS.md", "docs/ARCHITECTURE.md", "docs/quadrants.svg",
                     "docs/metal-m4-joule-per-token.csv", "docs/example/cycle-2/plan.md",
                     "calibration_exchange.py", "calibrations/README.md"):
             self.assertEqual((self.dest/doc).read_bytes(),(smoa.ROOT/doc).read_bytes())
-        self.assertEqual(self.target.stat().st_mode & 0o777, 0o600)
         help_run=sp.run([self.launcher,"--help"],capture_output=True,timeout=5,text=True)
         self.assertEqual(help_run.returncode,0,help_run.stderr)
         self.assertIn("discover",help_run.stdout)
+        self.target.parent.mkdir(parents=True)
+        self.details.write_bytes(b"existing inventory")
         before=self.details.read_bytes()
         self.target.write_text('{"custom":true}')
-        again=self.install("2\n")
+        again=self.install()
         self.assertEqual(again.returncode,0,again.stderr)
         self.assertEqual(self.target.read_text(),'{"custom":true}')
         self.assertEqual(self.details.read_bytes(),before)
         self.assertNotIn("How should",again.stderr)
 
-    def test_optin_and_no_future_permission(self):
-        result=self.install("9\n2\n","--repo",self.repo)
-        self.assertEqual(result.returncode,0,result.stderr)
-        self.assertIn("Choose 1",result.stderr)
-        info=json.loads(self.details.read_text())
-        self.assertEqual(info["matches_by_service"],{"omlx":1})
-        self.assertNotIn("NO_SECRETS",self.details.read_text()+self.target.read_text())
+    def test_installed_discovery_excludes_history(self):
+        result = self.install("--repo", self.repo)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertNotIn("NO_SECRETS", result.stdout + result.stderr)
         weights = self.home / "models/fixture.gguf"
         weights.parent.mkdir()
         weights.write_bytes(b"GGUF" + bytes(80))
@@ -87,16 +79,10 @@ class InstallTest(unittest.TestCase):
         self.assertEqual(len(report["models"]), 1)
         self.assertTrue(weights.samefile(report["models"][0]["path"]), report["models"])
 
-    def test_cancel_before_scan(self):
-        result=self.install("0\n")
-        self.assertEqual(result.returncode,0)
-        self.assertFalse(any(p.exists() for p in (self.target,self.details,self.launcher,self.dest)))
-
     def test_non_interactive_optout(self):
-        proc=sp.run([sys.executable,"-B",str(smoa.ROOT/"smoa.py"),"install","--repo",str(self.repo)],
-                    input="2\n",capture_output=True,text=True,timeout=10)
-        self.assertEqual(proc.returncode,0,proc.stderr)
-        self.assertEqual(json.loads(self.details.read_text())["history_files"],0)
+        proc = self.install("--repo", self.repo)
+        self.assertEqual(proc.returncode, 0, proc.stderr)
+        self.assertFalse(self.details.exists())
         card_help = sp.run([self.launcher, "launcher-check", "--help"],
                            capture_output=True, text=True, timeout=5)
         self.assertEqual(card_help.returncode, 0, card_help.stderr)
@@ -106,31 +92,26 @@ class InstallTest(unittest.TestCase):
                             capture_output=True, text=True, timeout=5)
         self.assertEqual(serve_help.returncode, 0, serve_help.stderr)
         self.assertIn("--config", serve_help.stdout)
-        for module in ("runtime_auth.py", "service_runtime.py", "filegnos_inventory.py"):
+        for module in ("runtime_auth.py", "service_runtime.py", "filegnos_inventory.py", "setup_profiles.py", "setup_index.py"):
             self.assertEqual((self.dest/module).read_bytes(), (smoa.ROOT/module).read_bytes())
         self.assertFalse((self.dest / "test").exists())
 
     def test_does_not_replace_other_program(self):
         self.launcher.parent.mkdir(parents=True)
         self.launcher.write_text("another command")
-        result=self.install("1\n")
+        result=self.install()
         self.assertNotEqual(result.returncode,0)
         self.assertEqual(self.launcher.read_text(),"another command")
         self.assertFalse(self.target.exists())
-        self.assertNotIn("Include cleanup", result.stderr)
-        self.assertNotIn("BEGIN SMOA SETUP PROMPT", result.stdout)
 
-    def test_modified_build_suggests_manual_preview_without_assistant_cleanup(self):
+    def test_modified_build_suggests_manual_preview(self):
         installer.install_program(self.dest, self.launcher)
         old = self.dest / "smoa.py"
         old.write_text("previous build")
-        result = self.install("y\nn\n", "--repo", self.repo)
+        result = self.install("--repo", self.repo)
         self.assertEqual(result.returncode, 1)
         self.assertIn("locally changed files", result.stderr)
         self.assertIn("uninstall.sh --dry-run", result.stderr)
-        self.assertNotIn("BEGIN SMOA SETUP PROMPT", result.stdout)
-        self.assertNotIn("Press c", result.stderr)
-        self.assertNotIn("BEGIN SMOA SUPPORT PROMPT", result.stderr)
         self.assertEqual(old.read_text(), "previous build")
         self.assertFalse(self.target.exists())
 
@@ -158,7 +139,7 @@ class InstallTest(unittest.TestCase):
              patch("history_hints.collect",side_effect=AssertionError), \
              patch("socket.socket",side_effect=AssertionError), \
              patch("subprocess.Popen",side_effect=AssertionError), \
-             patch("sys.argv",["smoa.py","install","--repo",str(self.repo),"--no-history"]), \
+             patch("sys.argv",["smoa.py","discover","--repo",str(self.repo),"--no-history","--out",str(self.target)]), \
              contextlib.redirect_stderr(io.StringIO()),contextlib.redirect_stdout(io.StringIO()):
             smoa.main()
         conf=json.loads(self.target.read_text())["profiles"]

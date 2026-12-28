@@ -9,6 +9,7 @@ import http.client
 import json
 import os
 from pathlib import Path
+import shlex
 import signal
 import socket
 import stat
@@ -744,7 +745,8 @@ def main():
     try:
         return _main()
     except filegnos_inventory.FilegnosError as exc:
-        filegnos_setup.show_prompt(exc)
+        command = shlex.join([sys.executable, "-B", str(ROOT / "smoa.py"), "filegnos-prepare"])
+        print(f"SMoA requires Filegnos. {exc}\nTo prepare the local service, run {command}", file=sys.stderr)
         raise SystemExit(1) from None
     except filegnos_inventory.IndexCoverageError as exc:
         print(f"SMoA stopped. {exc}", file=sys.stderr)
@@ -797,18 +799,21 @@ def _main():
     if args.mode == "install":
         if (args.from_setup is not None) != args.confirm_reinstall:
             parser.error("--from-setup CONFIG and --confirm-reinstall must be used together")
-        if args.from_setup is not None and (args.assistant_setup or args.history or args.with_history):
-            parser.error("--from-setup cannot start another setup or read history")
+        if args.from_setup is not None and (args.scan or args.check or args.select or args.route
+                                            or args.bin or args.opencode_config or args.filegnos_db):
+            parser.error("--from-setup cannot run discovery or scan directories")
     os.umask(0o077)
     if args.mode == "filegnos-prepare":
         print(json.dumps(filegnos_setup.prepare(interactive=True)))
         return 0
     if args.mode == "prepare-setup":
-        return launcher_setup.prepare(args)
-    assistant = getattr(args, "assistant_setup", False)
+        code = launcher_setup.prepare(args)
+        if code:
+            raise SystemExit(code)
+        return 0
     needs_index = args.mode in {"filegnos-check", "inventory", "install", "discover", "serve", "probe",
                                 "run", "benchmark", "validate-setup", "publish-setup", "launcher-check"}
-    if not assistant and (needs_index or getattr(args, "show_inventory", False)):
+    if needs_index:
         # A shell started after setup may still use the original system Python.
         # Switch before performing any discovery, prompts or writes.
         python = filegnos_setup.existing_interpreter()
@@ -819,8 +824,8 @@ def _main():
             return 0
     if args.mode == "inventory":
         return ai_inventory.main(args)
-    if not assistant and args.mode in {"filegnos-check", "install", "discover", "serve", "probe", "run", "benchmark"}:
-        # Fail before reading history, offering a scaffold or copying a different prompt.
+    if args.mode in {"filegnos-check", "install", "discover", "serve", "probe", "run", "benchmark"}:
+        # Fail before reading history or writing files.
         filegnos_inventory.Filegnos().check()
         if args.mode == "filegnos-check":
             return 0
@@ -836,13 +841,18 @@ def _main():
         if code:
             raise SystemExit(code)
         return 0
-    if args.mode=="install":
-        return installer.main(args)
+    if args.mode == "install":
+        if args.from_setup is not None:
+            return installer.main(args)
+        code = launcher_setup.prepare(args)
+        if code:
+            raise SystemExit(code)
+        return 0
     if args.mode=="discover":
         return discovery.main(args)
     if args.mode=="decode":
         return diagnostics.main(args)
-    if args.mode in ("setup-prompt", "launcher-check", "machine-info"):
+    if args.mode in ("launcher-check", "machine-info"):
         code = launcher_setup.main(args)
         if code:
             raise SystemExit(code)
@@ -902,8 +912,8 @@ def _main():
             raise diagnostics.DiagnosticError(
                 "Selected configuration incomplete: " + ", ".join(missing) +
                 f". Configuration: {args.config}. "
-                "Generate a new setup prompt with install_prompt.zsh, or use "
-                "discover --with-history --out NEW-CONFIG.json. "
+                "Run prepare-setup from your project, or use "
+                "discover --no-history --out NEW-CONFIG.json. "
                 "An existing draft is not refreshed automatically.",
                 discovery.configuration_issues(dict(cfg, profiles=draft["profiles"]),
                                                include_project=args.mode == "run") | {"placeholders"})

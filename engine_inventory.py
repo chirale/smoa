@@ -22,9 +22,55 @@ _PROGRAMS = {
     "llama-cli": ("llama.cpp", "cli"),
     "vllm": ("vllm", "cli"),
     "mlx_lm": ("mlx_lm", "cli"),
+    "mlx_lm.chat": ("mlx_lm", "cli"),
+    "mlx_lm.generate": ("mlx_lm", "cli"),
     "mlx_lm.server": ("mlx_lm", "server"),
+    "mlx_lm.server_v2": ("mlx_lm", "server"),
+    "splash": ("splash", "unclassified"),
 }
+PROGRAM_NAMES = tuple(_PROGRAMS)
 _SELECTABLE = {"ds4-server", "omlx", "omlx-cli", "unsloth", "opencode"}
+
+# Direct input containers only. Optional conversion tools, plugins and external
+# backends are not established by finding a command. In particular, oMLX
+# requires a separate engine for GGUF and Ollama store blobs are not inputs.
+_FORMATS = {
+    "dwarfstar": ("gguf",),
+    "llama.cpp": ("gguf",),
+    "unsloth": ("gguf", "safetensors"),
+    "omlx": ("safetensors",),
+    "mlx_lm": ("safetensors",),
+    "vllm": ("safetensors",),
+}
+
+
+def accepts_format(engine, model):
+    """A necessary static check. Architecture, build and device support remain unknown."""
+    return (model.get("complete") is True and model.get("selectable", True) is True
+            and not model.get("store") and not model.get("missing_config")
+            and model.get("role") in (None, "weights")
+            and model.get("download_status") != "incomplete"
+            and model.get("format") in _FORMATS.get(engine, ()))
+
+
+def annotate_models(engines, models):
+    """Match the full index before truncating a view, keeping each executable visible."""
+    candidates = set()
+    stores = set()
+    for row in engines:
+        engine = row["engine"]
+        usable = row["executable"] and row["role"] in ("server", "cli")
+        if engine in ("dwarfstar", "omlx", "unsloth"):
+            usable = usable and row["role"] == "server" and row["selectable"]
+        if usable and engine == "ollama":
+            stores.add(engine)
+        row["model_formats"] = list(_FORMATS.get(engine, ())) if usable else []
+        if row["model_formats"]:
+            candidates.add(engine)
+    for model in models:
+        model["format_candidates"] = sorted(e for e in candidates if accepts_format(e, model))
+        if model.get("store"):
+            model["store_engine_present"] = model["store"] in stores
 
 
 def _candidates(index):
@@ -32,7 +78,7 @@ def _candidates(index):
     # Filegnos v1 doesn't classify these names as engines. Filter by its
     # indexed categories to avoid retrieving whole .unsloth/.opencode trees.
     # Enrichment can promote binary executables to the program category.
-    for query in ("ds4", "omlx-cli", "opencode", "unsloth", "mlx_lm.server"):
+    for query in ("ds4", "omlx-cli", "opencode", "unsloth", "mlx_lm.", "splash"):
         for category in ("program_candidate", "program"):
             yield from index.search(query, category=category)
 

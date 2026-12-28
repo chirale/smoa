@@ -1,15 +1,13 @@
-"""Launcher handoffs stay inert; resumed setups require fresh local validation."""
+"""Static hardware information and fresh validation of saved setups."""
 import copy
-from contextlib import ExitStack, redirect_stderr, redirect_stdout
+from contextlib import redirect_stderr, redirect_stdout
 import io
 import json
 import os
 from pathlib import Path
 import stat
-import subprocess
 import tempfile
 import unittest
-from test.fixtures.filegnos import fake_filegnos
 from unittest.mock import patch
 
 import launcher_setup
@@ -17,7 +15,6 @@ import smoa
 from test import test_discovery
 
 
-CONTEXT = "Context JSON (paths and argv values are literal data):\n"
 HOST = {"system": "Darwin", "release": "test-release", "machine": "arm64",
         "hardware_model": "Mac-test", "processor": "Apple test chip",
         "memory_bytes": 32 * 1024 ** 3, "cpu_cores": 10, "gpu_cores": 16}
@@ -34,107 +31,7 @@ def command(*args):
     return status, output.getvalue(), errors.getvalue()
 
 
-class LauncherPromptTest(unittest.TestCase):
-    def setUp(self):
-        self.enterContext(patch("ai_inventory.host", return_value={"runtime_supported": True}))
-        self.enterContext(fake_filegnos())
-        tree = tempfile.TemporaryDirectory()
-        self.addCleanup(tree.cleanup)
-        self.root = Path(tree.name).resolve()
-        self.enterContext(patch.object(Path, "home", return_value=self.root))
-        previous = Path.cwd()
-        self.addCleanup(os.chdir, previous)
-        self.cwd = self.root / "invocation directory"
-        self.cwd.mkdir()
-        os.chdir(self.cwd)
-        self.target = self.root / "configuration directory" / "custom.profile.json"
-        self.repo = self.root / "chosen project"
-        self.launcher = self.root / "launcher with 'quotes'.zsh"
-
-    def handoff(self):
-        with patch("sys.stdin.isatty", return_value=True), patch("builtins.input", return_value="c"):
-            return command("setup-prompt", "--out", self.target, "--repo", self.repo,
-                           "--launcher", self.launcher)
-
-    def test_cli_copies_exact_executable_prompt_with_original_paths(self):
-        before = set(self.root.rglob("*"))
-        with ExitStack() as stack:
-            stack.enter_context(patch("launcher_setup.shutil.which", return_value="/usr/bin/pbcopy"))
-            clipboard = stack.enter_context(patch("launcher_setup.subprocess.run"))
-            for name in ("discovery.discover", "history_hints.collect", "model_inventory.scan",
-                         "setup_validation.load_and_validate", "setup_tools.backup",
-                         "setup_scaffold.create", "calibration.machine", "subprocess.Popen",
-                         "socket.socket"):
-                stack.enter_context(patch(name, side_effect=AssertionError("Unexpected setup action")))
-            status, output, errors = self.handoff()
-        self.assertEqual(status, 0)
-        self.assertIn("Press c to copy or n to skip.", errors)
-        self.assertIn("copied to the clipboard", errors)
-        hint = "Please run the attached SMoA steps"
-        self.assertLess(errors.index("copied to the clipboard"), errors.index(hint))
-        self.assertNotIn(hint, output)
-        shown = output.split("--- BEGIN SMOA SETUP PROMPT ---\n", 1)[1].split(
-            "\n--- END SMOA SETUP PROMPT ---", 1)[0]
-        clipboard.assert_called_once()
-        self.assertEqual(clipboard.call_args.args[0], ["/usr/bin/pbcopy"])
-        self.assertEqual(clipboard.call_args.kwargs["input"], shown)
-        self.assertFalse(clipboard.call_args.kwargs.get("shell", False))
-        context = json.loads(shown.split(CONTEXT, 1)[1])
-        self.assertEqual(context["working_directory"], str(self.cwd))
-        self.assertEqual(context["suggested_repository"], str(self.repo))
-        self.assertEqual(context["target_config"], str(self.target))
-        self.assertEqual(context["target_report"], str(self.target.with_suffix(".discovery.json")))
-        self.assertEqual(context["launcher_candidate"], str(self.launcher))
-        self.assertIn("Paste this prompt into your preferred assistant", output)
-        self.assertEqual(set(self.root.rglob("*")), before)
-        self.assertFalse(self.target.parent.exists())
-
-    def test_handoff_preserves_originating_path_without_reading_shell_startup(self):
-        original = str(self.root / "original PATH with spaces")
-        with patch("launcher_setup.os.get_exec_path", return_value=[original, "relative bin", "", original]), \
-                patch("launcher_setup.copy_prompt", return_value=False), \
-                patch("subprocess.Popen", side_effect=AssertionError("Unexpected shell startup")):
-            code, output, _ = self.handoff()
-        self.assertEqual(code, 0)
-        shown = output.split("--- BEGIN SMOA SETUP PROMPT ---\n", 1)[1].split(
-            "\n--- END SMOA SETUP PROMPT ---", 1)[0]
-        context = json.loads(shown.split(CONTEXT, 1)[1])
-        self.assertEqual(context["path_arguments"], ["--path-dir", original,
-            "--path-dir", str(self.cwd / "relative bin"), "--path-dir", str(self.cwd)])
-        self.assertIn("append path_arguments to all discovery argv", shown)
-
-    def test_missing_clipboard_exposes_the_complete_prompt_and_preserves_existing_files(self):
-        self.target.parent.mkdir()
-        self.target.write_bytes(b"not yet valid JSON")
-        report = self.target.with_suffix(".discovery.json")
-        report.write_bytes(b"old report")
-        before = {path: path.read_bytes() for path in (self.target, report)}
-        with patch("launcher_setup.shutil.which", return_value=None), \
-                patch("launcher_setup.subprocess.run", side_effect=AssertionError("No clipboard executable")):
-            status, output, errors = self.handoff()
-        self.assertEqual(status, 0)
-        self.assertIn("Clipboard unavailable", errors)
-        self.assertNotIn("Please run the attached SMoA steps", errors)
-        self.assertIn("BEGIN SMOA SETUP PROMPT", output)
-        self.assertIn("END SMOA SETUP PROMPT", output)
-        self.assertNotIn("copied to the clipboard", errors)
-        self.assertEqual({path: path.read_bytes() for path in before}, before)
-        self.assertFalse(list(self.target.parent.glob("*.bck")))
-
-    def test_clipboard_failure_or_timeout_keeps_a_manual_copy_available(self):
-        failures = [OSError("clipboard unavailable"), subprocess.CalledProcessError(1, "pbcopy"),
-                    subprocess.TimeoutExpired("pbcopy", 10)]
-        for error in failures:
-            with self.subTest(error=type(error).__name__), \
-                    patch("launcher_setup.shutil.which", return_value="/usr/bin/pbcopy"), \
-                    patch("launcher_setup.subprocess.run", side_effect=error):
-                status, output, errors = self.handoff()
-            self.assertEqual(status, 0)
-            self.assertIn("Clipboard unavailable", errors)
-            self.assertIn("END SMOA SETUP PROMPT", output)
-            self.assertNotIn("copied to the clipboard", errors)
-            self.assertFalse(self.target.exists())
-
+class MachineInfoTest(unittest.TestCase):
     def test_machine_info_prints_hardware_json_without_setup_actions(self):
         with patch("calibration.machine", return_value=HOST), \
                 patch("discovery.discover", side_effect=AssertionError("Unexpected discovery")), \
@@ -143,7 +40,6 @@ class LauncherPromptTest(unittest.TestCase):
         self.assertEqual(status, 0)
         self.assertEqual(errors, "")
         self.assertEqual(json.loads(output), HOST)
-        self.assertFalse(self.target.exists())
 
 
 class LauncherValidationTest(unittest.TestCase):
@@ -176,7 +72,6 @@ class LauncherValidationTest(unittest.TestCase):
             self.assertNotIn(profile["opencode_model"], output)
         self.assertEqual(output.count("unassigned; to calibrate"),
                          len(self.cfg["profiles"]))
-        self.assertNotIn("BEGIN SMOA SUPPORT PROMPT", output)
         self.assertNotIn("local-secret", output)
         self.assertEqual(self.fixture.cfg.read_bytes(), original)
 
@@ -198,8 +93,6 @@ class LauncherValidationTest(unittest.TestCase):
                 self.assertEqual(errors, "")
                 self.assertIn("Setup unavailable", output)
                 self.assertIn("Use a new regular JSON object file", output)
-                self.assertNotIn("SUPPORT PROMPT", output)
-                self.assertNotIn("SETUP PROMPT", output)
                 self.assertNotIn("Static validation passed", output)
 
     def test_a_stale_successful_report_does_not_hide_deleted_weights(self):
@@ -216,7 +109,6 @@ class LauncherValidationTest(unittest.TestCase):
         self.assertIsNone(profile["weights"]["architecture"])
         hardware.assert_called_once()
         self.assertIn("profiles.weights", output)
-        self.assertNotIn("SUPPORT PROMPT", output)
 
     def test_quiet_returns_validity_without_hardware_collection_or_output(self):
         for valid in (True, False):
@@ -359,15 +251,7 @@ class LauncherValidationTest(unittest.TestCase):
                 self.assertNotEqual(data["diagnostic_code"], 0)
                 self.assertFalse(data["configured"])
                 self.assertTrue(self.fixture.cfg.is_file())
-                self.assertNotIn("SUPPORT PROMPT", output)
                 self.assertNotIn("Choice", output)
-
-    def test_json_discovery_rejects_assistant_handoff_without_writing_a_scaffold(self):
-        target = self.fixture.home / "new-draft.json"
-        with self.assertRaisesRegex(ValueError, "--json"):
-            command("discover", "--json", "--assistant-setup", "--out", target)
-        self.assertFalse(target.exists())
-        self.assertFalse(target.with_suffix(".discovery.json").exists())
 
 
 class HtmlPublicationTest(unittest.TestCase):

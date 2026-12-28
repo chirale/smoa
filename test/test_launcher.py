@@ -1,4 +1,4 @@
-"""Exercise the standalone prompt launchers without downloads or real setup."""
+"""Exercise the standalone launchers without downloads or real setup."""
 import json
 import os
 from pathlib import Path
@@ -13,14 +13,13 @@ import installer
 
 ROOT = Path(__file__).resolve().parents[1]
 SHELL = shutil.which("sh")
-PROMPT = ("Install Filegnos if missing, start its local service if needed and use its existing "
-          "index to find AI applications and models for the SMoA setup prompt? [y/N]")
+CONSENT = "Install or update the SMoA CLI, prepare Filegnos and configure local models where supported? [y/N]"
 FAKE_APP = """import json, os, sys
 with open(os.environ["SMOA_TEST_LOG"], "a", encoding="utf-8") as file:
     print(json.dumps([sys.dont_write_bytecode, *sys.argv]), file=file)
 if os.environ.get("SMOA_TEST_FAIL"):
     sys.exit(7)
-print("BEGIN SMOA SETUP PROMPT")
+print("SMoA inventory")
 """
 
 
@@ -31,7 +30,7 @@ class LaunchContractTest(unittest.TestCase):
         for extension in ("sh", "zsh"):
             with self.subTest(extension=extension):
                 text = (ROOT / f"install_prompt.{extension}").read_text(encoding="utf-8")
-                self.assertEqual(text.count(PROMPT), 1)
+                self.assertEqual(text.count(CONSENT), 1)
                 self.assertIn(installer.LAUNCHER_CACHE, text)
                 self.assertIn("https://github.com/chirale/smoa.git", text)
                 self.assertEqual(text.count("prepare-setup"), 1)
@@ -72,12 +71,12 @@ class ShellLauncherTest(unittest.TestCase):
         self.assertEqual(proc.returncode, code, proc.stdout + proc.stderr)
         return proc.stdout
 
-    def assert_handoff(self, output, source=None, times=1):
-        self.assertIn(PROMPT, output)
-        self.assertEqual(output.count("BEGIN SMOA SETUP PROMPT"), 1)
+    def assert_setup(self, output, source=None, times=1):
+        self.assertIn(CONSENT, output)
+        self.assertEqual(output.count("SMoA inventory"), 1)
         calls = [json.loads(row) for row in self.log.read_text(encoding="utf-8").splitlines()]
         self.assertEqual(calls, [[True, str(source or self.source), "prepare-setup", "--repo",
-                                  str(self.project), "--launcher", str(self.script)]] * times)
+                                  str(self.project), "--install-cli"]] * times)
 
     def test_acceptance_uses_exact_argv_and_preserves_artifacts_on_repeat(self):
         config = self.home / ".config/smoa/mac.json"
@@ -86,8 +85,8 @@ class ShellLauncherTest(unittest.TestCase):
                  config.with_suffix(".json.card.html"), config.with_suffix(".json.launcher-selected")]
         for path in paths:
             path.write_bytes(b"existing draft or backup")
-        self.assert_handoff(self.launch())
-        self.assert_handoff(self.launch(answer="Y\n"), times=2)
+        self.assert_setup(self.launch())
+        self.assert_setup(self.launch(answer="Y\n"), times=2)
         self.assertEqual(set(config.parent.iterdir()), set(paths))
         for path in paths:
             self.assertEqual(path.read_bytes(), b"existing draft or backup")
@@ -97,21 +96,21 @@ class ShellLauncherTest(unittest.TestCase):
         self.source.unlink()
         for answer in ("n\n", "\n", "unexpected\n", ""):
             with self.subTest(answer=answer):
-                self.assertNotIn("BEGIN SMOA SETUP PROMPT", self.launch(answer=answer))
+                self.assertNotIn("SMoA inventory", self.launch(answer=answer))
                 self.assertFalse(self.log.exists())
                 self.assertFalse(self.cache.exists())
                 self.assertFalse((self.home / ".config/smoa").exists())
 
-    def test_unsupported_system_stops_before_prompt_or_download(self):
+    def test_unsupported_system_stops_before_consent_or_download(self):
         self.executable("uname", "echo Unknown")
         self.source.unlink()
-        self.assertNotIn("Install Filegnos", self.launch(code=1))
+        self.assertNotIn(CONSENT, self.launch(code=1))
         self.assertFalse(self.log.exists())
         self.assertFalse(self.cache.exists())
 
-    def test_failure_is_propagated_without_handoff(self):
+    def test_failure_is_propagated_without_setup(self):
         self.env["SMOA_TEST_FAIL"] = "1"
-        self.assertNotIn("BEGIN SMOA SETUP PROMPT", self.launch(code=7))
+        self.assertNotIn("SMoA inventory", self.launch(code=7))
         self.assertEqual(len(self.log.read_text().splitlines()), 1)
         self.assertFalse((self.home / ".config/smoa").exists())
 
@@ -139,7 +138,7 @@ class ShellLauncherTest(unittest.TestCase):
         self.command = [shutil.which("zsh") or SHELL]
         self.script = self.directory / "install_prompt.zsh"
         self.copy_script()
-        self.assert_handoff(self.launch(answer="sì\n"))
+        self.assert_setup(self.launch(answer="sì\n"))
 
     def test_adjacent_checkout_wins_over_cache_and_activated_python_wins_over_shims(self):
         self.cache.mkdir(parents=True)
@@ -148,7 +147,7 @@ class ShellLauncherTest(unittest.TestCase):
         shim.parent.mkdir(parents=True)
         shim.write_text("#!/bin/sh\nexit 61\n")
         shim.chmod(0o700)
-        self.assert_handoff(self.launch())
+        self.assert_setup(self.launch())
 
     def test_standalone_clones_once_and_preserves_earlier_versions(self):
         old = self.cache.with_name("launcher-source-v13") / "user-file"
@@ -163,16 +162,16 @@ cp "$HOME/fixture" "$5/smoa.py"
 cp "$SMOA_PROBE" "$5/filegnos_setup.py"
 """)
         self.env["SMOA_PROBE"] = str(self.directory / "filegnos_setup.py")
-        self.assert_handoff(self.launch(), self.cache / "smoa.py")
-        self.assert_handoff(self.launch(), self.cache / "smoa.py", times=2)
+        self.assert_setup(self.launch(), self.cache / "smoa.py")
+        self.assert_setup(self.launch(), self.cache / "smoa.py", times=2)
         self.assertEqual((self.home / "clone-arguments").read_text().splitlines(),
                          ["clone", "--depth", "1", "https://github.com/chirale/smoa.git", str(self.cache)])
         self.assertEqual(old.read_text(), "unchanged")
 
-    def test_incomplete_cache_is_preserved_and_stops_before_handoff(self):
+    def test_incomplete_cache_is_preserved_and_stops_before_setup(self):
         self.source.unlink()
         self.cache.mkdir(parents=True)
-        self.assertNotIn("BEGIN SMOA SETUP PROMPT", self.launch(code=1))
+        self.assertNotIn("SMoA inventory", self.launch(code=1))
         self.assertFalse(self.log.exists())
 
     def test_uv_bootstrap_uses_managed_python_when_no_interpreter_is_suitable(self):
@@ -181,7 +180,7 @@ cp "$SMOA_PROBE" "$5/filegnos_setup.py"
 printf '%s\\n' "$*" >> "$HOME/uv-calls"
 if [ "$2" = find ]; then printf '%s\\n' "$SMOA_TEST_PYTHON"; fi
 """)
-        self.assert_handoff(self.launch())
+        self.assert_setup(self.launch())
         self.assertEqual((self.home / "uv-calls").read_text().splitlines(),
                          ["python install 3.14", "python find --managed-python 3.14"])
 

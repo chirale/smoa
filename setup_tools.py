@@ -1,4 +1,4 @@
-"""Validate and publish agent setup artifacts without executing their commands."""
+"""Validate and publish local setup artifacts without executing their commands."""
 from __future__ import annotations
 
 import json
@@ -9,10 +9,10 @@ import tempfile
 
 import diagnostics
 import discovery
-import setup_scaffold
 import setup_validation
 
 
+SCAFFOLD_SCHEMA = "smoa-scaffold-v1"  # Read legacy drafts for migration only.
 _LIMIT = 8 * 1024 * 1024
 
 
@@ -91,9 +91,9 @@ def _scaffold(config, report):
     cfg = json.loads(originals[config][0].decode("utf-8-sig"), object_pairs_hook=_unique)
     details = json.loads(originals[report][0].decode("utf-8-sig"), object_pairs_hook=_unique)
     if not (isinstance(cfg, dict) and cfg.get("_setup") == {
-                "state": "awaiting_agent", "schema": setup_scaffold.SCHEMA}
+                "state": "awaiting_agent", "schema": SCAFFOLD_SCHEMA}
             and discovery.placeholder_fields(cfg) and isinstance(details, dict)
-            and details.get("kind") == setup_scaffold.SCHEMA and details.get("configured") is False):
+            and details.get("kind") == SCAFFOLD_SCHEMA and details.get("configured") is False):
         raise _PublicationError("publication.scaffold", "The existing pair is not an awaiting-agent scaffold. Choose a new output name; completed configurations are never replaced.")
     return originals
 
@@ -176,7 +176,7 @@ def require_published_profile(config_path):
 
 
 def backup(config_path):
-    """Back up existing config/report bytes before the assistant inspects setup."""
+    """Back up existing config/report bytes before modifying setup."""
     backups = {}
     try:
         target, details = _profile_paths(config_path)
@@ -207,7 +207,8 @@ def _failure(field, action, previous=None, issue="config_invalid"):
     return result
 
 
-def publish(config_path, report_path, target_path, *, replace_scaffold=False, replace_existing=False, defer_auth=False):
+def publish(config_path, report_path, target_path, *, replace_scaffold=False, replace_existing=False,
+            defer_auth=False, expected_destinations=None):
     """Freshly validate and publish, backing up every explicitly replaced file."""
     temporaries, backups, created, installed = [], {}, {}, {}
     originals = {}
@@ -221,6 +222,8 @@ def publish(config_path, report_path, target_path, *, replace_scaffold=False, re
         for path, identity in source_identities.items():
             _require_same(path, identity)
         destinations = {path: _current(path) for path in (target, details)}
+        if expected_destinations is not None and destinations != expected_destinations:
+            raise _PublicationError("publication.changed", "The original setup changed during discovery. Review the saved files and retry.")
         existing = [identity is not None for identity in destinations.values()]
         if any(existing):
             if replace_existing:

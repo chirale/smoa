@@ -16,7 +16,6 @@ import engine_inventory
 import history_hints
 import diagnostics
 import discovery_summary
-import executable_inventory
 import filegnos_inventory
 import path_inventory
 import local_providers
@@ -26,7 +25,7 @@ import model_catalog
 import model_inventory
 import omlx_installation
 
-BIN = {"unsloth":"unsloth", "omlx":"omlx", "dwarfstar":"ds4-server", "opencode":"opencode"}
+BIN = engine_inventory.BIN
 FAMILIES = model_catalog.families()
 
 
@@ -331,8 +330,10 @@ def binary(engine, home, overrides, hints=(), *, path_dirs=()):
 
 def find_dwarfstar(home, hints, *, interactive=False, engine_dirs=()):
     """Use a bounded metadata inventory, with confirmation for uncertain names."""
-    inventory = (executable_inventory.scan_dwarfstar_roots(engine_dirs) if engine_dirs
-                 else executable_inventory.scan_dwarfstar(home, detailed=True))
+    from filegnos_support import engine_scan
+
+    inventory = (engine_scan.scan_dwarfstar_roots(engine_dirs) if engine_dirs
+                 else engine_scan.scan_dwarfstar(home, detailed=True))
     names = {Path(h.get("relative_exe", h.get("exe", ""))).name
              for h in hints if h["engine"] == "dwarfstar"}
     if "ds4" in names:
@@ -630,10 +631,6 @@ def _discover(args, index):
     indexed = {}
     for row in engines:
         if row["selectable"] and row["engine"] in BIN:
-            path = Path(row["path"])
-            if row["engine"] == "omlx" and not omlx_installation.inspect_cli(path, home)["available"]:
-                row["selectable"] = False
-                continue
             indexed.setdefault(row["engine"], []).append(row["path"])
     path_dirs = [str(path.expanduser().absolute()) for path in getattr(args, "path_dir", [])]
     # Inventory all exported commands, independently of profiles, history and

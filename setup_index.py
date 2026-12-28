@@ -7,7 +7,6 @@ import sqlite3
 import sys
 import unicodedata
 
-import engine_inventory
 from filegnos_inventory import Filegnos
 import filegnos_setup
 import model_inventory
@@ -21,24 +20,8 @@ def _known(home):
     store = os.environ.get("OLLAMA_MODELS")
     if store and Path(store).is_absolute():
         yield Path(store)
-    folders = [Path(p) for p in os.get_exec_path() if Path(p).is_absolute()]
-    folders.extend(home / name for name in (
-        ".local/bin", ".opencode/bin", ".omlx/bin", ".unsloth/studio/venv/bin",
-        ".unsloth/studio/.venv/bin", "Applications/oMLX.app/Contents/MacOS"))
-    folders.extend((Path("/usr/local/bin"), Path("/opt/homebrew/bin"),
-                    Path("/Applications/oMLX.app/Contents/MacOS")))
-    for folder in dict.fromkeys(folders):
-        for name in engine_inventory.PROGRAM_NAMES:
-            if name == "splash":
-                continue
-            command = folder / name
-            try:
-                if command.is_file():
-                    target = command.resolve(strict=True)
-                    if target.name.lower() in engine_inventory.PROGRAM_NAMES:
-                        yield target.parent
-            except (OSError, RuntimeError):
-                continue
+    from filegnos_support import engine_scan
+    yield from engine_scan.installation_directories(home, os.get_exec_path())
 
 
 def _directory(path, home):

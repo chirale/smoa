@@ -1,13 +1,11 @@
 """Portable, static AI inventory. No profile, provider, credentials or shell required."""
 import json
-from pathlib import Path
 import platform
 import unicodedata
 
 import engine_inventory
 from filegnos_inventory import Filegnos
 import model_inventory
-import omlx_installation
 
 
 def host():
@@ -24,12 +22,6 @@ def collect():
     with index.snapshot():
         engines = engine_inventory.scan(index)
         models = model_inventory.scan([], filegnos=index, automatic=True)
-    for engine in engines:
-        if engine["engine"] == "omlx" and engine["selectable"]:
-            # An executable shim can refer to an unmounted volume.
-            cli = omlx_installation.inspect_cli(engine["path"], Path.home())
-            if not cli["available"]:
-                engine.update(selectable=False, unavailable_reason=cli["reason"])
     engine_inventory.annotate_models(engines, models)
     return {"kind": "smoa-inventory-v1", **host(), "engines": engines, "models": models,
             "filegnos": index.report()}

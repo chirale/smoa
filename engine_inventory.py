@@ -1,35 +1,22 @@
-"""Identify installed engine candidates from Filegnos without running commands."""
+"""Check Filegnos command candidates against the current host and SMoA launch policy."""
 from __future__ import annotations
 
 import os
 from pathlib import Path
 import stat
 
+import omlx_installation
 
-# A CLI, an agent and a managed inference server can belong to the same
-# installation. Keep their roles separate even if only one file was indexed.
-_PROGRAMS = {
-    "ds4-server": ("dwarfstar", "server"),
-    "ds4": ("dwarfstar", "cli"),
-    "ds4-agent": ("dwarfstar", "agent"),
-    "dwarfstar": ("dwarfstar", "cli"),
-    "omlx": ("omlx", "server"),
-    "omlx-cli": ("omlx", "server"),
-    "unsloth": ("unsloth", "server"),
-    "opencode": ("opencode", "client"),
-    "ollama": ("ollama", "cli"),
-    "llama-server": ("llama.cpp", "server"),
-    "llama-cli": ("llama.cpp", "cli"),
-    "vllm": ("vllm", "cli"),
-    "mlx_lm": ("mlx_lm", "cli"),
-    "mlx_lm.chat": ("mlx_lm", "cli"),
-    "mlx_lm.generate": ("mlx_lm", "cli"),
-    "mlx_lm.server": ("mlx_lm", "server"),
-    "mlx_lm.server_v2": ("mlx_lm", "server"),
-    "splash": ("splash", "unclassified"),
-}
-PROGRAM_NAMES = tuple(_PROGRAMS)
-_SELECTABLE = {"ds4-server", "omlx", "omlx-cli", "unsloth", "opencode"}
+
+# Default launch commands and the one alternative supported by our adapters.
+# Newly recognized Filegnos programs stay inventory-only until supported here.
+BIN = {"unsloth": "unsloth", "omlx": "omlx", "dwarfstar": "ds4-server", "opencode": "opencode"}
+
+
+def _supported(engine, role, name):
+    expected = "client" if engine == "opencode" else "server"
+    return role == expected and (name == BIN.get(engine) or (engine == "omlx" and name == "omlx-cli"))
+
 
 # Direct input containers only. Optional conversion tools, plugins and external
 # backends are not established by finding a command. In particular, oMLX
@@ -73,16 +60,6 @@ def annotate_models(engines, models):
             model["store_engine_present"] = model["store"] in stores
 
 
-def _candidates(index):
-    yield from index.search(category="inference_engine_candidate")
-    # Filegnos v1 doesn't classify these names as engines. Filter by its
-    # indexed categories to avoid retrieving whole .unsloth/.opencode trees.
-    # Enrichment can promote binary executables to the program category.
-    for query in ("ds4", "omlx-cli", "opencode", "unsloth", "mlx_lm.", "splash"):
-        for category in ("program_candidate", "program"):
-            yield from index.search(query, category=category)
-
-
 def _unlinked(path):
     # A formerly indexed directory may now point outside the allowed tree.
     # Inspect ancestors from the top, stopping before traversing a link.
@@ -107,25 +84,25 @@ def scan(index, *, roots=None) -> list[dict]:
         if not roots:
             return []
     found = {}
-    for path, node in _candidates(index):
+    for path, node in index.engines():
         if path in found or node.get("kind") != "file":
             continue
         if roots is not None and not any(path.is_relative_to(root) for root in roots):
             continue
         name = path.name.lower()
-        if name not in _PROGRAMS or any(ord(char) < 32 or ord(char) == 127 for char in str(path)):
+        if any(ord(char) < 32 or ord(char) == 127 for char in str(path)):
             continue
         if not _unlinked(path) or not index.current_file(path, node):
             continue
-        engine, role = _PROGRAMS[name]
-        if (name == "omlx" and path.parent.name.lower() == "macos"
-                and path.parent.parent.name.lower() == "contents"
-                and path.parent.parent.parent.suffix.lower() == ".app"):
-            role = "gui"
+        engine, role = node["engine"], node["role"]
         executable = os.access(path, os.X_OK)
         found[path] = {
             "engine": engine, "path": str(path), "role": role, "source": "filegnos",
             "executable": executable,
-            "selectable": executable and name in _SELECTABLE and role != "gui",
+            "selectable": executable and _supported(engine, role, name),
         }
+        if engine == "omlx" and found[path]["selectable"]:
+            cli = omlx_installation.inspect_cli(path, Path.home())
+            if not cli["available"]:
+                found[path].update(selectable=False, unavailable_reason=cli["reason"])
     return [found[path] for path in sorted(found)]

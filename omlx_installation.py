@@ -10,7 +10,6 @@ import stat
 _TEXT_LIMIT = 8192
 _LINK_LIMIT = 32
 _SYSTEM_APPLICATIONS = Path("/Applications")
-_APP_CLI = Path("oMLX.app/Contents/MacOS/omlx-cli")
 _SHIM_PREFIX = [
     "#!/bin/sh",
     'BOOTSTRAP="$HOME/Library/Application Support/oMLX/base-path"',
@@ -221,9 +220,10 @@ def cli_candidates(home) -> list[str]:
 
 def cli_inventory(home, paths=()) -> list[dict]:
     """Include unavailable known/PATH candidates so stale mounts stay visible."""
+    from filegnos_support import engine_scan
+
     home = Path(home).absolute()
-    candidates = [home / ".omlx/bin/omlx", _SYSTEM_APPLICATIONS / _APP_CLI,
-                  home / "Applications" / _APP_CLI, *paths]
+    candidates = [*engine_scan.omlx_locations(home, _SYSTEM_APPLICATIONS), *paths]
     result, seen = [], set()
     for candidate in candidates:
         found = inspect_cli(candidate, home)

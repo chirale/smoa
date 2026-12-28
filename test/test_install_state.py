@@ -60,6 +60,7 @@ class InstallationStateTest(unittest.TestCase):
     def test_legacy_pair_is_recognized_but_never_auto_upgraded(self):
         self.manifest.unlink()
         (self.dest / "install_state.py").unlink()
+        (self.dest / "executable_inventory.py").write_text("# former SMoA scanner\n")
         state = installer.inspect_installation()
         self.assertEqual(state.status, "legacy")
         with self.assertRaisesRegex(installer.InstallConflict, "uninstall.sh --dry-run"):
@@ -68,6 +69,7 @@ class InstallationStateTest(unittest.TestCase):
         with install_state.locked():
             backup = install_state.archive(state)
             self.assertTrue(installer.pending_reinstall())
+            self.assertTrue((backup / self.dest.name / "executable_inventory.py").is_file())
             install_state.restore(backup)
         self.assertEqual(installer.inspect_installation(), state)
 

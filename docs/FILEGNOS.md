@@ -46,9 +46,9 @@ python3 -B smoa.py inventory --json
 - `filegnos-prepare` first tries the current interpreter, then a Filegnos
   virtual environment exposed on PATH and finally the SMoA-managed
   environment at `~/.local/share/smoa/filegnos-venv`. If needed it creates
-  that environment and uses pip to install the
-  [tested revision of Filegnos](https://github.com/chirale/filegnos/commit/b90afafa4533eac6d68171648274cba5cffe145f77f71f7ade14eb8b9af72d0c)
-  after checking its archive digest. It leaves the system Python unchanged.
+  that environment and installs the bundled Filegnos 0.2.0 wheel with
+  pip offline. SMoA checks its SHA-256 digest before installation and leaves
+  the system Python unchanged. Existing compatible clients keep their version.
   The JSON response gives the absolute `python` path to use next,
   `installed` for this invocation, `service` (`started` or `reused`) and
   `indexed_roots` as a count. Later inventory commands can also locate
@@ -94,8 +94,8 @@ a reinstall.
    - `~/.filegnos/index.sqlite` and its `-wal`, `-shm` and `-journal` files
    - stale `~/.filegnos/run/index.sock` and `index.sock.dgram` endpoints
    - `~/.local/share/smoa/filegnos-venv/`
-3. SMoA creates a fresh managed environment with the pinned Filegnos
-   revision, starts the service and verifies the new index. The old
+3. SMoA creates a fresh managed environment with the bundled Filegnos
+   wheel, starts the service and verifies the new index. The old
    database stays in the backup even if installation fails. The new
    index starts empty. Choose which directories to index again. If a
    `PYTHONPATH` override hides the newly installed client, use a terminal
@@ -166,15 +166,45 @@ Automatic inventory keeps usable results alongside coverage warnings.
 The portable `inventory` command never walks the home directory, runs a
 candidate executable or starts inference.
 
-**Applications.** SMoA searches classified engine and program entries and
-checks the current files, permissions and roles. The report distinguishes
-servers, CLIs, agents, clients and graphical applications. Recognized names
-include DwarfStar, Unsloth, oMLX, OpenCode, Ollama, llama.cpp, vLLM and
-MLX LM. A file marked `selectable` is eligible for further checks. The host
-flag `runtime_supported` describes platform support. Inventory leaves
-`runtime_verified` false.
+### Applications and inference engines
 
-**Matching by format.** Each engine lists `model_formats`. Each complete
+Filegnos owns the catalog of command names, aliases and roles. Its
+`engines` query lists indexed server candidates, CLIs, agents, clients,
+graphical applications and unclassified commands. It returns the file
+identity recorded at the scan and leaves compatibility unknown. To inspect
+the raw candidates on a running Filegnos 0.2.0 service, use its interpreter.
+
+```sh
+"$filegnos_python" -B -m filegnos request '{"jsonrpc":"2.0","id":1,"method":"engines","params":{"limit":20,"offset":0}}'
+```
+
+SMoA checks `capabilities.methods` at the start of the inventory. It requests
+one page at a time and reduces the page size if necessary. On older API v1
+services, Filegnos' compatibility adapter uses filtered searches of saved
+program entries. If the installed client predates the adapter, SMoA loads
+the two discovery modules from the same verified wheel. The running service
+and the existing database stay in place. A failed or malformed `engines`
+response is reported without retrying through the older search method.
+
+SMoA checks the path, current file identity, execute permission, supported
+command and role. It also checks oMLX shims for unavailable targets.
+For DwarfStar, `ds4` is a CLI and only `ds4-server` is eligible for automatic
+selection. An unfamiliar family can appear in inventory before SMoA supports
+launching it. The host flag `runtime_supported` describes platform support.
+Inventory leaves `runtime_verified` false.
+
+During profile setup, explicit `--bin` bindings take precedence. SMoA
+resolves local commands in the caller's environment before using a unique
+eligible indexed candidate. For multiple remaining candidates, pass
+`--bin SERVICE=PATH`. Only manual `discover` can request Filegnos' separate
+bounded metadata lookup for an unresolved DwarfStar installation. Use
+`--no-home-search` to skip the default home fallback, or `--engine-dir DIR`
+to request specific roots. Neither this lookup nor the directory suggestions
+in setup write to the index. Only an approved scan updates it.
+
+### Matching models to engines
+
+Each engine lists `model_formats`. Each complete
 standalone model lists `format_candidates` across the full index, even
 in a truncated preview. A GGUF can be a format candidate for DwarfStar,
 llama.cpp and Unsloth. A safetensors directory can match oMLX, MLX LM,

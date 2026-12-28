@@ -75,6 +75,43 @@ class PortableInventoryTests(FilegnosService, unittest.TestCase):
         self.writer.scan(store, exclude=[private])
         self.writer.enrich()
 
+    def test_filegnos_supplies_roles_with_one_query_and_smoa_decides_eligibility(self):
+        import engine_inventory
+        from filegnos.ipc import request
+        from filegnos_inventory import Filegnos
+
+        folder = self.home / "bin"
+        for name in ("ds4-server", "ds4-agent", "ds4", "omlx-cli", "unsloth", "opencode",
+                     "mlx_lm.server", "splash", "oMLX.app/Contents/MacOS/omlx"):
+            program = folder / name
+            program.parent.mkdir(parents=True, exist_ok=True)
+            program.write_text('#!/bin/sh\n: > "$HOME/engine-was-started"\n')
+            program.chmod(0o700)
+        self.writer.scan(folder)
+        calls = []
+
+        def track(message):
+            calls.append(message["method"])
+            return request(message)
+
+        index = Filegnos(request=track)
+        for enriched in (False, True):
+            if enriched:
+                self.writer.enrich()
+            calls.clear()
+            with index.snapshot():
+                rows = engine_inventory.scan(index)
+            if hasattr(self.writer, "engines"):
+                self.assertEqual(calls, ["capabilities", "status", "engines", "status"])
+            else:
+                self.assertIn("search", calls)
+            self.assertEqual(len(rows), 9)
+            self.assertEqual({Path(r["path"]).name for r in rows if r["selectable"]},
+                             {"ds4-server", "omlx-cli", "unsloth", "opencode"})
+            self.assertEqual({r["role"] for r in rows},
+                             {"server", "cli", "agent", "client", "gui", "unclassified"})
+            self.assertFalse((self.home / "engine-was-started").exists())
+
     def test_inventory_reuses_an_existing_index_outside_default_locations(self):
         self.populate()
         before = self.checkpoints()

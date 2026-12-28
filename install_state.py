@@ -23,7 +23,8 @@ FILES = (
     "smoa.py", "installer.py", "install_state.py", "method.py", "demo.py", "opencode_client.py", "diagnostics.py", "setup_index.py", "setup_profiles.py",
     "setup_validation.py", "setup_tools.py", "launcher_setup.py", "system_card.py", "system_card_html.py", "discovery_summary.py", "omlx_installation.py", "tools/SETUP.md",
     "engine_inventory.py", "ai_inventory.py",
-    "runtime_profiles.py", "discovery.py", "local_providers.py", "model_inventory.py", "filegnos_inventory.py", "filegnos_setup.py", "filegnos_recovery.py", "executable_inventory.py",
+    "runtime_profiles.py", "discovery.py", "local_providers.py", "model_inventory.py", "filegnos_inventory.py", "filegnos_setup.py", "filegnos_recovery.py",
+    "filegnos_support/__init__.py", "filegnos_support/README.md", "filegnos_support/filegnos-0.2.0-py3-none-any.whl",
     "history_hints.py", "path_inventory.py", "supervision.py", "thermal.py", "metal.py", "calibration.py", "calibration_exchange.py", "role_selection.py",
     "model_catalog.py", "models.toml", "mac.example.json", "README.md", "LICENSE",
     "docs/MODELS.md", "docs/ROLE_GUIDE.md", "docs/ARCHITECTURE.md", "docs/CALIBRATION.md", "docs/DIAGNOSTICS.md", "docs/metal-m4-joule-per-token.csv",
@@ -214,7 +215,8 @@ def _inspect(dest, launcher, source, command):
     metadata = dest / MANIFEST
     if not os.path.lexists(metadata):
         # Pre-manifest 0.4 releases used the same wrapper and file layout.
-        files = _tree(dest, set(FILES) | {"quadranti.svg", "setup_prompt.py", "setup_scaffold.py"})
+        files = _tree(dest, set(FILES) | {"quadranti.svg", "setup_prompt.py", "setup_scaffold.py",
+                                         "executable_inventory.py"})
         if (not _CORE <= files.keys() or b"launcher_body" not in _read(dest / "installer.py")
                 or b"SMoA" not in _read(dest / "smoa.py")):
             raise ValueError(f"Cannot identify the installation at {dest}.")

@@ -4,6 +4,7 @@ import io
 import json
 import os
 from pathlib import Path
+import shlex
 import socket
 import struct
 import sys
@@ -97,8 +98,12 @@ class CalibrationIntegrationTest(unittest.TestCase):
         out.mkdir()
         server = root / "engine.py"
         server.write_text(SERVER)
+        # A managed interpreter may live under a home directory with spaces.
+        # A direct Python shebang would split the interpreter path.
+        script = root / "client.py"
+        script.write_text(CLIENT)
         client = root / "fake-opencode"
-        client.write_text(f"#!{sys.executable}\n" + CLIENT)
+        client.write_text('#!/bin/sh\nexec ' + shlex.join([sys.executable, "-B", str(script)]) + ' "$@"\n')
         client.chmod(0o700)
         weights = root / "fixture.gguf"
 

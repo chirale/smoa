@@ -1,5 +1,6 @@
 """Explicit per-user Filegnos bootstrap and opt-in recovery of incompatible state."""
 from contextlib import closing
+import hashlib
 import json
 from importlib.util import find_spec
 import os
@@ -13,12 +14,19 @@ import time
 
 
 _HERE = Path(__file__).resolve().parent
-_REVISION = "b90afafa4533eac6d68171648274cba5cffe145f77f71f7ade14eb8b9af72d0c"
+_WHEEL = _HERE / "filegnos_support/filegnos-0.2.0-py3-none-any.whl"
+_DIGEST = "df88bc223f0b200527eb5628ca5048eaf0f2c76b05955888fc29715a169edc31"
 # Filegnos records the SQLite and extractor versions independently of its socket API.
 _INDEX_SCHEMA = 1
 _EXTRACTOR_VERSION = "3"
-_SOURCE = (f"https://github.com/chirale/filegnos/archive/{_REVISION}.zip"
-           "#sha256=c96ea9f037b76fff43d24b875c1d78068c902d5ed87882bcc489f4892f85ef3f")
+
+
+def verified_wheel():
+    """Verify the same pure-Python Filegnos distribution for setup and older clients."""
+    with _WHEEL.open("rb") as stream:
+        if hashlib.file_digest(stream, "sha256").hexdigest() != _DIGEST:
+            raise RuntimeError("The bundled Filegnos wheel failed its integrity check.")
+    return _WHEEL
 
 
 class _Mismatch(RuntimeError):
@@ -115,14 +123,15 @@ def _client(*, fresh=False):
                 and python.is_file() and has_client(python)):
             return python, False
         raise _Mismatch(f"Check the incomplete or unexpected SMoA environment at {root}. Nothing was replaced.")
+    source = verified_wheel().as_uri() + "#sha256=" + _DIGEST
     if _run(current, "-I", "-m", "venv", str(root), timeout=120).returncode:
         raise RuntimeError(f"Could not create {root}. Check write access and Python's venv/ensurepip support.")
     install = _run(python, "-I", "-m", "pip", "--isolated", "--require-virtualenv",
                    "--disable-pip-version-check", "--no-input", "install", "--no-deps",
-                   _SOURCE, timeout=240)
+                   "--no-index", source, timeout=240)
     if install.returncode or not has_client(python):
-        raise RuntimeError(f"Could not install Filegnos in {root}. Check pip access to GitHub and "
-                           "the build dependencies, or put a trusted Filegnos checkout on PYTHONPATH and retry.")
+        raise RuntimeError(f"Could not install Filegnos in {root}. Check the bundled wheel and pip, "
+                           "or put a trusted Filegnos checkout on PYTHONPATH and retry.")
     if fresh:
         _check_writer(python, managed=True)
     return python, True

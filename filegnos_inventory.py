@@ -30,6 +30,7 @@ class Filegnos:
             except ImportError:
                 raise FilegnosError("This Python interpreter cannot import the Filegnos client.") from None
         self._request = request
+        self._has_engines = None
         self._indexed = {}
         self._weights = {}
         self._snapshot = None
@@ -61,20 +62,43 @@ class Filegnos:
         if not isinstance(capabilities, dict) or capabilities.get("api_version") != 1:
             raise FilegnosError("SMoA requires Filegnos API v1.")
 
+        methods = capabilities.get("methods", [])
+        if not isinstance(methods, list) or not all(isinstance(m, str) for m in methods):
+            raise FilegnosError("Invalid Filegnos method list.")
+        self._has_engines = "engines" in methods
+
+    def engines(self):
+        """Use the advertised RPC, or Filegnos' adapter for pre-engines services."""
+        if self._has_engines is None:
+            self.check()
+        if not self._has_engines:
+            from filegnos_support import legacy_candidates
+            yield from legacy_candidates(self.search)
+            return
+        for path, node in self._pages("engines"):
+            if node["kind"] != "file" or not all(
+                    isinstance(node.get(key), str) and node[key].isprintable() and node[key]
+                    for key in ("engine", "role")):
+                raise FilegnosError("Invalid Filegnos engine candidate.")
+            yield path, node
+
     def search(self, query="", *, category=None):
+        filters = {} if category is None else {"category": category}
+        yield from self._pages("search", query=query, **filters)
+
+    def _pages(self, method, **filters):
         # A page of enriched nodes can exceed 64 KiB even below the item limit.
         offset, limit = 0, 32
         while True:
             try:
-                filters = {} if category is None else {"category": category}
-                page = self._call("search", query=query, limit=limit, offset=offset, **filters)
+                page = self._call(method, limit=limit, offset=offset, **filters)
             except _FrameTooLarge:
                 if limit == 1:
                     raise
                 limit //= 2
                 continue
             if not isinstance(page, list) or len(page) > limit:
-                raise FilegnosError("Invalid Filegnos search page.")
+                raise FilegnosError(f"Invalid Filegnos {method} page.")
             for node in page:
                 if not isinstance(node, dict) or not isinstance(node.get("path"), str) or not node.get("kind"):
                     raise FilegnosError("Invalid Filegnos node.")

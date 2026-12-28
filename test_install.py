@@ -80,8 +80,12 @@ class InstallTest(unittest.TestCase):
         self.assertEqual(inv.returncode,0,inv.stderr)
         report = json.loads(inv.stdout)
         self.assertEqual(report["history_mode"], "excluded")
-        self.assertEqual(report["filegnos"]["indexed_roots"], [str(weights.parent)])
-        self.assertEqual([row["path"] for row in report["models"]], [str(weights)])
+        # On case-insensitive volumes the first matching root can be "Models".
+        roots = report["filegnos"]["indexed_roots"]
+        self.assertEqual(len(roots), 1)
+        self.assertTrue(weights.parent.samefile(roots[0]), roots)
+        self.assertEqual(len(report["models"]), 1)
+        self.assertTrue(weights.samefile(report["models"][0]["path"]), report["models"])
 
     def test_cancel_before_scan(self):
         result=self.install("0\n")

@@ -78,18 +78,22 @@ def ask_copy(prompt):
         print(file=sys.stderr)
 
 
-def offer_cleanup(copies, *, setup_copied=False):
-    if not copies:
-        return
-    prompt = setup_prompt.cleanup(installer.SOURCE, copies)
-    print("\nFound other SMoA versions or builds. Cleanup is optional. No files were removed.",
-          file=sys.stderr)
-    print("--- BEGIN SMOA CLEANUP PROMPT ---\n" + prompt +
-          "\n--- END SMOA CLEANUP PROMPT ---", file=sys.stderr)
-    if setup_copied:
-        print("Copying the cleanup prompt will replace the setup prompt on the clipboard.",
-              file=sys.stderr)
-    ask_copy(prompt)
+def choose_cleanup(copies):
+    """Choose the prompt content independently of clipboard consent."""
+    if not copies or sys.stdin is None or not sys.stdin.isatty():
+        return ()
+    sys.stdout.flush()
+    print("Found other SMoA versions or builds.", file=sys.stderr)
+    for path in copies:
+        print("  " + _text(path), file=sys.stderr)
+    print("Include cleanup before setup in the assistant prompt? [y/N] > ",
+          end="", file=sys.stderr, flush=True)
+    try:
+        answer = input().strip().casefold()
+    except (EOFError, OSError):
+        print(file=sys.stderr)
+        return ()
+    return copies if answer in {"y", "yes", "s", "si", "sì"} else ()
 
 
 def prepare(args):
@@ -109,27 +113,23 @@ def prepare(args):
     return 0
 
 
-def handoff(target, repo, launcher, *, show_inventory=False):
+def handoff(target, repo, launcher, *, show_inventory=False, copies=None):
     """Display the local inventory separately. Never copy its contents to the clipboard."""
     if show_inventory:
         ai_inventory.display(ai_inventory.collect(), limit=20)
     target, repo, launcher = map(absolute, (target, repo, launcher))
+    if copies is None:
+        copies = installer.other_installations()
     prompt = setup_prompt.render(
         source=Path(__file__).resolve().with_name("smoa.py"),
         interpreter=sys.executable, repo=repo, target=target,
         inventory_only=not ai_inventory.host()["runtime_supported"],
+        cleanup_candidates=choose_cleanup(copies),
         launcher=launcher, working_directory=Path.cwd(),
         path_dirs=list(dict.fromkeys(str(absolute(path or ".")) for path in os.get_exec_path())))
-    copied = copy_prompt(prompt)
-    print("Setup prompt copied to the clipboard. Paste it into your preferred assistant."
-          if copied else "Clipboard unavailable: copy the setup prompt below into your preferred assistant.")
-    print("--- BEGIN SMOA SETUP PROMPT ---\n" + prompt + "\n--- END SMOA SETUP PROMPT ---")
-    print("Preparation complete. The setup prompt has been generated and copied to the clipboard, "
-          "ready to paste into your preferred assistant."
-          if copied else
-          "Preparation complete. The setup prompt has been generated. Clipboard unavailable: "
-          "copy the prompt above and paste it into your preferred assistant.", flush=True)
-    offer_cleanup(installer.other_installations(), setup_copied=copied)
+    print("Paste this prompt into your preferred assistant with local file and command access.")
+    print("--- BEGIN SMOA SETUP PROMPT ---\n" + prompt + "\n--- END SMOA SETUP PROMPT ---", flush=True)
+    ask_copy(prompt)
 
 
 def _text(value):
@@ -234,7 +234,7 @@ def check(config, *, report=None, quiet=False, details=False, inventory=False,
 def add_commands(modes):
     modes.add_parser("machine-info", help="Print local hardware metadata as JSON without starting inference")
     prepare_parser = modes.add_parser("prepare-setup", help="Prepare Filegnos, show indexed AI apps and models, then generate the prompt")
-    prompt = modes.add_parser("setup-prompt", help="Print and copy an assistant prompt, even without Filegnos")
+    prompt = modes.add_parser("setup-prompt", help="Print an assistant prompt and offer to copy it, even without Filegnos")
     prompt.add_argument("--show-inventory", action="store_true", help="Display indexed candidates before the prompt")
     for sub in (prepare_parser, prompt):
         sub.add_argument("--out", type=Path, default=Path.home() / ".config/smoa/mac.json")

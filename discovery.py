@@ -24,7 +24,6 @@ import credential_store
 import credential_probe
 import model_catalog
 import model_inventory
-import setup_prompt
 import setup_scaffold
 import omlx_installation
 
@@ -67,25 +66,20 @@ def add_sources(p):
 def choose_sources(args, *, target=None):
     """One choice per invocation. Neither the program nor the report stores permission."""
     def assistant_handoff():
+        from launcher_setup import handoff
+
         if getattr(args, "inventory_only", False):
             raise ValueError("--assistant-setup cannot be combined with --inventory-only")
         if getattr(args, "json", False):
             raise ValueError("--assistant-setup cannot be combined with --json")
         destination = abs_path(target or getattr(args, "out", Path("mac.json")))
-        inventory_only = not ai_inventory.host()["runtime_supported"]
-        if not inventory_only:
-            setup_scaffold.create(destination, abs_path(args.repo or Path.cwd()))
-        prompt = setup_prompt.render(source=Path(__file__).with_name("smoa.py"),
-                                     inventory_only=inventory_only,
-                                     interpreter=sys.executable,
-                                     repo=abs_path(args.repo or Path.cwd()), target=destination)
-        print("\nCopy this block into a local assistant with file access:")
-        print("--- BEGIN SMOA SETUP PROMPT ---\n" + prompt + "\n--- END SMOA SETUP PROMPT ---")
-        if not inventory_only:
-            print(f"\nSetup scaffold ready; configuration awaits the assistant. After it saves the validated configuration, "
-                  f"rerun your launcher with this explicit configuration: {destination}")
+        repo = abs_path(args.repo or Path.cwd())
+        if ai_inventory.host()["runtime_supported"]:
+            setup_scaffold.create(destination, repo)
+            print(f"Setup scaffold ready at {destination}.")
         else:
             print("Inventory setup prompt ready. No Metal configuration created.")
+        handoff(destination, repo, Path(__file__).with_name("smoa.py"))
         return False
 
     if getattr(args, "assistant_setup", False):

@@ -743,14 +743,6 @@ def demo_config(out, fault="ok"):
 def main():
     try:
         return _main()
-    except installer.InstallConflict as exc:
-        copies = installer.other_installations()
-        if not copies:
-            raise
-        print(f"SMoA stopped. {exc}", file=sys.stderr)
-        print(diagnostics.format_code(["runtime_failure"]), file=sys.stderr)
-        launcher_setup.offer_cleanup(copies)
-        raise SystemExit(1) from None
     except filegnos_inventory.FilegnosError as exc:
         filegnos_setup.show_prompt(exc)
         raise SystemExit(1) from None
@@ -838,7 +830,19 @@ def _main():
             raise SystemExit(code)
         return 0
     if args.mode=="install":
-        return installer.main(args)
+        try:
+            return installer.main(args)
+        except installer.InstallConflict as exc:
+            copies = installer.other_installations()
+            if not copies:
+                raise
+            print(f"SMoA stopped. {exc}", file=sys.stderr)
+            print(diagnostics.format_code(["runtime_failure"]), file=sys.stderr)
+            # Explicit --assistant-setup already presented its prompt before installation.
+            if not assistant:
+                launcher_setup.handoff(installer.config_path(), args.repo or Path.cwd(),
+                                       ROOT / "smoa.py", copies=copies)
+            raise SystemExit(1) from None
     if args.mode=="discover":
         return discovery.main(args)
     if args.mode=="decode":

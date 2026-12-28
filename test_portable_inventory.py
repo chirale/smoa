@@ -123,7 +123,7 @@ class PortableInventoryTests(unittest.TestCase):
         text = self.cli("prepare-setup", "--repo", str(self.repo), "--launcher", str(launcher))
         summary, prompt = text.split("--- BEGIN SMOA SETUP PROMPT ---", 1)
         self.assertIn("service reused", summary)
-        self.assertIn("Clipboard unavailable", summary)
+        self.assertNotIn("copied to the clipboard", text)
         self.assertIn("SMoA inventory", summary)
         self.assertIn("ds4-server", summary.lower())
         self.assertIn(self.gguf.name.lower(), summary.lower())

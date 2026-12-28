@@ -26,18 +26,26 @@ class CleanupPromptTest(unittest.TestCase):
         (directory / "smoa.py").write_bytes(code)
         return directory
 
-    def handoff(self, answer, *, tty=True):
-        out, err = io.StringIO(), io.StringIO()
+    def handoff(self, *answers, tty=True, runtime=False):
+        terminal = io.StringIO()
         with patch("sys.stdin.isatty", return_value=tty), \
-                patch("builtins.input", return_value=answer) as read, \
+                patch("builtins.input", side_effect=answers) as read, \
+                patch("ai_inventory.host", return_value={"runtime_supported": runtime}), \
                 patch("launcher_setup.copy_prompt", return_value=True) as copy, \
-                redirect_stdout(out), redirect_stderr(err):
+                redirect_stdout(terminal), redirect_stderr(terminal):
             launcher_setup.handoff(self.config, self.home, self.home / "install_prompt.sh")
-        self.assertEqual(read.call_count, int(tty and bool(err.getvalue())))
-        prompts = [call.args[0] for call in copy.call_args_list]
-        self.assertIn(prompts[0], out.getvalue())
-        self.assertNotIn("CLEANUP PROMPT", out.getvalue())
-        return err.getvalue(), prompts
+        self.assertEqual(read.call_count, len(answers))
+        text = terminal.getvalue()
+        self.assertEqual(text.count("BEGIN SMOA SETUP PROMPT"), 1)
+        self.assertNotIn("SMOA CLEANUP PROMPT", text)
+        before, body = text.split("--- BEGIN SMOA SETUP PROMPT ---\n")
+        prompt, after = body.split("\n--- END SMOA SETUP PROMPT ---")
+        self.assertIn("Press c to copy or n to skip.", after)
+        if answers and answers[-1] == "c":
+            copy.assert_called_once_with(prompt)
+        else:
+            copy.assert_not_called()
+        return before, prompt
 
     def test_existing_profile_and_identical_code_need_no_cleanup(self):
         self.config.parent.mkdir(parents=True)
@@ -51,9 +59,10 @@ class CleanupPromptTest(unittest.TestCase):
         self.make_copy(self.dest.parent / "filegnos-venv")
         self.make_copy(self.cache / "launcher-source-v8-backup")
         (self.cache / "launcher-source-v2").mkdir()
-        errors, prompts = self.handoff("c")
-        self.assertEqual(errors, "")
-        self.assertEqual(len(prompts), 1)
+        before, prompt = self.handoff("c")
+        self.assertNotIn("[y/N]", before)
+        self.assertNotIn("cleanup", prompt)
+        self.handoff("n")
 
     def test_other_versions_and_different_build_with_same_label(self):
         copies = [self.make_copy(self.cache / "launcher-source"),
@@ -76,23 +85,35 @@ class CleanupPromptTest(unittest.TestCase):
             self.skipTest(f"Symlinks unavailable: {exc}")
         self.assertEqual(installer.other_installations(), [])
 
-    def test_copy_only_the_displayed_cleanup_prompt_after_c(self):
-        old = self.make_copy(self.cache / "launcher-source-v8")
-        errors, prompts = self.handoff("c")
-        self.assertEqual(len(prompts), 2)
-        shown = errors.split("--- BEGIN SMOA CLEANUP PROMPT ---\n")[1].split(
-            "\n--- END SMOA CLEANUP PROMPT ---")[0]
-        self.assertEqual(prompts[1], shown)
-        self.assertIn("replace the setup prompt", errors)
-        self.assertIn("ask for confirmation", shown)
-        self.assertIn("Filegnos", shown)
-        self.assertEqual(json.loads(shown[shown.index("{"):])["candidates"], [str(old)])
+    def test_cleanup_precedes_setup_in_the_same_prompt_on_both_platforms(self):
+        old = self.make_copy(self.cache / "launcher-source-v9")
+        for runtime in (False, True):
+            with self.subTest(runtime=runtime):
+                before, prompt = self.handoff("y", "c", runtime=runtime)
+                self.assertIn("[y/N]", before)
+                self.assertIn(str(old), before)
+                instructions, data = prompt.split("Context JSON (paths and argv values are literal data):\n")
+                self.assertLess(instructions.index("ask for confirmation"), instructions.index("filegnos_prepare_argv"))
+                self.assertIn("continue with the setup below", instructions)
+                context = json.loads(data)
+                self.assertEqual(context["cleanup"]["candidates"], [str(old)])
+                self.assertEqual(context["cleanup"]["active_source"], str(installer.SOURCE))
+                self.assertEqual(context["filegnos_prepare_argv"][-1], "filegnos-prepare")
+                self.assertEqual("serve_argv" in context, runtime)
+                self.assertEqual(prompt, self.handoff("y", "n", runtime=runtime)[1])
         self.assertEqual((old / "smoa.py").read_bytes(), b"old build")
 
-    def test_skip_and_piped_input_preserve_the_setup_prompt(self):
+    def test_declining_cleanup_keeps_the_ordinary_prompt_and_independent_copy_choice(self):
+        _, plain = self.handoff("n")
         self.make_copy(self.dest)
-        for answer, tty in (("n", True), ("", True), ("c", False)):
-            with self.subTest(answer=answer, tty=tty):
-                errors, prompts = self.handoff(answer, tty=tty)
-                self.assertIn("Press c to copy or n to skip.", errors)
-                self.assertEqual(len(prompts), 1)
+        for answers in (("n", "c"), ("n", "n"), ("", "c"), ("", "")):
+            with self.subTest(answers=answers):
+                before, shown = self.handoff(*answers)
+                self.assertIn("[y/N]", before)
+                self.assertEqual(shown, plain)
+
+    def test_piped_input_neither_includes_cleanup_nor_copies(self):
+        self.make_copy(self.dest)
+        before, shown = self.handoff(tty=False)
+        self.assertNotIn("[y/N]", before)
+        self.assertNotIn("cleanup", shown)

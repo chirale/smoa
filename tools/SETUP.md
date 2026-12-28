@@ -7,11 +7,19 @@ inventory local and share only the findings needed for the user's choices.
 ## Start with the existing Filegnos index
 
 The Linux, macOS and Windows launchers ask permission before preparing
-Filegnos. They display up to 20 applications and 20 models in the terminal
-and try to copy the setup prompt. A separate cleanup prompt appears only
-when another SMoA build or launcher cache is detected. Pressing **c** copies
-that prompt instead. Generating a plain `setup-prompt` also works before
-Filegnos is installed.
+Filegnos. They display up to 20 applications and 20 models in the terminal.
+If another SMoA build or launcher cache is detected, **y** includes cleanup
+before setup and **n** or **Enter** skips cleanup. SMoA then displays one
+prompt and asks whether to copy it. Only **c** copies the displayed text.
+Pressing **n** or **Enter**, or using noninteractive input, leaves the
+clipboard unchanged. The same choices apply to `setup-prompt` and the
+setup prompt offered after an `install` conflict. A plain `setup-prompt`
+also works before Filegnos is installed.
+
+If the prompt includes cleanup, verify the listed copies and get approval
+before archiving obsolete ones. Preserve the active source and all Filegnos
+data. Continue with setup in the same conversation even if the user declines
+archiving.
 
 Run `filegnos_prepare_argv` once as directed by the prompt. Its JSON result
 gives the absolute `python` to use as the first argument of every subsequent

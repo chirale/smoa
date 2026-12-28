@@ -18,15 +18,18 @@ SMoA checkout. Press Enter or answer no to stop before preparation.
 | Windows PowerShell | `.\install_prompt.ps1` | Report indexed applications, models and coverage. |
 
 After you accept, the launcher uses Python 3.11 or later and prepares
-Filegnos. It displays up to 20 applications and 20 models locally, then
-prints the setup prompt and tries to copy it. The clipboard receives only
-the prompt. Its context includes local paths and command arguments, so use
-an assistant you trust with local filesystem and command access.
+Filegnos. It displays up to 20 applications and 20 models locally. If
+it detects another SMoA build or launcher cache, it asks whether to include
+cleanup **[y/N]**. Press **y** to include cleanup before setup, or **n**
+or **Enter** for setup alone.
 
-If another SMoA build or launcher cache is detected, a separate cleanup
-prompt follows. Press Enter or **n** to skip it. Press **c** to replace
-the setup prompt on the clipboard. Cleanup is optional and leaves the
-Filegnos environment and index alone.
+The launcher displays one prompt and asks whether to copy it. Press **c**
+to copy just the prompt. Press **n** or **Enter** to leave the clipboard
+unchanged. Review the paths and commands, then paste the prompt into a
+trusted assistant with local filesystem and command access. If you chose
+cleanup, the assistant checks old copies and asks before archiving them.
+It preserves the Filegnos environment and index, then continues with setup
+in the same conversation even if you skip archiving.
 
 The assistant checks preparation again and uses the returned interpreter.
 On Apple Silicon, it also inspects the project and OpenCode routes, backs
@@ -72,6 +75,7 @@ python -B smoa.py inventory --json
 - `prepare-setup` combines preparation, the local preview and prompt
   generation. Use `setup-prompt` alone to generate instructions even
   without Filegnos. Adding `--show-inventory` requires a working service.
+  Both commands skip cleanup and clipboard access with noninteractive input.
 
 ## Empty, incomplete or outdated indexes
 

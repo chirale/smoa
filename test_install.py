@@ -113,16 +113,20 @@ class InstallTest(unittest.TestCase):
         self.assertNotEqual(result.returncode,0)
         self.assertEqual(self.launcher.read_text(),"another command")
         self.assertFalse(self.target.exists())
-        self.assertNotIn("SMOA CLEANUP PROMPT", result.stderr)
+        self.assertNotIn("Include cleanup", result.stderr)
+        self.assertNotIn("BEGIN SMOA SETUP PROMPT", result.stdout)
 
     def test_conflicting_build_offers_cleanup_and_still_refuses_replacement(self):
         installer.install_program(self.dest, self.launcher)
         old = self.dest / "smoa.py"
         old.write_text("previous build")
-        result = self.install("n\n")
+        result = self.install("y\nn\n", "--repo", self.repo)
         self.assertEqual(result.returncode, 1)
         self.assertIn("already contains another installation", result.stderr)
-        self.assertEqual(result.stderr.count("BEGIN SMOA CLEANUP PROMPT"), 1)
+        self.assertEqual(result.stdout.count("BEGIN SMOA SETUP PROMPT"), 1)
+        self.assertIn('"cleanup"', result.stdout)
+        self.assertIn("filegnos_prepare_argv", result.stdout)
+        self.assertLess(result.stderr.index("[y/N]"), result.stderr.index("Press c"))
         self.assertIn("Press c to copy or n to skip.", result.stderr)
         self.assertNotIn("BEGIN SMOA SUPPORT PROMPT", result.stderr)
         self.assertEqual(old.read_text(), "previous build")

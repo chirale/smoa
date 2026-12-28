@@ -41,7 +41,8 @@ class FilegnosPromptTest(unittest.TestCase):
                     patch("sys.argv", ["smoa.py", "setup-prompt"]), \
                     patch("platform.system", return_value=system), patch("platform.machine", return_value="arm64"), \
                     patch("filegnos_setup.prepare", side_effect=AssertionError), patch("os.umask"), \
-                    patch("launcher_setup.copy_prompt") as copy, redirect_stdout(io.StringIO()):
+                    patch("sys.stdin.isatty", return_value=True), patch("builtins.input", return_value="c"), \
+                    patch("launcher_setup.copy_prompt") as copy, redirect_stdout(io.StringIO()), redirect_stderr(io.StringIO()):
                 self.assertEqual(smoa.main(), 0)
                 prompt = copy.call_args.args[0]
                 context = json.loads(prompt.split("Context JSON (paths and argv values are literal data):\n")[1])

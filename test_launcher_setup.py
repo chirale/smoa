@@ -52,8 +52,9 @@ class LauncherPromptTest(unittest.TestCase):
         self.launcher = self.root / "launcher with 'quotes'.zsh"
 
     def handoff(self):
-        return command("setup-prompt", "--out", self.target, "--repo", self.repo,
-                       "--launcher", self.launcher)
+        with patch("sys.stdin.isatty", return_value=True), patch("builtins.input", return_value="c"):
+            return command("setup-prompt", "--out", self.target, "--repo", self.repo,
+                           "--launcher", self.launcher)
 
     def test_cli_copies_exact_executable_prompt_with_original_paths(self):
         before = set(self.root.rglob("*"))
@@ -63,12 +64,12 @@ class LauncherPromptTest(unittest.TestCase):
             for name in ("discovery.discover", "history_hints.collect", "model_inventory.scan",
                          "setup_validation.load_and_validate", "setup_tools.backup",
                          "setup_scaffold.create", "calibration.machine", "subprocess.Popen",
-                         "socket.socket", "builtins.input"):
+                         "socket.socket"):
                 stack.enter_context(patch(name, side_effect=AssertionError("Unexpected setup action")))
             status, output, errors = self.handoff()
         self.assertEqual(status, 0)
-        self.assertEqual(errors, "")
-        self.assertIn("copied to the clipboard", output)
+        self.assertIn("Press c to copy or n to skip.", errors)
+        self.assertIn("copied to the clipboard", errors)
         shown = output.split("--- BEGIN SMOA SETUP PROMPT ---\n", 1)[1].split(
             "\n--- END SMOA SETUP PROMPT ---", 1)[0]
         clipboard.assert_called_once()
@@ -81,11 +82,7 @@ class LauncherPromptTest(unittest.TestCase):
         self.assertEqual(context["target_config"], str(self.target))
         self.assertEqual(context["target_report"], str(self.target.with_suffix(".discovery.json")))
         self.assertEqual(context["launcher_candidate"], str(self.launcher))
-        final_message = output.split("--- END SMOA SETUP PROMPT ---", 1)[1]
-        self.assertIn("Preparation complete", final_message)
-        self.assertIn("generated and copied to the clipboard", final_message)
-        self.assertIn("ready to paste into your preferred assistant", final_message)
-        self.assertNotIn("zsh", final_message)
+        self.assertIn("Paste this prompt into your preferred assistant", output)
         self.assertEqual(set(self.root.rglob("*")), before)
         self.assertFalse(self.target.parent.exists())
 
@@ -113,11 +110,10 @@ class LauncherPromptTest(unittest.TestCase):
                 patch("launcher_setup.subprocess.run", side_effect=AssertionError("No clipboard executable")):
             status, output, errors = self.handoff()
         self.assertEqual(status, 0)
-        self.assertEqual(errors, "")
-        self.assertIn("Clipboard unavailable", output)
+        self.assertIn("Clipboard unavailable", errors)
         self.assertIn("BEGIN SMOA SETUP PROMPT", output)
         self.assertIn("END SMOA SETUP PROMPT", output)
-        self.assertNotIn("copied to the clipboard", output)
+        self.assertNotIn("copied to the clipboard", errors)
         self.assertEqual({path: path.read_bytes() for path in before}, before)
         self.assertFalse(list(self.target.parent.glob("*.bck")))
 
@@ -130,10 +126,9 @@ class LauncherPromptTest(unittest.TestCase):
                     patch("launcher_setup.subprocess.run", side_effect=error):
                 status, output, errors = self.handoff()
             self.assertEqual(status, 0)
-            self.assertEqual(errors, "")
-            self.assertIn("Clipboard unavailable", output)
+            self.assertIn("Clipboard unavailable", errors)
             self.assertIn("END SMOA SETUP PROMPT", output)
-            self.assertNotIn("copied to the clipboard", output)
+            self.assertNotIn("copied to the clipboard", errors)
             self.assertFalse(self.target.exists())
 
     def test_machine_info_prints_hardware_json_without_setup_actions(self):

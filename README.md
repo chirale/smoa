@@ -43,7 +43,7 @@ From a current SMoA checkout, run the launcher for your system in an interactive
 
 **Answer yes to the first question** to prepare SMoA and [Filegnos](https://github.com/chirale/filegnos), start the local index service if needed and search its existing index. Press **Enter** or answer **no** to exit before any downloads or changes. The launcher asks for no credentials.
 
-1. The launcher uses Python 3.11+ from your environment when available. Installing a missing client also requires Python’s `venv` and `ensurepip` modules. If the interpreter lacks the required support, the launcher uses [uv](https://docs.astral.sh/uv/getting-started/installation/) to install Python 3.14, installing uv if necessary. A standalone launcher uses Git to fetch SMoA into `~/.cache/smoa/launcher-source-v13/` once. A launcher beside `smoa.py` always uses that checkout.
+1. The launcher uses Python 3.11+ from your environment when available. Installing a missing client also requires Python’s `venv` and `ensurepip` modules. If the interpreter lacks the required support, the launcher uses [uv](https://docs.astral.sh/uv/getting-started/installation/) to install Python 3.14, installing uv if necessary. A standalone launcher uses Git to fetch SMoA into `~/.cache/smoa/launcher-source-v14/` once. A launcher beside `smoa.py` always uses that checkout.
 2. Before preparing Filegnos, the launcher checks the installed `smoa` command and program. It leaves them in place. If it reports a conflict, follow the [CLI recovery instructions](#update-uninstall-or-restore-the-cli). Older launcher caches alone never require a reinstall.
 3. SMoA reuses a compatible Filegnos client and service. If the client is missing, it installs Filegnos in a per-user virtual environment. If the index or service version is uncertain or incompatible, the terminal offers [a separate backup and clean reinstall](docs/FILEGNOS.md#recover-an-incompatible-installation) before setup continues. It checks the service and lists up to 20 applications and 20 models. **Setup does not scan new directories or request background enrichment.** If Filegnos reports zero indexed directories, [choose directories to index](#add-or-refresh-approved-directories).
 4. SMoA displays **one prompt** and asks whether to copy it. Press **c** to copy the displayed prompt, or **n** or **Enter** to leave the clipboard unchanged. The inventory stays in the terminal. If clipboard access fails, copy the text between the prompt markers.
@@ -54,7 +54,7 @@ Review the local paths and commands, then paste the prompt into a trusted assist
 
 The assistant checks Filegnos again and uses the Python interpreter returned by `filegnos-prepare`. It reuses indexed results and asks before indexing additional application or model directories. On Linux and on Macs running an x86 interpreter, it reports candidates, locations and coverage gaps, then stops without writing a Metal profile. **Managed inference requires macOS on Apple Silicon with Metal.** Inference engines, models and OpenCode remain separate installations.
 
-Each launcher also works as a standalone download. If you saved an older standalone script, download it again to use the v13 cache. The launcher leaves earlier caches in place. For example, on macOS you can save the script and run it from your project directory.
+Each launcher also works as a standalone download. If you saved an older standalone script, download it again to use the v14 cache and its updated uninstaller. The launcher leaves earlier caches in place. For example, on macOS you can save the script and run it from your project directory.
 
 ```zsh
 curl -fL https://raw.githubusercontent.com/chirale/smoa/master/install_prompt.zsh -o "$HOME/install_prompt.zsh"
@@ -156,7 +156,7 @@ If no Git project is found in the starting directory, the program asks for the p
 | `~/.local/bin/smoa` | Command that uses the Python interpreter with which you installed SMoA |
 | `~/.local/share/smoa/0.4/` | Application code, documentation, and license |
 | `~/.local/share/smoa/0.4/.smoa-install.json` | Installation manifest with a `build_id` and SHA-256 hashes for the program files and command |
-| `~/.local/share/smoa/backups/` | Private copies of the CLI saved during updates and manual uninstalls |
+| `~/.local/share/smoa/backups/` | Private backups created by updates and manual archives of CLI files or launcher caches |
 | `~/.config/smoa/mac.json` | Configuration used by probe and run |
 | `~/.config/smoa/mac.discovery.json` | Inventory results and any missing entries |
 
@@ -182,22 +182,27 @@ To repeat discovery without changing the existing profile, run `~/.local/bin/smo
 
 **If setup reports a conflict**, the interactive Apple Silicon launcher lets you press **Enter** to stop before preparing Filegnos or **y** to continue from the checkout with the installed CLI unchanged. Inventory-only launchers and `setup-prompt` give an informational notice and continue.
 
-An older installation without a manifest or a damaged installation may require a manual uninstall. If SMoA recognizes the installation, review the suggested `--dry-run` command, then omit that flag to proceed. If the command belongs to another program or ownership is uncertain, inspect the reported paths before trying again. The assistant never moves installed files.
+An older installation without a manifest or a damaged installation may require a manual uninstall. If the command belongs to another program or ownership is uncertain, inspect the reported paths before trying again. The assistant never moves installed files.
 
-Run these commands yourself from a current SMoA checkout on Linux or macOS. With a standalone launcher, use the checkout in `~/.cache/smoa/launcher-source-v13/` or the absolute script path printed by the launcher. The script runs locally without downloads or a running Filegnos service.
+**Start with `sh ./uninstall.sh --dry-run`** from a current SMoA checkout on Linux or macOS. With a standalone launcher, use the checkout in `~/.cache/smoa/launcher-source-v14/` or the absolute script path printed by the launcher. The script uses Python 3.11+ locally without downloads or a running Filegnos service.
+
+Even when the CLI is absent, the script lists the command at `~/.local/bin/smoa`, version directories such as `~/.local/share/smoa/0.4/`, launcher caches named `launcher-source` or `launcher-source-vN` under `~/.cache/smoa/`, configuration and backups. It acts on **one group per run**. Add `--dry-run` to any command below to preview the exact paths without changing files.
 
 | Action | Command |
 | --- | --- |
-| Preview the paths without changing anything | `sh ./uninstall.sh --dry-run` |
-| Archive the installed CLI after confirmation | `sh ./uninstall.sh` |
-| Restore the latest backup to vacant paths | `sh ./uninstall.sh --restore` |
-| Restore a specific backup | `sh ./uninstall.sh --restore "/absolute/path/to/backup"` |
+| Archive the active command and its program, or the remaining recognized component if one is missing | `sh ./uninstall.sh` |
+| Archive version `0.3` and include the command only if it points to that version | `sh ./uninstall.sh --version 0.3` |
+| Archive only the named launcher cache | `sh ./uninstall.sh --cache launcher-source-v12` |
+| Restore the latest backup | `sh ./uninstall.sh --restore` |
+| Restore a specific group from its backup | `sh ./uninstall.sh --restore "/absolute/path/to/backup"` |
 
-Uninstall and restore require confirmation in an interactive terminal. Keep the printed backup path. The `smoa` command is unavailable until you restore or reinstall it. Your profiles, reports, calibration results, credentials, models, launcher caches and Filegnos environment and index stay in place. [Filegnos recovery](docs/FILEGNOS.md#recover-an-incompatible-installation) is a separate operation.
+For example, the default action can archive a recognized `0.4/` directory left behind after the command disappeared. Run `--cache` from a separate checkout and outside the selected cache. Only an inactive, recognizable SMoA Git checkout with a clean working tree can be archived.
 
-To undo an update, first archive the new CLI, then pass the **backup path printed by the update** to `--restore`. Without a path, the latest backup would restore the new CLI you just archived. A restore moves the saved files back and checks for changes before proceeding.
+Uninstall and restore require confirmation in an interactive terminal. Archiving the active command makes `smoa` unavailable until you restore or reinstall it. The archive leaves all other versions, caches and backups in place. Your profiles, reports, calibration results, credentials, models and Filegnos data are preserved. [Filegnos recovery](docs/FILEGNOS.md#recover-an-incompatible-installation) is a separate operation.
 
-To install a fresh copy, run `python3 -B smoa.py install` from the checkout. Alternatively, rerun guided setup on Apple Silicon. When the CLI is absent and a backup is available, the assistant asks for separate approval after publishing a validated profile, even in a new session. It then uses `install --from-setup CONFIG --confirm-reinstall` to install the current build in vacant paths. If you decline, you can still use the absolute Python command. Inventory-only setup never reinstalls the CLI.
+**Keep the printed backup path.** Restore checks the integrity of the saved group and moves its files back only to vacant paths. To undo an update, first archive the new CLI, then pass the backup path printed by the **update** to `--restore`. Without a path, the latest backup would restore the new CLI you just archived.
+
+To install a fresh copy, run `python3 -B smoa.py install` from the checkout. Alternatively, rerun guided setup on Apple Silicon. When the CLI is absent and setup detects a verified backup from a manual CLI uninstall, the assistant asks for separate approval after publishing a validated profile, even in a new session. It then uses `install --from-setup CONFIG --confirm-reinstall` to install the current build in vacant paths. If you decline, you can still use the absolute Python command. Inventory-only setup never reinstalls the CLI.
 
 ### Non-interactive use
 
@@ -336,12 +341,15 @@ Run the demo from the extracted `smoa` directory on macOS or Linux, with Python 
 
 ```bash
 python3 smoa.py demo --out ipm-demo
-python3 -B -m unittest -v
 ```
 
 The demo uses a fixed example and simulated local HTTP services. The processes, shutdown and startup sequence, files, checks, and commit in the clone are real. In the example, two exporters drop zero values. After the first change, five of six checks pass. The second investigation finds the remaining CSV case, and the second change brings the total to six of six. The [example directory](docs/example/) contains the reports from a completed demo run.
 
 This fixture deliberately needs two cycles: `demo --cycles 1` ends blocked on its remaining failed check. Extra demo cycles validate the corrected code without further edits.
+
+To run the suite in `test/` from the repository root, use `python3 -B -m unittest discover -v`. To run one module, use its package name, for example `python3 -B -m unittest -v test.test_launcher`.
+
+The **Portable Filegnos inventory** workflow runs only when started manually from GitHub Actions. Pushes and pull requests do not start it.
 
 To use your own models, configure the machine once. For each task, run the following command from the program directory.
 

@@ -14,7 +14,7 @@ from install_state import (DIRECTORIES, FILES, SOURCE, VERSION, launcher_body,
                            locations, pending_reinstall)
 import setup_tools
 
-LAUNCHER_CACHE = "launcher-source-v13"
+LAUNCHER_CACHE = "launcher-source-v14"
 
 
 def config_path():

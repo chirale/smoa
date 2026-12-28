@@ -1,11 +1,6 @@
-"""Inspect, archive and restore the per-user SMoA CLI. Standard library only.
-
-Run the uninstaller from the trusted checkout. Never import the installed
-program or use paths from its manifest as move destinations.
-"""
+"""Inspect and move SMoA components without importing any installed code."""
 from __future__ import annotations
 
-import argparse
 from contextlib import contextmanager
 from dataclasses import dataclass
 import fcntl
@@ -53,11 +48,18 @@ MANIFEST = ".smoa-install.json"
 RECEIPT = ".smoa-backup.json"
 _CORE = {"smoa.py", "installer.py", "discovery.py", "LICENSE"}
 _SHA256 = re.compile(r"[a-f0-9]{64}")
+VERSION_NAME = re.compile(r"[0-9]+(?:\.[0-9]+)+")
 
 
 def locations():
     local = Path.home().absolute() / ".local"
     return local / "share/smoa" / VERSION, local / "bin/smoa"
+
+
+def program_path(version):
+    if not isinstance(version, str) or not VERSION_NAME.fullmatch(version):
+        raise ValueError("Expected a numeric SMoA version, for example 0.4.")
+    return locations()[0].with_name(version)
 
 
 def launcher_body(dest, python=None):
@@ -158,10 +160,12 @@ def _wrapper(path):
         args = shlex.split(body.decode()) if body.startswith(b"#!/bin/sh\nexec ") else []
     except ValueError:
         args = []
-    if (len(args) != 6 or not Path(args[2]).is_absolute()
-            or body != launcher_body(locations()[0], args[2])):
+    if len(args) != 6 or not Path(args[2]).is_absolute():
         raise ValueError(f"Unrecognized command at {path}.")
-    return _digest(body), Path(args[2])
+    version = Path(args[4]).parent.name
+    if not VERSION_NAME.fullmatch(version) or body != launcher_body(program_path(version), args[2]):
+        raise ValueError(f"Unrecognized command at {path}.")
+    return _digest(body), Path(args[2]), version
 
 
 def _tree(root, allowed):
@@ -191,33 +195,35 @@ class Installation:
     reason: str = ""
     files: dict | None = None
     wrapper: str | None = None
+    version: str = VERSION
 
     @property
     def can_archive(self):
         return self.files is not None
 
 
-def _inspect(dest, launcher, source):
-    check_parents(dest, launcher)
-    wrapper, python = _wrapper(launcher) if os.path.lexists(launcher) else (None, None)
+def _inspect(dest, launcher, source, command):
+    version = dest.name
+    wrapper, python = command[:2] if command and command[2] == version else (None, None)
     if not os.path.lexists(dest):
         if wrapper:
-            raise ValueError(f"Cannot verify the missing installation for {launcher}.")
-        return Installation("absent")
+            return Installation("damaged", f"Only the generated SMoA command remains for {dest}.",
+                                {}, wrapper, version)
+        return Installation("absent", version=version)
     _check(dest, directory=True)
     metadata = dest / MANIFEST
     if not os.path.lexists(metadata):
         # Pre-manifest 0.4 releases used the same wrapper and file layout.
         files = _tree(dest, set(FILES) | {"quadranti.svg"})
-        if (not wrapper or not _CORE <= files.keys() or b"launcher_body" not in _read(dest / "installer.py")
+        if (not _CORE <= files.keys() or b"launcher_body" not in _read(dest / "installer.py")
                 or b"SMoA" not in _read(dest / "smoa.py")):
             raise ValueError(f"Cannot identify the installation at {dest}.")
-        return Installation("legacy", f"SMoA {VERSION} predates the installation manifest.", files, wrapper)
+        return Installation("legacy", f"SMoA {version} predates the installation manifest.", files, wrapper, version)
 
     raw = _read(metadata)
     data = _json(metadata, raw)
     expected = data.get("files")
-    if (data.get("schema") != "smoa-install-v1" or data.get("version") != VERSION
+    if (data.get("schema") != "smoa-install-v1" or data.get("version") != version
             or not isinstance(expected, dict) or not _CORE <= expected.keys()
             or MANIFEST in expected or data.get("build_id") != build_id(expected)
             or any(name in ("", ".") or Path(name).is_absolute() or ".." in Path(name).parts
@@ -232,7 +238,9 @@ def _inspect(dest, launcher, source):
     if files.get(MANIFEST) != fingerprint:
         raise ValueError(f"Manifest changed during inspection: {metadata}")
     if files != {**expected, MANIFEST: fingerprint} or not wrapper or not launcher.stat().st_mode & 0o100:
-        return Installation("damaged", f"SMoA {VERSION} has missing or locally changed files.", files, wrapper)
+        return Installation("damaged", f"SMoA {version} has missing or locally changed files.", files, wrapper, version)
+    if version != VERSION:
+        return Installation("legacy", f"The command uses SMoA {version}.", files, wrapper, version)
     if source is not None and (not python.is_file() or not os.access(python, os.X_OK)):
         return Installation("update", "The installed command's Python is unavailable.", files, wrapper)
     if source is not None and source != dest and expected != source_files(source):
@@ -240,9 +248,14 @@ def _inspect(dest, launcher, source):
     return Installation("current", files=files, wrapper=wrapper)
 
 
-def inspect(source=None):
+def inspect(source=None, *, version=None):
     try:
-        return _inspect(*locations(), source)
+        dest, launcher = locations()
+        check_parents(dest, launcher)
+        command = _wrapper(launcher) if os.path.lexists(launcher) else None
+        if version is None:
+            version = command[2] if command else VERSION
+        return _inspect(program_path(version), launcher, source, command)
     except (OSError, ValueError, RecursionError) as exc:
         return Installation("unknown", str(exc))
 
@@ -257,6 +270,9 @@ def _protect_active(dest):
 def locked():
     """Serialize SMoA writers without leaving a lock file or locking Filegnos."""
     dest, launcher = locations()
+    check_parents(dest, launcher)
+    # A launcher cache or an orphaned wrapper can exist before the first install.
+    dest.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
     check_parents(dest, launcher)
     fd = os.open(dest.parent, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
     try:
@@ -318,39 +334,59 @@ def move_pair(moves):
         raise
 
 
-def archive(state, *, kind="uninstall"):
-    """Caller holds locked(). Recheck what was previewed before moving either path."""
-    dest, launcher = locations()
-    _protect_active(dest)
-    if not state.can_archive:
-        raise ValueError("No verified SMoA installation to archive.")
-    current = inspect()
-    if not current.can_archive or (current.files, current.wrapper) != (state.files, state.wrapper):
-        raise ValueError("SMoA installation changed after inspection. Please retry.")
+def archive_group(record, paths):
+    """Publish a complete backup with one rename, reversing moves on failure."""
     root = _check_backup_root()
     root.mkdir(mode=0o700, exist_ok=True)
     _check(root, directory=True)
-    backup = Path(tempfile.mkdtemp(prefix=f"smoa-{time.time_ns()}-", dir=root))
-    _write_json(backup / RECEIPT, {"schema": "smoa-backup-v1", "kind": kind,
-                                  "files": state.files, "wrapper": state.wrapper})
-    moves = [(dest, backup / VERSION)]
-    if state.wrapper:
-        moves.append((launcher, backup / launcher.name))
+    stage = Path(tempfile.mkdtemp(prefix=f".smoa-{time.time_ns()}-", dir=root))
+    backup = stage.with_name(stage.name[1:])
+    receipt = stage / RECEIPT
     try:
-        move_pair(moves)
+        _write_json(receipt, record)
+        moves = [(path, stage / name) for path, name in paths]
+        move_pair([*moves, (stage, backup)])
     except BaseException as exc:
-        raise ValueError(f"Archive interrupted. Check original paths and {backup}. {exc}") from exc
+        # Never recursively remove a staging area. A failed rollback can leave
+        # the user's only copy inside it.
+        if all(entry == receipt for entry in stage.iterdir()):
+            receipt.unlink(missing_ok=True)
+            stage.rmdir()
+            raise ValueError(f"Archive interrupted. Original paths retained. {exc}") from exc
+        raise ValueError(f"Archive interrupted. Check original paths and {stage}. {exc}") from exc
     return backup
 
 
-def _backup_path(selected=None):
+def archive(state, *, kind="uninstall"):
+    """Caller holds locked(). Recheck what was previewed before moving either path."""
+    dest = program_path(state.version)
+    launcher = locations()[1]
+    _protect_active(dest)
+    if not state.can_archive:
+        raise ValueError("No verified SMoA installation to archive.")
+    current = inspect(version=state.version)
+    if not current.can_archive or (current.files, current.wrapper) != (state.files, state.wrapper):
+        raise ValueError("SMoA installation changed after inspection. Please retry.")
+    paths = []
+    if state.files:
+        paths.append((dest, state.version))
+    if state.wrapper:
+        paths.append((launcher, launcher.name))
+    return archive_group({"schema": "smoa-backup-v1", "kind": kind, "version": state.version,
+                          "files": state.files, "wrapper": state.wrapper}, paths)
+
+
+def backup_path(selected=None, *, cli_only=False):
     root = _check_backup_root()
     if not os.path.lexists(root):
         raise ValueError("No SMoA backup is available.")
     if selected is None:
         for path in sorted(root.glob("smoa-*"), reverse=True):
             _check(path, directory=True)
-            if os.path.lexists(path / VERSION):
+            names = {p.name for p in path.iterdir()}
+            if names.intersection({VERSION, "smoa"}):
+                return path
+            if not cli_only and ("cache" in names or any(map(VERSION_NAME.fullmatch, names))):
                 return path
         raise ValueError("No SMoA backup is available.")
     path = Path(selected).expanduser().absolute()
@@ -360,21 +396,34 @@ def _backup_path(selected=None):
     return path
 
 
-def _restore_plan(backup):
-    dest, launcher = locations()
-    check_parents(dest, launcher, backup)
-    if os.path.lexists(dest) or os.path.lexists(launcher):
-        raise ValueError("Restore requires vacant SMoA program and command paths.")
+def backup_record(backup):
+    check_parents(backup)
     _check(backup, directory=True)
-    _protect_active(backup / VERSION)
     receipt = backup / RECEIPT
-    record = _json(receipt, _read(receipt))
+    return _json(receipt, _read(receipt))
+
+
+def restore_plan(backup):
+    record = backup_record(backup)
+    # Backups made before version selection always refer to 0.4.
+    version = record.get("version", "0.4")
+    dest = program_path(version)
+    launcher = locations()[1]
+    check_parents(dest, launcher)
+    if os.path.lexists(dest) or (record.get("wrapper") and os.path.lexists(launcher)):
+        raise ValueError("Restore requires vacant SMoA destination paths.")
+    _protect_active(backup / version)
     saved = backup / launcher.name
-    state = _inspect(backup / VERSION, saved, None)
+    command = _wrapper(saved) if os.path.lexists(saved) else None
+    state = _inspect(backup / version, saved, None, command)
     if (record.get("schema") != "smoa-backup-v1" or record.get("kind") not in ("update", "uninstall")
-            or not state.can_archive or state.files != record.get("files") or state.wrapper != record.get("wrapper")):
+            or "wrapper" not in record
+            or (command and command[2] != version) or not state.can_archive
+            or state.files != record.get("files") or state.wrapper != record.get("wrapper")):
         raise ValueError(f"Backup is incomplete or changed: {backup}")
-    moves = [(backup / VERSION, dest)]
+    moves = []
+    if state.files:
+        moves.append((backup / version, dest))
     if state.wrapper:
         moves.append((saved, launcher))
     return record, moves
@@ -382,80 +431,21 @@ def _restore_plan(backup):
 
 def restore(backup, preview=None):
     """Caller holds locked(). Check the entire backup again before moving it."""
-    plan = _restore_plan(backup)
+    plan = restore_plan(backup)
     if preview is not None and plan != preview:
         raise ValueError("Backup changed after preview.")
-    locations()[1].parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+    if plan[0]["wrapper"]:
+        locations()[1].parent.mkdir(mode=0o700, parents=True, exist_ok=True)
     move_pair(plan[1])
 
 
 def pending_reinstall():
-    """Only an explicit uninstall with a verified backup enables the setup offer."""
+    """Unrelated cache and version backups never trigger or mask a CLI offer."""
     try:
-        record, _ = _restore_plan(_backup_path())
+        check_parents(*locations())
+        if any(os.path.lexists(path) for path in locations()):
+            return False
+        record, _ = restore_plan(backup_path(cli_only=True))
         return record["kind"] == "uninstall"
     except (OSError, ValueError, RecursionError):
         return False
-
-
-def _confirm():
-    if sys.stdin is None or not sys.stdin.isatty():
-        raise ValueError("Confirmation needs an interactive terminal. Use --dry-run for a preview.")
-    print("Proceed? [y/N] > ", end="", flush=True)
-    try:
-        return input().strip().casefold() in {"y", "yes", "s", "si", "sì"}
-    except (EOFError, KeyboardInterrupt):
-        return False
-
-
-def main():
-    parser = argparse.ArgumentParser(prog="uninstall.sh", allow_abbrev=False,
-                                     description="Reversibly archive or restore the SMoA CLI.")
-    parser.add_argument("--dry-run", action="store_true", help="Preview without changing any files")
-    parser.add_argument("--restore", nargs="?", const="", metavar="BACKUP", help="Restore the latest or a selected backup")
-    args = parser.parse_args()
-    os.umask(0o077)
-    dest, launcher = locations()
-    if args.restore is not None:
-        backup = _backup_path(args.restore or None)
-        record, moves = _restore_plan(backup)
-        print(f"Restore SMoA from {backup}")
-        for source, target in moves:
-            print(f"  {source} -> {target}")
-    else:
-        state = inspect()
-        if state.status == "absent":
-            print("SMoA CLI is already absent.")
-            return
-        if not state.can_archive:
-            raise ValueError(state.reason)
-        _protect_active(dest)
-        if state.reason:
-            print(state.reason)
-        print(f"Archive SMoA in a private backup under {_check_backup_root()}:\n  {dest}")
-        if state.wrapper:
-            print(f"  {launcher}")
-        print("The command will be unavailable until reinstalled or restored.")
-    print("Profiles, credentials, calibrations, models, launcher caches and Filegnos remain in place.")
-    if args.dry_run:
-        return
-    if not _confirm():
-        print("Cancelled.")
-        return
-    with locked():
-        if args.restore is not None:
-            restore(backup, (record, moves))
-            print("SMoA CLI backup restored.")
-        else:
-            backup = archive(state)
-            print(f"SMoA backup saved at {backup}")
-            print("To undo: " + shlex.join(["sh", str(SOURCE / "uninstall.sh"), "--restore", str(backup)]))
-
-
-if __name__ == "__main__":
-    try:
-        main()
-    except KeyboardInterrupt:
-        raise SystemExit("SMoA interrupted. Check the reported paths before retrying.") from None
-    except (OSError, ValueError, RecursionError) as exc:
-        raise SystemExit(f"SMoA stopped. {exc}") from None

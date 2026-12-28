@@ -25,7 +25,7 @@ launcher_path="$script_dir/${0##*/}"
 export PATH="$PATH:${ASDF_DATA_DIR:-$HOME/.asdf}/shims:$HOME/.local/bin:/opt/homebrew/bin"
 source_dir="$script_dir"
 if [ ! -f "$source_dir/smoa.py" ]; then
-    source_dir="$HOME/.cache/smoa/launcher-source-v13"
+    source_dir="$HOME/.cache/smoa/launcher-source-v14"
     if [ ! -d "$source_dir" ]; then
         command -v git >/dev/null && git --version >/dev/null || fail 'Git is required to download SMoA.'
         mkdir -p "${source_dir%/*}"

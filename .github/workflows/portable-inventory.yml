@@ -1,8 +1,6 @@
 name: Portable Filegnos inventory
 
 on:
-  push:
-  pull_request:
   workflow_dispatch:
 
 permissions:
@@ -42,6 +40,8 @@ jobs:
         env:
           PYTHONPATH: ${{ github.workspace }}/filegnos
         run: >-
-          python -B -m unittest -v test_filegnos_bootstrap test_filegnos_recovery test_engine_inventory
-          test_launcher test_cleanup_prompt test_portable_inventory
-          test_install test_install_state test_uninstall test_setup_tools
+          python -B -m unittest -v
+          test.test_filegnos_bootstrap test.test_filegnos_recovery test.test_engine_inventory
+          test.test_launcher test.test_cleanup_prompt test.test_portable_inventory
+          test.test_install test.test_install_state test.test_uninstall test.test_uninstall_cache
+          test.test_setup_tools

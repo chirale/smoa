@@ -3,8 +3,8 @@
 set -eu
 umask 077
 source_dir=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd -P)
-tool="$source_dir/install_state.py"
-[ -f "$tool" ] || { echo 'Run uninstall.sh from a complete SMoA checkout.' >&2; exit 1; }
+tool="$source_dir/uninstall.py"
+[ -f "$tool" ] && [ -f "$source_dir/install_state.py" ] || { echo 'Run uninstall.sh from a complete SMoA checkout.' >&2; exit 1; }
 
 for python_bin in python3 python; do
     if "$python_bin" -I -B -c 'import sys; sys.exit(sys.version_info < (3, 11))' 2>/dev/null; then

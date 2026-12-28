@@ -33,10 +33,6 @@ def report_path(config):
 def copy_prompt(prompt):
     """Copy only the executable prompt, never surrounding terminal messages."""
     commands = [("pbcopy",)]
-    if os.name == "nt":
-        commands = [(exe, "-NoProfile", "-NonInteractive", "-Command",
-                     "[Console]::InputEncoding = [Text.Encoding]::UTF8; Set-Clipboard -Value ([Console]::In.ReadToEnd())")
-                    for exe in ("powershell.exe", "pwsh.exe")]
     if os.environ.get("WAYLAND_DISPLAY"):
         commands.append(("wl-copy",))
     if os.environ.get("DISPLAY"):
@@ -100,7 +96,7 @@ def choose_cleanup(copies):
 
 def prepare(args):
     """Run after the launcher's opt-in. Continue in the actual client environment."""
-    state = filegnos_setup.prepare()
+    state = filegnos_setup.prepare(interactive=True)
     print(f"Filegnos client {'installed' if state['installed'] else 'available'}, "
           f"service {state['service']}.", flush=True)
     if Path(state["python"]) != Path(sys.executable):
@@ -126,7 +122,7 @@ def handoff(target, repo, launcher, *, show_inventory=False, copies=None):
         source=Path(__file__).resolve().with_name("smoa.py"),
         interpreter=sys.executable, repo=repo, target=target,
         inventory_only=not ai_inventory.host()["runtime_supported"],
-        cleanup_candidates=choose_cleanup(copies),
+        cleanup_candidates=choose_cleanup(copies), install_paths=installer.locations(),
         launcher=launcher, working_directory=Path.cwd(),
         path_dirs=list(dict.fromkeys(str(absolute(path or ".")) for path in os.get_exec_path())))
     print("Paste this prompt into your preferred assistant with local file and command access.")

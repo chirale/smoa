@@ -8,10 +8,12 @@ from pathlib import Path
 import unittest
 from unittest.mock import patch
 
+import installer
 import setup_scaffold
 import setup_tools
 import setup_validation
 import diagnostics
+import smoa
 import test_discovery
 
 
@@ -91,6 +93,96 @@ class SetupToolsTest(unittest.TestCase):
         self.assertIn("weights_missing", result["issues"])
         self.assertFalse(self.target.exists())
         self.assertFalse(self.details.exists())
+
+    def install(self, *arguments):
+        self.addCleanup(os.umask, os.umask(0o077))
+        with patch("sys.argv", ["smoa.py", "install", *map(str, arguments)]), \
+                patch("builtins.input", side_effect=AssertionError("Unexpected prompt")), \
+                patch("discovery.discover", side_effect=AssertionError("Unexpected discovery")), \
+                patch("subprocess.Popen", side_effect=AssertionError("Unexpected process")), \
+                contextlib.redirect_stdout(io.StringIO()) as output:
+            self.assertEqual(smoa.main(), 0)
+        return output.getvalue()
+
+    def reinstall(self):
+        return self.install("--from-setup", self.target, "--confirm-reinstall")
+
+    def test_reinstall_requires_both_published_profile_and_separate_confirmation(self):
+        self.assertTrue(self.publish()["published"])
+        for args in (("--from-setup", self.target), ("--confirm-reinstall",)):
+            with self.subTest(args=args), contextlib.redirect_stderr(io.StringIO()) as errors, \
+                    self.assertRaises(SystemExit) as stopped:
+                self.install(*args)
+            self.assertEqual(stopped.exception.code, 2)
+            self.assertIn("--confirm-reinstall", errors.getvalue())
+            self.assertIn("--from-setup", errors.getvalue())
+        for path in installer.locations():
+            self.assertFalse(path.exists())
+
+    def test_reinstall_uses_active_build_and_preserves_archives_and_custom_profile(self):
+        dest, wrapper = installer.locations()
+        backup = dest.parent / "obsolete-backup"
+        backup.mkdir(parents=True)
+        dest.mkdir()
+        (dest / "smoa.py").write_bytes(b"old build")
+        wrapper.parent.mkdir(parents=True, exist_ok=True)
+        wrapper.write_bytes(b"old wrapper")
+        dest.rename(backup / dest.name)
+        wrapper.rename(backup / wrapper.name)
+        self.target = self.target.with_name("custom profile.v2.json")
+        self.details = self.target.with_suffix(".discovery.json")
+        self.fixture.providers["omlx"]["settings"]["apiKey"] = "{env:PRIVATE_UNAVAILABLE_VARIABLE}"
+        self.fixture.update_config()
+        self.assertTrue(self.publish(defer_auth=True)["published"])
+        before = self.target.read_bytes(), self.details.read_bytes()
+        with patch("installer.install_program", wraps=installer.install_program) as install:
+            self.assertIn("SMoA reinstalled", self.reinstall())
+        install.assert_called_once_with(dest, wrapper, fresh=True)
+        self.assertEqual(wrapper.read_bytes(), installer.launcher_body(dest))
+        self.assertEqual(wrapper.stat().st_mode & 0o777, 0o700)
+        self.assertEqual((dest / "smoa.py").read_bytes(), (installer.SOURCE / "smoa.py").read_bytes())
+        self.assertEqual((backup / dest.name / "smoa.py").read_bytes(), b"old build")
+        self.assertEqual((backup / wrapper.name).read_bytes(), b"old wrapper")
+        self.assertEqual((self.target.read_bytes(), self.details.read_bytes()), before)
+        self.assertFalse(installer.config_path().exists())
+
+    def test_reinstall_revalidates_current_evidence_before_installing(self):
+        self.assertTrue(self.publish()["published"])
+        selected = json.loads(self.report_bytes)["profiles"]["D_M5N"]["selected"]
+        Path(selected).unlink()
+        with self.assertRaises(ValueError):
+            self.reinstall()
+        for path in installer.locations():
+            self.assertFalse(path.exists())
+
+    def test_reinstall_preserves_conflicting_wrapper_and_program(self):
+        self.assertTrue(self.publish()["published"])
+        dest, wrapper = installer.locations()
+        wrapper.parent.mkdir(parents=True, exist_ok=True)
+        wrapper.write_bytes(b"other command")
+        with self.assertRaises(ValueError):
+            self.reinstall()
+        self.assertEqual(wrapper.read_bytes(), b"other command")
+        self.assertFalse(dest.exists())
+        wrapper.unlink()
+        dest.mkdir(parents=True)
+        (dest / "smoa.py").write_bytes(b"other build")
+        with self.assertRaises(ValueError):
+            self.reinstall()
+        self.assertEqual((dest / "smoa.py").read_bytes(), b"other build")
+        self.assertFalse(wrapper.exists())
+
+    def test_reinstall_rejects_symlinked_installation_parent(self):
+        self.assertTrue(self.publish()["published"])
+        dest, wrapper = installer.locations()
+        elsewhere = self.fixture.home / "unrelated"
+        elsewhere.mkdir()
+        wrapper.parent.parent.mkdir(parents=True, exist_ok=True)
+        wrapper.parent.symlink_to(elsewhere, target_is_directory=True)
+        with self.assertRaises(ValueError):
+            self.reinstall()
+        self.assertEqual(list(elsewhere.iterdir()), [])
+        self.assertFalse(dest.exists())
 
     def test_publish_rechecks_current_routes_after_prior_success(self):
         self.assertTrue(setup_validation.validate(self.fixture.cfg, self.fixture.report)["valid"])

@@ -12,8 +12,7 @@ import installer
 
 
 ROOT = Path(__file__).resolve().parent
-SHELL = shutil.which("sh") if os.name == "posix" else None
-POWERSHELL = shutil.which("pwsh") or shutil.which("powershell")
+SHELL = shutil.which("sh")
 PROMPT = ("Install Filegnos if missing, start its local service if needed and use its existing "
           "index to find AI applications and models for the SMoA setup prompt? [y/N]")
 FAKE_APP = """import json, os, sys
@@ -29,7 +28,7 @@ class LaunchContractTest(unittest.TestCase):
     def test_standalone_downloads_share_the_same_consent_and_cache(self):
         # Both raw GitHub shell downloads must work on their own, without a symlink.
         self.assertEqual((ROOT / "install_prompt.sh").read_bytes(), (ROOT / "install_prompt.zsh").read_bytes())
-        for extension in ("sh", "zsh", "ps1"):
+        for extension in ("sh", "zsh"):
             with self.subTest(extension=extension):
                 text = (ROOT / f"install_prompt.{extension}").read_text(encoding="utf-8")
                 self.assertEqual(text.count(PROMPT), 1)
@@ -39,7 +38,8 @@ class LaunchContractTest(unittest.TestCase):
                 self.assertNotIn("credentials", text)
 
 
-class LauncherFixture:
+@unittest.skipUnless(SHELL, "Requires a POSIX shell")
+class ShellLauncherTest(unittest.TestCase):
     def setUp(self):
         self.root = Path(self.enterContext(tempfile.TemporaryDirectory())).resolve()
         self.home = self.root / "test home"
@@ -52,9 +52,19 @@ class LauncherFixture:
         shutil.copyfile(ROOT / "filegnos_setup.py", self.directory / "filegnos_setup.py")
         self.log = self.home / "calls"
         self.cache = self.home / ".cache/smoa" / installer.LAUNCHER_CACHE
-        self.env = dict(os.environ, HOME=str(self.home), USERPROFILE=str(self.home), SMOA_TEST_LOG=str(self.log),
+        self.env = dict(os.environ, HOME=str(self.home), SMOA_TEST_LOG=str(self.log),
                         SMOA_TEST_PYTHON=sys.executable)
         self.env.pop("SMOA_TEST_FAIL", None)
+
+        self.bin = self.home / "active environment/bin"
+        self.bin.mkdir(parents=True)
+        self.env["PATH"] = str(self.bin) + os.pathsep + os.defpath
+        self.command = [SHELL]
+        self.script = self.directory / "install_prompt.sh"
+        self.copy_script()
+        self.executable("python3", 'exec "$SMOA_TEST_PYTHON" "$@"')
+        for name in ("git", "python", "uv", "curl"):
+            self.executable(name, "exit 91")
 
     def launch(self, *args, answer="yes\n", code=0):
         proc = subprocess.run([*self.command, str(self.script), *args], env=self.env, cwd=self.project,
@@ -92,26 +102,18 @@ class LauncherFixture:
                 self.assertFalse(self.cache.exists())
                 self.assertFalse((self.home / ".config/smoa").exists())
 
+    def test_unsupported_system_stops_before_prompt_or_download(self):
+        self.executable("uname", "echo Unknown")
+        self.source.unlink()
+        self.assertNotIn("Install Filegnos", self.launch(code=1))
+        self.assertFalse(self.log.exists())
+        self.assertFalse(self.cache.exists())
+
     def test_failure_is_propagated_without_handoff(self):
         self.env["SMOA_TEST_FAIL"] = "1"
         self.assertNotIn("BEGIN SMOA SETUP PROMPT", self.launch(code=7))
         self.assertEqual(len(self.log.read_text().splitlines()), 1)
         self.assertFalse((self.home / ".config/smoa").exists())
-
-
-@unittest.skipUnless(SHELL, "Requires a POSIX shell")
-class ShellLauncherTest(LauncherFixture, unittest.TestCase):
-    def setUp(self):
-        super().setUp()
-        self.bin = self.home / "active environment/bin"
-        self.bin.mkdir(parents=True)
-        self.env["PATH"] = str(self.bin) + os.pathsep + os.defpath
-        self.command = [SHELL]
-        self.script = self.directory / "install_prompt.sh"
-        self.copy_script()
-        self.executable("python3", 'exec "$SMOA_TEST_PYTHON" "$@"')
-        for name in ("git", "python", "uv", "curl"):
-            self.executable(name, "exit 91")
 
     def copy_script(self):
         text = (ROOT / self.script.name).read_text(encoding="utf-8")
@@ -149,7 +151,7 @@ class ShellLauncherTest(LauncherFixture, unittest.TestCase):
         self.assert_handoff(self.launch())
 
     def test_standalone_clones_once_and_preserves_earlier_versions(self):
-        old = self.cache.with_name("launcher-source-v10") / "user-file"
+        old = self.cache.with_name("launcher-source-v11") / "user-file"
         old.parent.mkdir(parents=True)
         old.write_text("unchanged")
         self.source.rename(self.home / "fixture")
@@ -182,23 +184,6 @@ if [ "$2" = find ]; then printf '%s\\n' "$SMOA_TEST_PYTHON"; fi
         self.assert_handoff(self.launch())
         self.assertEqual((self.home / "uv-calls").read_text().splitlines(),
                          ["python install 3.14", "python find --managed-python 3.14"])
-
-
-@unittest.skipUnless(POWERSHELL, "Requires PowerShell")
-class PowerShellLauncherTest(LauncherFixture, unittest.TestCase):
-    def setUp(self):
-        super().setUp()
-        self.command = [POWERSHELL, "-NoLogo", "-NoProfile", "-File"]
-        self.script = self.directory / "install_prompt.ps1"
-        text = (ROOT / self.script.name).read_text(encoding="utf-8")
-        # Leave native process invocation and quoting intact. Keep this test offline.
-        text = text.replace("[Console]::IsInputRedirected -or [Console]::IsOutputRedirected", "$false")
-        # PowerShell can return several applications for the same command.
-        text = text.replace("Get-Command $name -CommandType Application -ErrorAction SilentlyContinue",
-                            "@(@{ Source = $env:SMOA_TEST_PYTHON }, @{ Source = 'unused-python' })")
-        text = text.replace("if (-not $python) {", "if (-not $python) { throw 'Unexpected bootstrap'\n")
-        text = text.replace("& git clone", "throw 'Unexpected download'\n        & git clone")
-        self.script.write_text(text, encoding="utf-8")
 
 
 if __name__ == "__main__":

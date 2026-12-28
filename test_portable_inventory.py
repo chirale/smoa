@@ -14,7 +14,7 @@ from unittest.mock import patch
 
 
 ROOT = Path(__file__).resolve().parent
-PLATFORM = {"darwin": "macos", "win32": "windows"}.get(sys.platform, "linux")
+PLATFORM = {"darwin": "macos", "linux": "linux"}[sys.platform]
 # A single F32 scalar with a 32-byte-aligned GGUF data section.
 GGUF = (struct.pack("<4sIQQ", b"GGUF", 3, 1, 0)
         + struct.pack("<Q6sIQIQ", 6, b"weight", 1, 1, 0, 0) + bytes(6))
@@ -27,20 +27,15 @@ class PortableInventoryTests(unittest.TestCase):
         from filegnos import Index
         from filegnos.ipc import IndexServer
 
-        # Keep AF_UNIX addresses short on macOS and native Windows runners.
-        base = os.environ.get("RUNNER_TEMP") if os.name == "nt" else "/tmp"
-        self.home = Path(self.enterContext(tempfile.TemporaryDirectory(
-            prefix="sm", dir=base))).resolve()
+        # Keep AF_UNIX addresses short on macOS.
+        self.home = Path(self.enterContext(tempfile.TemporaryDirectory(prefix="sm", dir="/tmp"))).resolve()
         self.repo = self.home / "project with spaces"
         self.repo.mkdir()
-        self.enterContext(patch.dict(os.environ, {"HOME": str(self.home), "USERPROFILE": str(self.home)}))
+        self.enterContext(patch.dict(os.environ, {"HOME": str(self.home)}))
         self.assertEqual(Path.home(), self.home)
-        self.env = {key: os.environ[key] for key in ("SYSTEMROOT", "WINDIR", "COMSPEC", "PATHEXT")
-                    if key in os.environ}
-        self.env.update(HOME=str(self.home), USERPROFILE=str(self.home), PATH=str(self.home / "empty-bin"),
+        self.env = dict(HOME=str(self.home), PATH=str(self.home / "empty-bin"), TMPDIR=str(self.home),
                         PYTHONPATH=str(Path(filegnos.__file__).resolve().parents[1]),
-                        PYTHONNOUSERSITE="1", PYTHONUTF8="1", PYTHONDONTWRITEBYTECODE="1",
-                        TEMP=str(self.home), TMP=str(self.home), TMPDIR=str(self.home))
+                        PYTHONNOUSERSITE="1", PYTHONUTF8="1", PYTHONDONTWRITEBYTECODE="1")
         self.writer = self.enterContext(Index())
         reader = self.enterContext(Index(read_only=True))
         server = self.enterContext(IndexServer(reader))
@@ -75,9 +70,8 @@ class PortableInventoryTests(unittest.TestCase):
     def populate(self):
         tools = self.home / "custom runtime" / "portable programs"
         tools.mkdir(parents=True)
-        suffix = ".exe" if os.name == "nt" else ""
         for name in ("ds4-server", "ollama", "llama-cli", "opencode"):
-            candidate = tools / (name + suffix)
+            candidate = tools / name
             candidate.write_bytes(b'#!/bin/sh\n: > "$HOME/engine-was-started"\n')
             candidate.chmod(0o700)
         store = self.home / "custom archive"
@@ -118,8 +112,7 @@ class PortableInventoryTests(unittest.TestCase):
         self.populate()
         before = self.checkpoints()
         self.cli("filegnos-check")  # Require the supplied client and live endpoint before preparation.
-        launcher = ROOT / {"macos": "install_prompt.zsh", "linux": "install_prompt.sh",
-                           "windows": "install_prompt.ps1"}[PLATFORM]
+        launcher = ROOT / {"macos": "install_prompt.zsh", "linux": "install_prompt.sh"}[PLATFORM]
         text = self.cli("prepare-setup", "--repo", str(self.repo), "--launcher", str(launcher))
         summary, prompt = text.split("--- BEGIN SMOA SETUP PROMPT ---", 1)
         self.assertIn("service reused", summary)
@@ -153,7 +146,7 @@ class PortableInventoryTests(unittest.TestCase):
         self.assertEqual(report["platform"], PLATFORM)
         self.assertIsNone(report["backend"])
         for engine, name in (("dwarfstar", "ds4-server"), ("opencode", "opencode")):
-            self.assertEqual(Path(report["binaries"][engine]).stem.lower(), name)
+            self.assertEqual(Path(report["binaries"][engine]).name, name)
         self.assertCountEqual([Path(row["path"]) for row in report["models"]], [self.gguf, self.tensors])
         self.assertIn({"path": str(default), "reason": "not_indexed"}, report["filegnos"]["coverage_gaps"])
         summary = json.loads(self.cli(*args, "--summary"))
@@ -170,7 +163,7 @@ class PortableInventoryTests(unittest.TestCase):
         self.populate()
         extra = self.home / "second runtime"
         extra.mkdir()
-        server = extra / ("ds4-server.exe" if os.name == "nt" else "ds4-server")
+        server = extra / "ds4-server"
         server.write_bytes(b"#!/bin/sh\nexit 1\n")
         server.chmod(0o700)
         self.writer.scan(extra)
@@ -225,7 +218,7 @@ class PortableInventoryTests(unittest.TestCase):
         for i in range(35):
             folder = root / str(i)
             folder.mkdir(parents=True)
-            program = folder / ("ollama.exe" if os.name == "nt" else "ollama")
+            program = folder / "ollama"
             program.write_bytes(b"#!/bin/sh\nexit 1\n")
             program.chmod(0o700)
             (folder / "test.gguf").write_bytes(GGUF)
@@ -237,7 +230,6 @@ class PortableInventoryTests(unittest.TestCase):
             self.assertEqual(summary["omitted"][key], 15)
         self.assertNotIn("indexed_roots", summary["filegnos"])
 
-    @unittest.skipUnless(os.name == "posix", "Windows symlinks may require developer mode")
     def test_snapshot_links_cannot_escape_their_model_cache(self):
         root = self.home / "archive"
         repo = root / "models--team--example"

@@ -83,7 +83,9 @@ Paste the prompt into an assistant with filesystem and terminal tools. The
 assistant checks preparation and uses the existing index. If the inventory
 is empty or incomplete, choose which directories to index. See the
 [Filegnos guide](FILEGNOS.md) for missing clients, service failures and
-coverage gaps. Linux, Windows and Intel Macs finish with a portable inventory.
+coverage gaps. On Linux and on Macs running an x86 interpreter, setup ends
+with an inventory. If Filegnos is incompatible, follow the
+[terminal recovery steps](FILEGNOS.md#recover-an-incompatible-installation).
 
 ### Configure or repair an Apple Silicon profile
 
@@ -149,8 +151,10 @@ names before replacing them; it can repair malformed or incomplete files as well
 as update a completed configuration. Without a replacement flag, occupied targets
 are refused. The legacy `--replace-scaffold` flag remains limited to a verified
 awaiting-agent scaffold pair. Failed publication must be resolved rather than
-bypassed with an overwriting copy. After successful publication, the assistant
-returns only the exact command `serve --config CONFIG`, with absolute interpreter,
+bypassed with an overwriting copy. If the assistant archived the old CLI and
+its program together, it asks separately before reinstalling the current
+build after publication. The final reply contains only the exact command
+`serve --config CONFIG`, with absolute interpreter,
 source and configuration paths. It never starts inference itself or ends with an
 authentication questionnaire.
 

@@ -240,7 +240,7 @@ class CredentialSetupTest(unittest.TestCase):
         self.read.assert_not_called()
 
     def test_other_platform_is_rejected(self):
-        with patch("credential_setup.sys.platform", "win32"), self.assertRaisesRegex(ValueError, "native macOS"):
+        with patch("credential_setup.sys.platform", "linux"), self.assertRaisesRegex(ValueError, "native macOS"):
             credential_setup.main(self.args)
         self.read.assert_not_called()
 
@@ -464,8 +464,7 @@ class CredentialSetupTest(unittest.TestCase):
         self.assertNotIn("private-value", str(error.exception))
 
     def test_public_choices_allow_symlinked_parent_directory(self):
-        # Emulate /var -> /private/var without requiring symlink privileges on
-        # Windows-hosted test runtimes, some of which copy instead of linking.
+        # Emulate the macOS /var -> /private/var directory link.
         folder = self.root / "config-folder"
         folder.mkdir()
         config = folder / "mac.json"

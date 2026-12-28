@@ -75,6 +75,12 @@ class CLITest(unittest.TestCase):
         }))
         return report
 
+    def test_unsupported_platform_stops_before_preparation(self):
+        with patch("sys.platform", "unsupported"), patch("sys.argv", ["smoa.py", "prepare-setup"]), \
+                patch("filegnos_setup.prepare") as prepare, self.assertRaisesRegex(SystemExit, "Linux and macOS"):
+            smoa.main()
+        prepare.assert_not_called()
+
     def test_platform_guard_precedes_launches_and_output(self):
         self.host.side_effect = RuntimeError("Metal host required")
         for mode in ("run", "probe", "benchmark"):

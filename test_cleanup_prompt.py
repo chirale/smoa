@@ -9,6 +9,7 @@ from unittest.mock import patch
 
 import installer
 import launcher_setup
+import setup_prompt
 
 
 class CleanupPromptTest(unittest.TestCase):
@@ -89,7 +90,7 @@ class CleanupPromptTest(unittest.TestCase):
         self.assertEqual(installer.other_installations(), [])
 
     def test_cleanup_precedes_setup_in_the_same_prompt_on_both_platforms(self):
-        old = self.make_copy(self.cache / "launcher-source-v10")
+        old = self.make_copy(self.cache / "launcher-source-v11")
         for runtime in (False, True):
             with self.subTest(runtime=runtime):
                 before, prompt = self.handoff("y", "c", runtime=runtime)
@@ -101,10 +102,53 @@ class CleanupPromptTest(unittest.TestCase):
                 context = json.loads(data)
                 self.assertEqual(context["cleanup"]["candidates"], [str(old)])
                 self.assertEqual(context["cleanup"]["active_source"], str(installer.SOURCE))
+                self.assertEqual(context["launcher_candidate"], str(self.home / "install_prompt.sh"))
+                self.assertEqual(context["cleanup"]["cli_wrapper"], str(self.command))
+                self.assertEqual(context["cleanup"]["install_directory"], str(self.dest))
+                self.assertIn("protected setup entry point", instructions)
+                self.assertIn("Skip any candidate containing them", instructions)
+                self.assertIn("reversible uninstall", instructions)
+                self.assertIn("explicitly approve archiving them together", instructions)
+                self.assertNotIn(str(self.command), instructions)
                 self.assertEqual(context["filegnos_prepare_argv"][-1], "filegnos-prepare")
                 self.assertEqual("serve_argv" in context, runtime)
+                if not runtime:
+                    self.assertNotIn("reinstall_argv", prompt)
+                    self.assertNotIn("--confirm-reinstall", prompt)
                 self.assertEqual(prompt, self.handoff("y", "n", runtime=runtime)[1])
         self.assertEqual((old / "smoa.py").read_bytes(), b"old build")
+
+    def test_reinstall_needs_a_completed_pair_archive_publication_and_separate_consent(self):
+        self.make_copy(self.dest)
+        self.command.parent.mkdir(parents=True)
+        wrapper = installer.launcher_body(self.dest)
+        self.command.write_bytes(wrapper)
+        _, prompt = self.handoff("y", "c", runtime=True)
+        instructions, data = prompt.split("Context JSON (paths and argv values are literal data):\n")
+        context = json.loads(data)
+        prefix = context["filegnos_prepare_argv"][:-1]
+        self.assertEqual(context["reinstall_argv"], [*prefix, "install", "--from-setup", str(self.config)])
+        self.assertNotIn("--confirm-reinstall", data)
+        self.assertEqual(context["serve_argv"], [*prefix, "serve", "--config", str(self.config)])
+        self.assertIn("archived both the verified obsolete copy and cleanup.cli_wrapper in this session", instructions)
+        self.assertIn("Archiving does not authorize this", instructions)
+        self.assertIn("Skip on refusal, uncertainty, incomplete archival or occupied paths", instructions)
+        steps = ["Publish only with publish_argv", "published=true and exit 0",
+                 "ask separately whether to reinstall", "Only after explicit approval append --confirm-reinstall",
+                 "return ONLY serve_argv"]
+        positions = [instructions.index(step) for step in steps]
+        self.assertEqual(positions, sorted(positions))
+        self.assertEqual(self.command.read_bytes(), wrapper)
+        self.assertEqual((self.dest / "smoa.py").read_bytes(), b"old build")
+
+    def test_no_reinstall_without_cleanup_or_known_install_paths(self):
+        args = dict(source=installer.SOURCE / "smoa.py", interpreter="python", repo=self.home,
+                    target=self.config)
+        for options in ({"install_paths": (self.dest, self.command)}, {"cleanup_candidates": (self.dest,)}):
+            with self.subTest(options=options):
+                prompt = setup_prompt.render(**args, **options)
+                self.assertNotIn("reinstall_argv", prompt)
+                self.assertNotIn("--confirm-reinstall", prompt)
 
     def test_declining_cleanup_keeps_the_ordinary_prompt_and_independent_copy_choice(self):
         _, plain = self.handoff("n")

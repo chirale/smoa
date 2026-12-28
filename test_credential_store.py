@@ -45,7 +45,7 @@ class CredentialStoreTest(unittest.TestCase):
             store.read("OMLX_API_KEY")
 
     def test_other_platforms_do_not_load_native_or_save_plaintext(self):
-        with patch.object(store.sys, "platform", "win32"):
+        with patch.object(store.sys, "platform", "linux"):
             self.assertIsNone(store.read("OMLX_API_KEY"))
             with self.assertRaisesRegex(ValueError, "native macOS Keychain"):
                 store.write("OMLX_API_KEY", "synthetic-key")

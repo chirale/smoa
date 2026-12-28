@@ -12,16 +12,17 @@ import sys
 import tempfile
 
 import discovery
+import setup_tools
 
 VERSION = "0.4"
-LAUNCHER_CACHE = "launcher-source-v11"
+LAUNCHER_CACHE = "launcher-source-v12"
 SOURCE = Path(__file__).resolve().parent
 FILES = (
     "credential_store.py", "credential_setup.py", "credential_probe.py", "runtime_auth.py", "service_runtime.py",
     "smoa.py", "installer.py", "method.py", "demo.py", "opencode_client.py", "diagnostics.py", "setup_prompt.py", "setup_scaffold.py",
     "setup_validation.py", "setup_tools.py", "launcher_setup.py", "system_card.py", "system_card_html.py", "discovery_summary.py", "omlx_installation.py", "tools/SETUP.md",
     "engine_inventory.py", "ai_inventory.py",
-    "runtime_profiles.py", "discovery.py", "local_providers.py", "model_inventory.py", "filegnos_inventory.py", "filegnos_setup.py", "executable_inventory.py",
+    "runtime_profiles.py", "discovery.py", "local_providers.py", "model_inventory.py", "filegnos_inventory.py", "filegnos_setup.py", "filegnos_recovery.py", "executable_inventory.py",
     "history_hints.py", "path_inventory.py", "supervision.py", "thermal.py", "metal.py", "calibration.py", "calibration_exchange.py", "role_selection.py",
     "model_catalog.py", "models.toml", "mac.example.json", "README.md", "LICENSE",
     "docs/MODELS.md", "docs/ROLE_GUIDE.md", "docs/ARCHITECTURE.md", "docs/CALIBRATION.md", "docs/DIAGNOSTICS.md", "docs/metal-m4-joule-per-token.csv",
@@ -51,6 +52,10 @@ def config_path():
 def add_command(modes):
     p = modes.add_parser("install",help="Install SMoA for this user and generate the configuration")
     discovery.add_sources(p)
+    p.add_argument("--from-setup", type=Path, metavar="CONFIG",
+                   help="Revalidate a published profile and install only the program and CLI in vacant paths")
+    p.add_argument("--confirm-reinstall", action="store_true",
+                   help="Authorize installation after backup, separately from approval to archive the old CLI")
 
 
 def ask_repo():
@@ -147,27 +152,54 @@ def check_existing(dest, launcher):
         raise InstallConflict(f"{dest} already contains another installation. No changes made.")
 
 
-def install_program(dest, launcher):
+def _require_vacant(dest, launcher):
+    """A fresh install must never adopt an old tree or redirect writes through a link."""
+    for path in (dest, launcher):
+        for parent in reversed(path.parents):
+            if parent.is_symlink():
+                raise ValueError(f"Cannot reinstall through a symbolic link: {parent}")
+        if os.path.lexists(path):
+            raise ValueError(f"Reinstallation requires an unused path: {path}")
+
+
+def install_program(dest, launcher, *, fresh=False):
+    if fresh:
+        _require_vacant(dest, launcher)
     dest.parent.mkdir(parents=True,mode=0o700,exist_ok=True)
     launcher.parent.mkdir(parents=True,mode=0o700,exist_ok=True)
-    if not dest.exists():
+    if fresh or not dest.exists():
         with tempfile.TemporaryDirectory(dir=dest.parent) as tmp:
             tree = Path(tmp)/"smoa"
             for directory in DIRECTORIES:
+                if fresh and (SOURCE/directory).is_symlink():
+                    raise ValueError("Cannot reinstall from a linked source directory.")
                 (tree/directory).mkdir(mode=0o700)
             for name in FILES:
+                if fresh and not stat.S_ISREG((SOURCE/name).lstat().st_mode):
+                    raise ValueError("Reinstallation requires regular source files.")
                 shutil.copyfile(SOURCE/name,tree/name)
+            if fresh:
+                _require_vacant(dest, launcher)
             tree.rename(dest)
-    if not launcher.exists():
-        with launcher.open("xb") as fp:
-            fp.write(launcher_body(dest))
-        launcher.chmod(0o700)
+    if fresh or not launcher.exists():
+        # Publish a complete executable without changing permissions on an existing path.
+        with tempfile.TemporaryDirectory(dir=launcher.parent) as tmp:
+            wrapper = Path(tmp)/"smoa"
+            fd = os.open(wrapper, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o700)
+            with os.fdopen(fd, "wb") as fp:
+                fp.write(launcher_body(dest))
+            os.link(wrapper, launcher)
 
 
 def main(args):
     if sys.version_info<(3,11):
         raise ValueError("Python 3.11 or later is required")
     dest, launcher = locations()
+    if args.from_setup is not None:
+        setup_tools.require_published_profile(args.from_setup)
+        install_program(dest, launcher, fresh=True)
+        print(f"SMoA reinstalled at {dest}. Command: {launcher}. Published profile preserved.")
+        return 0
     target = config_path()
     details = target.with_name("mac.discovery.json")
     if getattr(args, "assistant_setup", False):

@@ -6,7 +6,7 @@ inventory local and share only the findings needed for the user's choices.
 
 ## Start with the existing Filegnos index
 
-The Linux, macOS and Windows launchers ask permission before preparing
+The Linux and macOS launchers ask permission before preparing
 Filegnos. They display up to 20 applications and 20 models in the terminal.
 If another SMoA build or launcher cache is detected, **y** includes cleanup
 before setup and **n** or **Enter** skips cleanup. SMoA then displays one
@@ -16,10 +16,14 @@ clipboard unchanged. The same choices apply to `setup-prompt` and the
 setup prompt offered after an `install` conflict. A plain `setup-prompt`
 also works before Filegnos is installed.
 
-If the prompt includes cleanup, verify the listed copies and get approval
-before archiving obsolete ones. Preserve the active source and all Filegnos
-data. Continue with setup in the same conversation even if the user declines
-archiving.
+If cleanup is included, keep the setup entry point (`launcher_candidate`)
+and active source in place. The installed command (`cleanup.cli_wrapper`)
+is a separate script. Verify its target without executing it. Moving a
+verified obsolete program and its wrapper together to a private backup
+uninstalls that CLI. Get explicit approval for both paths first. Preserve
+the pair if either is uncertain. Continue in the same conversation even
+when the user declines. Filegnos recovery is a separate terminal operation.
+Never move its files as part of SMoA cleanup.
 
 Run `filegnos_prepare_argv` once as directed by the prompt. Its JSON result
 gives the absolute `python` to use as the first argument of every subsequent
@@ -50,7 +54,7 @@ files across the database and requires separate permission. Repeat the
 inventory after an update. See the [Filegnos guide](../docs/FILEGNOS.md)
 for details on scope and metadata.
 
-For `smoa-index-setup-v1` (Linux, Windows and Macs running an x86 interpreter),
+For `smoa-index-setup-v1` (Linux and Macs running an x86 interpreter),
 finish with a summary of applications, models, locations and
 coverage. A candidate may be a client, a GUI, an incomplete download or a
 store entry. Do not execute it, request secrets, create a Metal profile or
@@ -70,6 +74,7 @@ to combine Filegnos results with local commands, settings and routes.
 | `discover --config TEMPLATE --no-home-search --no-history --repo PROJECT --out CANDIDATE --json --summary` | Produce a complete candidate/report on disk and compact JSON diagnostics on stdout. |
 | `validate-setup CANDIDATE --report REPORT --json --defer-auth` | Recheck files, executables, weights, routes and credential-reference structure; defer credential availability to the Python runtime. |
 | `publish-setup CANDIDATE --report REPORT --out CONFIG --replace-existing --defer-auth` | Revalidate with deferred authentication, preserve numbered backups and publish the configuration/report pair. |
+| `install --from-setup CONFIG --confirm-reinstall` | After separate approval, recheck the published pair and install the active build and command in vacant paths. No discovery, history, profile changes or service startup. |
 | `serve [ENGINE_OR_PROFILE] --config CONFIG` | Read the saved configuration, resolve only necessary choices and run the selected server in the foreground. The user runs this after publication. |
 | `launcher-check CONFIG` | Validate a saved pair and display hardware, models, engines and candidate I/P/M roles. Starts no inference. |
 | `credentials --config CONFIG --repo PROJECT` | Optional terminal-only selection of documented defaults or hidden personal-key input into native macOS Keychain. Never run this interactive command through chat tools. |
@@ -238,7 +243,18 @@ Search limits are inventory boundaries, not proof that an engine is absent.
 Use the known installation/model paths to narrow a subsequent scan. Keep the
 assistant's own model service running during setup. Resolve missing facts in
 that same assistant and write the validated configuration there. Do not end with
-a setup questionnaire. After successful publication, return only the exact
+a setup questionnaire.
+
+Only if you archived both the verified old program and its CLI wrapper in
+this session and publication succeeded, ask the user separately about a
+fresh installation. After explicit approval, append `--confirm-reinstall`
+to `reinstall_argv` and use the prepared interpreter. The installer checks
+the selected profile and its sibling report even for a custom target.
+Declining, a conflict or a failed reinstall leaves the profile and old
+backup intact. Report any failure before the final command. Never run the
+old program or overwrite a conflicting path.
+
+After publication and any optional reinstall, return only the exact
 `serve_argv` command with safe POSIX quoting. `serve` reads the saved `mac.json`,
 asks only necessary service/authentication questions, prints the server PID and
 waits in the current terminal; Ctrl+C stops its owned process group. An already

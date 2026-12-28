@@ -135,12 +135,12 @@ class Filegnos:
 
     @staticmethod
     def current_file(path, node):
-        """Compare native paths and file identities, including Windows case normalization."""
+        """Check that the indexed path still identifies the same regular file."""
         try:
             if node["kind"] != "file" or Path(node["path"]) != path:
                 return False
             info = path.lstat()
-            return (stat.S_ISREG(info.st_mode) and not getattr(info, "st_file_attributes", 0) & 0x400
+            return (stat.S_ISREG(info.st_mode)
                     and (str(info.st_dev), str(info.st_ino), info.st_size, info.st_mtime_ns, info.st_ctime_ns)
                     == (node["dev"], node["ino"], node["size"], node["mtime_ns"], node["ctime_ns"]))
         except (OSError, KeyError, TypeError, ValueError):

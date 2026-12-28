@@ -13,7 +13,7 @@ class BackendUnverified(RuntimeError):
 def require_host():
     if platform.system() != "Darwin" or platform.machine().lower() not in {"arm64", "aarch64"}:
         raise RuntimeError("Real inference currently requires macOS on Apple Silicon with Metal. "
-                           "Discovery and the simulated demo remain available on other platforms.")
+                           "Discovery and the simulated demo are available on Linux and macOS.")
 
 
 def validate_profile(profile):

@@ -10,7 +10,6 @@ from unittest.mock import patch
 import path_inventory
 
 
-@unittest.skipIf(os.name == "nt", "POSIX PATH permissions and symlinks required")
 class PathInventoryTest(unittest.TestCase):
     def setUp(self):
         tree = tempfile.TemporaryDirectory()

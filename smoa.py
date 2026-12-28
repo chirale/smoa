@@ -752,6 +752,8 @@ def main():
 
 
 def _main():
+    if sys.platform not in {"linux", "darwin"}:
+        raise SystemExit("SMoA supports Linux and macOS only.")
     parser = argparse.ArgumentParser(description=__doc__)
     modes = parser.add_subparsers(dest="mode",required=True)
     modes.add_parser("filegnos-check", help="Check the required local Filegnos service before setup")
@@ -792,9 +794,14 @@ def _main():
         if mode=="benchmark":
             p.add_argument("--yes",action="store_true",help="Authorize calibration without a prompt")
     args = parser.parse_args()
+    if args.mode == "install":
+        if (args.from_setup is not None) != args.confirm_reinstall:
+            parser.error("--from-setup CONFIG and --confirm-reinstall must be used together")
+        if args.from_setup is not None and (args.assistant_setup or args.history or args.with_history):
+            parser.error("--from-setup cannot start another setup or read history")
     os.umask(0o077)
     if args.mode == "filegnos-prepare":
-        print(json.dumps(filegnos_setup.prepare()))
+        print(json.dumps(filegnos_setup.prepare(interactive=True)))
         return 0
     if args.mode == "prepare-setup":
         return launcher_setup.prepare(args)

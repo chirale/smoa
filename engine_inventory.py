@@ -25,15 +25,13 @@ _PROGRAMS = {
     "mlx_lm.server": ("mlx_lm", "server"),
 }
 _SELECTABLE = {"ds4-server", "omlx", "omlx-cli", "unsloth", "opencode"}
-_WINDOWS = os.name == "nt"
-_WINDOWS_SUFFIXES = {".exe", ".com", ".bat", ".cmd"}
 
 
 def _candidates(index):
     yield from index.search(category="inference_engine_candidate")
     # Filegnos v1 doesn't classify these names as engines. Filter by its
     # indexed categories to avoid retrieving whole .unsloth/.opencode trees.
-    # Enrichment retains scripts as candidates and promotes ELF/PE to program.
+    # Enrichment can promote binary executables to the program category.
     for query in ("ds4", "omlx-cli", "opencode", "unsloth", "mlx_lm.server"):
         for category in ("program_candidate", "program"):
             yield from index.search(query, category=category)
@@ -45,8 +43,7 @@ def _unlinked(path):
     try:
         for component in (*reversed(path.parents), path):
             info = component.lstat()
-            if (stat.S_ISLNK(info.st_mode)
-                    or getattr(info, "st_file_attributes", 0) & stat.FILE_ATTRIBUTE_REPARSE_POINT):
+            if stat.S_ISLNK(info.st_mode):
                 return False
     except OSError:
         return False
@@ -69,8 +66,7 @@ def scan(index, *, roots=None) -> list[dict]:
             continue
         if roots is not None and not any(path.is_relative_to(root) for root in roots):
             continue
-        suffix = path.suffix.lower() if path.suffix.lower() in _WINDOWS_SUFFIXES else ""
-        name = path.stem.lower() if suffix else path.name.lower()
+        name = path.name.lower()
         if name not in _PROGRAMS or any(ord(char) < 32 or ord(char) == 127 for char in str(path)):
             continue
         if not _unlinked(path) or not index.current_file(path, node):
@@ -80,13 +76,10 @@ def scan(index, *, roots=None) -> list[dict]:
                 and path.parent.parent.name.lower() == "contents"
                 and path.parent.parent.parent.suffix.lower() == ".app"):
             role = "gui"
-        # Windows access(X_OK) alone accepts ordinary files. Batch wrappers
-        # need a shell and cannot serve as direct SMoA launch commands.
-        executable = os.access(path, os.X_OK) and (bool(suffix) if _WINDOWS else not suffix)
+        executable = os.access(path, os.X_OK)
         found[path] = {
             "engine": engine, "path": str(path), "role": role, "source": "filegnos",
             "executable": executable,
-            "selectable": executable and name in _SELECTABLE and role != "gui"
-                          and suffix not in {".bat", ".cmd"},
+            "selectable": executable and name in _SELECTABLE and role != "gui",
         }
     return [found[path] for path in sorted(found)]

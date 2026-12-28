@@ -2,7 +2,6 @@
 import contextlib
 import io
 import json
-import os
 from pathlib import Path
 import tempfile
 import subprocess
@@ -174,8 +173,7 @@ class CalibrationTest(unittest.TestCase):
             def edit(cfg, repo, *args):
                 (repo / "filter_values.py").write_text(content, encoding="utf-8")
             def job(argv, repo, timeout, log):
-                result = subprocess.run(argv, cwd=repo, timeout=timeout, capture_output=True,
-                                        creationflags=subprocess.CREATE_NO_WINDOW if os.name == "nt" else 0)
+                result = subprocess.run(argv, cwd=repo, timeout=timeout, capture_output=True)
                 return result.returncode, result.stdout.decode()
             stub.git.side_effect = git
             stub.agent_result.side_effect = edit

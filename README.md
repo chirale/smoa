@@ -14,7 +14,7 @@ See the [model and environment guide](docs/MODELS.md) for example assignments an
 
 ![First setup: find installed models, complete their configuration, choose whether to benchmark, and confirm or change the suggested roles.](docs/first-run.svg)
 
-On Linux, macOS and Windows, setup lists AI applications and model files from your existing [Filegnos index](#required-filegnos-service) without running them. On an Apple Silicon Mac, you can then configure the supported engines and authorize a short benchmark. SMoA suggests which model could investigate, plan, make changes or review them; **you confirm or change every assignment**. Models outside the example catalog are welcome when a supported engine can run them. With an existing complete setup, calibration can be postponed or skipped.
+SMoA supports Linux and macOS. On both systems, setup lists AI applications and model files from your existing [Filegnos index](#required-filegnos-service) without running them. On an Apple Silicon Mac, you can then configure the supported engines and authorize a short benchmark. SMoA suggests which model could investigate, plan, make changes or review them. **You confirm or change every assignment.** Models outside the example catalog are welcome when a supported engine can run them. With an existing complete setup, calibration can be postponed or skipped.
 
 ### After setup: one request, a change you can inspect
 
@@ -40,12 +40,11 @@ From a current SMoA checkout, run the launcher for your system in an interactive
 | --- | --- | --- |
 | Linux | [`sh ./install_prompt.sh`](install_prompt.sh) | Local inventory and a prompt to fill any gaps |
 | macOS | [`zsh ./install_prompt.zsh`](install_prompt.zsh) | Local inventory, plus profile setup on Apple Silicon |
-| Windows PowerShell | [`.\install_prompt.ps1`](install_prompt.ps1) | Local inventory and a prompt to fill any gaps |
 
 **Answer yes to the first question** to prepare SMoA and [Filegnos](https://github.com/chirale/filegnos), start the local index service if needed and search its existing index. Press **Enter** or answer **no** to exit before any downloads or changes. The launcher asks for no credentials.
 
-1. The launcher uses Python 3.11+ from your environment when available. Installing a missing client also requires Python’s `venv` and `ensurepip` modules. If the interpreter lacks the required support, the launcher uses [uv](https://docs.astral.sh/uv/getting-started/installation/) to install Python 3.14, installing uv if necessary. A standalone launcher uses Git to fetch SMoA into `~/.cache/smoa/launcher-source-v11/` once. A launcher beside `smoa.py` always uses that checkout.
-2. SMoA reuses an existing Filegnos client and service where possible. If the client is missing, it installs Filegnos in a per-user virtual environment. It checks the service and lists up to 20 applications and 20 models in the terminal. **Setup does not scan new directories or request background enrichment.** If Filegnos reports zero indexed directories, [choose directories to index](#add-or-refresh-approved-directories).
+1. The launcher uses Python 3.11+ from your environment when available. Installing a missing client also requires Python’s `venv` and `ensurepip` modules. If the interpreter lacks the required support, the launcher uses [uv](https://docs.astral.sh/uv/getting-started/installation/) to install Python 3.14, installing uv if necessary. A standalone launcher uses Git to fetch SMoA into `~/.cache/smoa/launcher-source-v12/` once. A launcher beside `smoa.py` always uses that checkout.
+2. SMoA reuses a compatible Filegnos client and service. If the client is missing, it installs Filegnos in a per-user virtual environment. If the index or service version is uncertain or incompatible, the terminal offers [a separate backup and clean reinstall](docs/FILEGNOS.md#recover-an-incompatible-installation) before setup continues. It checks the service and lists up to 20 applications and 20 models. **Setup does not scan new directories or request background enrichment.** If Filegnos reports zero indexed directories, [choose directories to index](#add-or-refresh-approved-directories).
 3. If SMoA finds another launcher cache or program build under `~/.cache/smoa/` or `~/.local/share/smoa/`, it asks whether to include cleanup **[y/N]**. This includes different builds labeled `0.4`. Press **y** to put cleanup first in the setup prompt, or **n** or **Enter** for setup alone. The launcher leaves all copies in place.
 4. SMoA displays **one prompt** and asks whether to copy it. Press **c** to copy the displayed prompt, or **n** or **Enter** to leave the clipboard unchanged. The inventory stays in the terminal. If clipboard access fails, copy the text between the prompt markers.
 
@@ -53,11 +52,13 @@ Review the local paths and commands, then paste the prompt into a trusted assist
 
 > Please run the attached SMoA steps on this computer and ask for confirmation where indicated.
 
-If you included cleanup, the assistant checks the listed copies and asks for approval before archiving obsolete ones. It preserves profiles, credentials, models and Filegnos. Setup continues in the same conversation even if you decline archiving. You only need to paste the prompt once.
+If you included cleanup, the assistant checks the listed copies and asks for approval before archiving obsolete ones. It preserves the setup launcher, active source, profiles, credentials, models and Filegnos. Setup continues in the same conversation even if you decline archiving. You only need to paste the prompt once.
 
-The assistant checks Filegnos again and uses the Python interpreter returned by `filegnos-prepare`. It reuses indexed results and asks before indexing additional application or model directories. On Linux, Windows and Intel Macs it reports candidates, locations and coverage gaps, then stops without writing a Metal profile. **Managed inference requires macOS on Apple Silicon with Metal.** Inference engines, models and OpenCode remain separate installations.
+**The installed command is separate from the setup launcher.** If `~/.local/bin/smoa` runs an obsolete copy, you can approve moving both into a private backup. This uninstalls the old CLI and keeps the original files together for recovery. Archiving only a launcher cache leaves an unrelated CLI in place. On Apple Silicon, after publishing the validated profile, the assistant asks separately before reinstalling the CLI from the current source. If you decline, the absolute Python command still works. Inventory-only setups never reinstall the CLI.
 
-Each launcher also works as a standalone download. If you saved an older standalone script, download it again to use the v11 cache. The launcher leaves earlier caches in place. For example, on macOS you can save the script and run it from your project directory.
+The assistant checks Filegnos again and uses the Python interpreter returned by `filegnos-prepare`. It reuses indexed results and asks before indexing additional application or model directories. On Linux and on Macs running an x86 interpreter, it reports candidates, locations and coverage gaps, then stops without writing a Metal profile. **Managed inference requires macOS on Apple Silicon with Metal.** Inference engines, models and OpenCode remain separate installations.
+
+Each launcher also works as a standalone download. If you saved an older standalone script, download it again to use the v12 cache. The launcher leaves earlier caches in place. For example, on macOS you can save the script and run it from your project directory.
 
 ```zsh
 curl -fL https://raw.githubusercontent.com/chirale/smoa/master/install_prompt.zsh -o "$HOME/install_prompt.zsh"
@@ -66,9 +67,9 @@ zsh "$HOME/install_prompt.zsh"
 
 ### Required Filegnos service
 
-The [Filegnos v1 client](https://github.com/chirale/filegnos/blob/master/docs/api.md) uses the local socket at `~/.filegnos/run/index.sock`. Windows needs Unix domain socket support and appropriate access to the socket directory. Inventory, profile discovery and real model runs require Filegnos. Help, `setup-prompt` and the self-contained demo work without it.
+The [Filegnos v1 client](https://github.com/chirale/filegnos/blob/master/docs/api.md) uses the local socket at `~/.filegnos/run/index.sock`. Inventory, profile discovery and real model runs require Filegnos. Help, `setup-prompt` and the self-contained demo work without it.
 
-To prepare Filegnos separately, run these commands from the checkout. Use `python` on Windows if that is your Python 3.11+ command.
+To prepare Filegnos separately, run these commands from the checkout with Python 3.11 or later.
 
 ```sh
 python3 -B smoa.py filegnos-prepare
@@ -77,7 +78,7 @@ python3 -B smoa.py inventory
 python3 -B smoa.py inventory --json --summary
 ```
 
-- **`filegnos-prepare`** returns JSON with `python`, `installed`, `service` and `indexed_roots`. It can install the client under `~/.local/share/smoa/filegnos-venv/` and start `filegnos serve --enrich-batch 0` in the background. It preserves any existing service and its settings. An unusable existing socket requires attention before retrying. SMoA never replaces it.
+- **`filegnos-prepare`** returns JSON with `python`, `installed`, `service` and `indexed_roots`. It can install the client under `~/.local/share/smoa/filegnos-venv/` and start `filegnos serve --enrich-batch 0` in the background. A compatible service keeps its settings. If preparation offers [recovery](docs/FILEGNOS.md#recover-an-incompatible-installation), press **Enter** to cancel. Typing **REINSTALL** authorizes a private backup and a fresh installation with an empty index. SMoA refuses to archive a live endpoint.
 - **`filegnos-check`** tests the client connection and API version. A successful check alone says nothing about index coverage. If a read-only command cannot reach Filegnos, SMoA offers a recovery prompt. Noninteractive callers receive it on stderr with exit status 1.
 - **`inventory`** searches across the existing index, including locations outside PATH and conventional model directories. It needs no OpenCode configuration, profile, credentials or shell history. It checks file identities without executing candidates, starting inference or loading tensors. Use `--json` for all results or add `--summary` for up to 20 applications and 20 models, totals and omission counts.
 
@@ -89,22 +90,12 @@ Check `filegnos.checkpoint_count` and `filegnos.coverage_gaps` in `inventory --j
 
 **Choose each directory explicitly.** Use the exact `python` path returned by `filegnos-prepare` for Filegnos commands. These examples assume the default Filegnos database. If you already serve another database, pass its `--db PATH` before `scan`. Replace the sample directory with the specific application or model directory you want indexed. Repeat only for other approved directories.
 
-On Linux or macOS, set `filegnos_python` to the returned path.
+Set `filegnos_python` to the returned path.
 
 ```sh
 filegnos_python='/absolute/path/from/the/python/field'
 "$filegnos_python" -B -m filegnos scan "$HOME/Models" --enrich 0 &&
     "$filegnos_python" -B smoa.py inventory --json
-```
-
-In Windows PowerShell, you can use the JSON result directly.
-
-```powershell
-$state = python -B .\smoa.py filegnos-prepare | ConvertFrom-Json
-if ($LASTEXITCODE -ne 0) { throw 'Filegnos preparation failed.' }
-& $state.python -B -m filegnos scan "$HOME\Models" --enrich 0
-if ($LASTEXITCODE -ne 0) { throw 'Filegnos scan failed.' }
-& $state.python -B .\smoa.py inventory --json
 ```
 
 `--enrich 0` limits this scan to filesystem metadata. A running service may already have its own background policy. Running `-m filegnos enrich --limit 100` with the same Python interpreter can read pending files across the **entire database**, including other directories. Confirm that scope separately before enabling enrichment. For ongoing updates, Filegnos can poll specific directories using `serve --watch DIR`. Keep the index and full reports private because they can contain local paths and model names.
@@ -137,7 +128,7 @@ Existing files stay in place until the assistant backs them up and publishes a v
 
 ### Direct installation and discovery
 
-On Apple Silicon, the direct CLI can install the `smoa` command for your account and prepare a profile. Start from the checkout with Python 3.11+, Git and a [running Filegnos service](#required-filegnos-service). Use `inventory` on any of the three platforms to inspect indexed applications and models without installing the CLI.
+On Apple Silicon, the direct CLI can install the `smoa` command for your account and prepare a profile. Start from the checkout with Python 3.11+, Git and a [running Filegnos service](#required-filegnos-service). On Linux and macOS, use `inventory` to inspect indexed applications and models without installing the CLI.
 
 ```bash
 python3 -B smoa.py install

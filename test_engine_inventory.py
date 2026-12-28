@@ -1,5 +1,4 @@
 """Engine discovery uses indexed, current files and never runs a candidate."""
-import os
 from pathlib import Path
 import tempfile
 import unittest
@@ -46,8 +45,7 @@ class EngineInventoryTests(unittest.TestCase):
         for name in ("ollama", "llama-cli", "llama-server", "vllm", "mlx_lm", "mlx_lm.server"):
             self.add("engines/" + name, "inference_engine_candidate")
         self.index.nodes.append(self.index.nodes[0])
-        with patch.object(engine_inventory, "_WINDOWS", False), \
-                patch("os.scandir", side_effect=AssertionError), \
+        with patch("os.scandir", side_effect=AssertionError), \
                 patch("subprocess.Popen", side_effect=AssertionError), \
                 patch.object(Path, "open", side_effect=AssertionError):
             rows = engine_inventory.scan(self.index)
@@ -70,6 +68,8 @@ class EngineInventoryTests(unittest.TestCase):
         self.add("tools/unsloth/other-command")
         self.add("tools/unsloth.py")
         self.add("tools/ds4-server.old")
+        for suffix in (".exe", ".com", ".cmd", ".bat"):
+            self.add("tools/ds4-server" + suffix, "program")
         self.add("tools/ollama.sh", "inference_engine_candidate")
         self.index.nodes.append((self.root / "tools/opencode", {"kind": "directory",
                                                                  "category": "program"}))
@@ -91,7 +91,6 @@ class EngineInventoryTests(unittest.TestCase):
         self.assertFalse(row["executable"])
         self.assertFalse(row["selectable"])
 
-    @unittest.skipUnless(os.name == "posix", "Creating symlinks may require Windows privileges")
     def test_replaced_link_or_ancestor_is_not_followed(self):
         command = self.add("allowed/bin/unsloth")
         command.parent.rename(self.root / "elsewhere")
@@ -105,22 +104,6 @@ class EngineInventoryTests(unittest.TestCase):
     def test_omlx_bundle_gui_is_distinct_from_the_server(self):
         self.add("oMLX.app/Contents/MacOS/oMLX", "inference_engine_candidate")
         self.add("oMLX.app/Contents/MacOS/omlx-cli")
-        with patch.object(engine_inventory, "_WINDOWS", False):
-            rows = engine_inventory.scan(self.index)
+        rows = engine_inventory.scan(self.index)
         self.assertEqual({row["role"]: row["selectable"] for row in rows},
                          {"gui": False, "server": True})
-
-    def test_windows_suffixes_and_shell_wrappers(self):
-        self.add("Program Files/DS4-Server.EXE", "program")
-        self.add("tools/OPENCODE.cmd")
-        self.add("tools/unsloth.bat")
-        self.add("tools/unsloth")
-        self.add("tools/opencode.exe.old")
-        with patch.object(engine_inventory, "_WINDOWS", True):
-            rows = engine_inventory.scan(self.index)
-        by_name = {Path(row["path"]).name: row for row in rows}
-        self.assertEqual(len(by_name), 4)
-        self.assertEqual([name for name, row in by_name.items() if row["selectable"]],
-                         ["DS4-Server.EXE"])
-        self.assertTrue(by_name["OPENCODE.cmd"]["executable"])
-        self.assertFalse(by_name["unsloth"]["executable"])

@@ -149,12 +149,12 @@ def _numbered_backup(path, raw):
         _remove_owned(temporary, identity)
 
 
-def _backup_targets(config_path):
+def _profile_paths(config_path):
     target = Path(config_path).expanduser().absolute()
     details = target.with_name(target.stem + ".discovery.json")
     seen = set()
     for path in (target, details):
-        if any(part.is_symlink() for part in (path, *path.parents)):
+        if any(part.is_symlink() for part in (*reversed(path.parents), path)):
             raise _PublicationError("publication.paths", "Use direct regular-file paths, without symlink components.")
         identity = _current(path)
         if identity is not None:
@@ -164,11 +164,22 @@ def _backup_targets(config_path):
     return target, details
 
 
+def require_published_profile(config_path):
+    """Recheck the chosen configuration and its companion report without writing either."""
+    config, report = _profile_paths(config_path)
+    identities = {path: _current(path) for path in (config, report)}
+    result = setup_validation.validate(config, report, defer_auth=True)
+    if not result["valid"]:
+        raise ValueError("Reinstallation requires a valid published configuration and discovery report.")
+    for path, identity in identities.items():
+        _require_same(path, identity)
+
+
 def backup(config_path):
     """Back up existing config/report bytes before the assistant inspects setup."""
     backups = {}
     try:
-        target, details = _backup_targets(config_path)
+        target, details = _profile_paths(config_path)
         identities = {path: _current(path) for path in (target, details)}
         originals = {path: _snapshot(path) for path, identity in identities.items() if identity is not None}
         for path, (raw, _) in originals.items():

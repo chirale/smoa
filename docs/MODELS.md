@@ -80,14 +80,14 @@ On Apple Silicon, CPU and GPU share unified memory, so a separate VRAM figure is
 
 MLX is the computation framework; oMLX is an inference server built around it. Their platform requirements differ: MLX also has Linux packages, while oMLX's main local server runs on a Mac.
 
-| Project | macOS on Apple Silicon | Linux | Windows |
-| --- | --- | --- | --- |
-| [oMLX][omlx] | Main local server, using MLX and Metal. | Optional NVIDIA prefill helper for a Mac host; standalone server installation is not documented. | Native server installation is not documented. |
-| [MLX framework][mlx-platforms] | Supported, with Metal acceleration. | Supported through CUDA and CPU-only packages. | Native installation is not documented. |
-| [Unsloth Studio][unsloth-studio] | Supported. | Supported. | Native PowerShell installation and WSL instructions are available. |
-| [DwarfStar][dwarfstar] | Supported, with the Metal backend. | NVIDIA CUDA; ROCm on documented AMD Strix Halo systems. | Native build instructions are not documented. |
+| Project | macOS on Apple Silicon | Linux |
+| --- | --- | --- |
+| [oMLX][omlx] | Main local server, using MLX and Metal. | Optional NVIDIA prefill helper for a Mac host. Standalone server installation is not documented. |
+| [MLX framework][mlx-platforms] | Supported, with Metal acceleration. | Supported through CUDA and CPU-only packages. |
+| [Unsloth Studio][unsloth-studio] | Supported. | Supported. |
+| [DwarfStar][dwarfstar] | Supported, with the Metal backend. | CUDA on NVIDIA GPUs and ROCm on documented AMD Strix Halo systems. |
 
-These are upstream platform capabilities, not a guarantee of identical model or feature support. SMoA's real inference currently targets macOS Apple Silicon with verified Metal use. Its offline demo and process tests remain usable on POSIX test systems; native Windows supervisor execution is not supported. Check the selected engine's requirements for the actual model, backend, and hardware.
+SMoA's inventory, offline demo and process tests run on Linux and macOS. Managed inference requires macOS on Apple Silicon with verified Metal use. Check the selected engine's requirements for the actual model, backend and hardware.
 
 ## Choosing actual local variants
 

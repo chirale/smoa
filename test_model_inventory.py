@@ -22,7 +22,7 @@ class InventoryTests(unittest.TestCase):
         self.home = Path(tmp.name).resolve()
         self.root = self.home / "models"
         self.root.mkdir()
-        env = patch.dict(os.environ, {"HOME": str(self.home), "USERPROFILE": str(self.home)}, clear=True)
+        env = patch.dict(os.environ, {"HOME": str(self.home)}, clear=True)
         env.start()
         self.addCleanup(env.stop)
         if fake_filegnos:

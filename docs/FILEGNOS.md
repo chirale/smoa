@@ -1,7 +1,7 @@
 # Find local AI applications and models with Filegnos
 
 SMoA reads the existing [Filegnos](https://github.com/chirale/filegnos)
-index on Linux, macOS and Windows. It can find an application outside PATH
+index on Linux and macOS. It can find an application outside PATH
 and weights outside the usual cache directories if Filegnos has indexed
 them. Inventory needs no project, OpenCode configuration, credentials or
 shell history. SMoA manages inference only on Apple Silicon with Metal.
@@ -15,7 +15,6 @@ SMoA checkout. Press Enter or answer no to stop before preparation.
 | --- | --- | --- |
 | Linux | `sh ./install_prompt.sh` | Report indexed applications, models and coverage. |
 | macOS | `zsh ./install_prompt.zsh` | Prepare a validated configuration on native Apple Silicon. On other Macs, report inventory only. |
-| Windows PowerShell | `.\install_prompt.ps1` | Report indexed applications, models and coverage. |
 
 After you accept, the launcher uses Python 3.11 or later and prepares
 Filegnos. It displays up to 20 applications and 20 models locally. If
@@ -40,13 +39,12 @@ authentication when starting a selected service. See the
 
 ## Direct commands
 
-From the SMoA checkout, run these with Python 3.11 or later. Substitute
-`python3` or `py` for `python` as appropriate.
+From the SMoA checkout, run these commands with Python 3.11 or later.
 
-```text
-python -B smoa.py filegnos-prepare
-python -B smoa.py inventory --summary
-python -B smoa.py inventory --json
+```sh
+python3 -B smoa.py filegnos-prepare
+python3 -B smoa.py inventory --summary
+python3 -B smoa.py inventory --json
 ```
 
 - `filegnos-prepare` first tries the current interpreter, then a Filegnos
@@ -62,13 +60,13 @@ python -B smoa.py inventory --json
 - If the private endpoint at `~/.filegnos/run/index.sock` is missing,
   preparation starts `python -B -m filegnos serve --enrich-batch 0` in
   the background under the current account. It checks API v1 and index
-  status. It never replaces an existing socket, scans directories or
-  requests enrichment. A service you already run keeps its own settings.
+  schema v1. Normal preparation leaves existing endpoints in place, scans
+  no directories and requests no enrichment. A compatible service you
+  already run keeps its own settings.
 - `filegnos-check` only tests connectivity and API version. If the check
   fails, inspect the reported client or service error. For an existing
   unresponsive endpoint, check its owner, permissions and Filegnos process
-  before retrying. Native Windows requires Unix domain socket support and
-  a short enough socket path.
+  before retrying.
 - `inventory` prints all matches. Use `--json --summary` for a compact
   report with `totals` and `omitted`. Remove `--summary` to see full rows,
   metadata and coverage details. Paths in the output may be private.
@@ -76,6 +74,45 @@ python -B smoa.py inventory --json
   generation. Use `setup-prompt` alone to generate instructions even
   without Filegnos. Adding `--show-inventory` requires a working service.
   Both commands skip cleanup and clipboard access with noninteractive input.
+
+## Recover an incompatible installation
+
+The launcher and interactive `filegnos-prepare` check a stopped default
+SQLite index and its extractor version before starting a writer. With a
+running service they check the API and the index schema reported by that
+service. An incompatible extractor, unknown schema, orphaned SQLite files,
+unusable endpoint or incomplete managed environment can trigger a recovery
+offer. An empty index or incomplete model coverage alone does not trigger
+a reinstall.
+
+1. Review the paths in the terminal. The default index is shared by the
+   whole account. Stop Filegnos and other processes using the index before
+   proceeding. SMoA never kills an existing service.
+2. Press Enter to cancel or type `REINSTALL` to approve the backup and
+   clean install. Piped input cannot approve recovery. The backup is a
+   new private `~/.smoa-filegnos-backup-*/` directory. It preserves the
+   original locations relative to your home for the following items when present.
+   - `~/.filegnos/index.sqlite` and its `-wal`, `-shm` and `-journal` files
+   - stale `~/.filegnos/run/index.sock` and `index.sock.dgram` endpoints
+   - `~/.local/share/smoa/filegnos-venv/`
+3. SMoA creates a fresh managed environment with the pinned Filegnos
+   revision, starts the service and verifies the new index. The old
+   database stays in the backup even if installation fails. The new
+   index starts empty. Choose which directories to index again. If a
+   `PYTHONPATH` override hides the newly installed client, use a terminal
+   without that override before retrying.
+
+Recovery refuses live or unverifiable endpoints, linked paths and an
+environment in use by the launcher. It checks SQLite locks and requires
+stale sockets to refuse connections. Run the launcher from outside the
+managed environment using a separate Python interpreter. Custom databases,
+external Python installations, project files and SMoA profiles stay in place.
+
+To undo, stop Filegnos and all users of the index. Move any replacement
+state into a separate private backup. Move the original database and all
+its sidecars back together and return the old environment to its original
+location. Leave the old sockets in the backup. Start the compatible
+Filegnos version to create fresh endpoints.
 
 ## Empty, incomplete or outdated indexes
 
@@ -90,14 +127,15 @@ directory, use the interpreter returned by `filegnos-prepare` and replace
 an indexed tree. Keep exclusions in place. If the running service uses a
 custom database, pass `--db DATABASE` before `scan` or `enrich`.
 
-```text
-python -B -m filegnos scan "DIRECTORY" --enrich 0
-python -B smoa.py inventory --summary
+```sh
+filegnos_python='/absolute/path/from/the/python/field'
+"$filegnos_python" -B -m filegnos scan "DIRECTORY" --enrich 0 &&
+    "$filegnos_python" -B smoa.py inventory --summary
 ```
 
 The explicit zero limits this update to indexing. For richer metadata,
 including parsed headers and model store identities, authorize enrichment
-separately. A command such as `python -B -m filegnos enrich --limit 100`
+separately. A command such as `"$filegnos_python" -B -m filegnos enrich --limit 100`
 can process pending files **across the entire database**. Repeat inventory
 after the update. The launchers never index a home directory or drive by
 default.

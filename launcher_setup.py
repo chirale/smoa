@@ -44,13 +44,19 @@ def _confirm(question):
         return False
 
 
-def _retry_command(prefix, args, target):
-    """Keep the supplied choices, but never send a failed migration back to the same files."""
+def available_target(target):
+    """Suggest a configuration path without displacing either file of a saved pair."""
     candidate = target
     version = 1
     while os.path.lexists(candidate) or os.path.lexists(report_path(candidate)):
         version += 1
         candidate = target.with_name(f"{target.stem}-{version}{target.suffix}")
+    return candidate
+
+
+def _retry_command(prefix, args, target):
+    """Keep the supplied choices, but never send a failed migration back to the same files."""
+    candidate = available_target(target)
     command = [*prefix, "prepare-setup", "--repo", str(absolute(args.repo)), "--out", str(candidate)]
     for option in ("check", "bin", "select", "route", "opencode_config"):
         for value in getattr(args, option):

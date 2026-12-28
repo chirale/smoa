@@ -19,7 +19,7 @@ import setup_tools
 import setup_validation
 
 
-def _binaries(inventory, overrides):
+def resolve_binaries(inventory, overrides, *, quiet=False):
     """Keep normal PATH precedence and use only unique indexed fallbacks."""
     home = Path.home()
     result = {}
@@ -29,7 +29,7 @@ def _binaries(inventory, overrides):
             paths = [row["path"] for row in inventory["engines"]
                      if row["engine"] == engine and row["selectable"]]
             command = discovery.pick(paths)
-            if len(paths) > 1:
+            if len(paths) > 1 and not quiet:
                 print(f"Multiple executables for {engine}. Choose one with --bin {engine}=PATH.")
         if command:
             result[engine] = command
@@ -45,6 +45,12 @@ def _exact(model, route):
     else:
         ids = model["aliases"]
     return route["server_id"].casefold() in {name.casefold() for name in ids}
+
+
+def matching_weights(models, route):
+    """Apply the same format and exact ID checks during setup and service selection."""
+    return [model for model in models
+            if engine_inventory.accepts_format(route["engine"], model) and _exact(model, route)]
 
 
 def _assignments(values):
@@ -96,8 +102,7 @@ def _bindings(models, providers, bins, selections, routes):
             if engine:
                 print(f"No usable server selected for {discovery.oc_key(route)}. Check --bin {engine}=PATH.")
             continue
-        matches = [model for model in models
-                   if engine_inventory.accepts_format(engine, model) and _exact(model, route)]
+        matches = matching_weights(models, route)
         if len(matches) == 1:
             candidates.append((engine, matches[0], discovery.oc_key(route)))
         elif len(matches) > 1:
@@ -204,7 +209,7 @@ def _configure(target, repo, inventory, checks, binaries, selections, routes, op
     checks = _project_checks(repo, checks)
     if inventory is None:
         inventory = ai_inventory.collect()
-    bins = _binaries(inventory, discovery.pairs(binaries, discovery.BIN))
+    bins = resolve_binaries(inventory, discovery.pairs(binaries, discovery.BIN))
     if "opencode" not in bins:
         raise ValueError("OpenCode was not found. Use --bin opencode=PATH.")
     files = ([discovery.abs_path(path) for path in opencode_configs]

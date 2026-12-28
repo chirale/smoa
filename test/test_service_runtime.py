@@ -12,7 +12,74 @@ import types
 import unittest
 from unittest.mock import patch
 
+from filegnos_inventory import IndexCoverageError
 import service_runtime
+
+
+class ServeInventoryTest(unittest.TestCase):
+    def setUp(self):
+        root = Path(self.enterContext(tempfile.TemporaryDirectory())).resolve()
+        self.enterContext(patch.dict(os.environ, {"HOME": str(root), "PATH": ""}, clear=True))
+        self.config = root / "my setup.json"
+        self.report = root / "my setup.discovery.json"
+        self.config.write_text(json.dumps({"profiles": {"local": {"engine": "omlx", "model": "Inkling"}}}))
+        self.args = argparse.Namespace(service=None, config=self.config, list=True)
+        self.models = []
+        self.engines = []
+        self.inventory = self.enterContext(patch("ai_inventory.collect", return_value={
+            "models": self.models, "engines": self.engines}))
+        self.bins = {"opencode": "/bin/opencode"}
+        self.enterContext(patch("setup_profiles.resolve_binaries", return_value=self.bins))
+        self.enterContext(patch("subprocess.Popen", side_effect=AssertionError("Unexpected launch")))
+        self.enterContext(patch("runtime_auth.prepare", side_effect=AssertionError("Unexpected authentication")))
+
+    def listing(self):
+        with patch("sys.stdout", io.StringIO()) as out, patch("builtins.input", side_effect=AssertionError):
+            self.assertEqual(service_runtime.main(self.args, runtime=None), 0)
+        return out.getvalue()
+
+    def test_partial_report_and_unavailable_index_cannot_hide_saved_choices(self):
+        self.report.write_text(json.dumps({"binaries": {"dwarfstar": "/private/secret/ds4-server"},
+            "engines": [{"engine": "unsloth"}, {"engine": "ollama"}, {"engine": "omlx"}, None],
+            "binary_hints": {"omlx": ["/private/secret"]}, "api_key": "secret"}))
+        self.inventory.side_effect = IndexCoverageError("secret")
+        self.config.with_name("my setup-2.discovery.json").touch()
+        output = self.listing()
+        for expected in ("1) local", "DwarfStar", "Unsloth Studio", "Ollama", "--bin dwarfstar=",
+                         "smoa filegnos-check", "my setup-3.json'", "smoa serve --config"):
+            self.assertIn(expected, output)
+        self.assertNotIn("secret", output)
+        self.assertNotIn("  oMLX", output)
+        self.report.write_text("invalid json")
+        self.assertIn("1) local", self.listing())
+
+    def test_menu_rejects_detected_engines_as_choices_and_filters_explicit_help(self):
+        self.args.list = False
+        self.bins.update(dwarfstar="/bin/ds4-server", unsloth="/bin/unsloth")
+        with patch("sys.stdin", io.StringIO("2\n")) as stdin, patch("sys.stderr", io.StringIO()) as menu:
+            stdin.isatty = menu.isatty = lambda: True
+            with self.assertRaisesRegex(ValueError, "Invalid service selection"):
+                service_runtime.main(self.args, runtime=None)
+            self.assertIn("DwarfStar", menu.getvalue())
+            self.assertIn("Unsloth Studio", menu.getvalue())
+            self.assertNotIn("2)", menu.getvalue())
+        self.args.service = "ds"
+        with patch("sys.stderr", io.StringIO()) as error, self.assertRaisesRegex(ValueError, "No matching"):
+            service_runtime.main(self.args, runtime=None)
+        self.assertIn("DwarfStar", error.getvalue())
+        self.assertIn("--scan MODEL_DIR", error.getvalue())
+        self.assertNotIn("Unsloth", error.getvalue())
+
+    def test_new_and_ambiguous_matches_use_the_same_rules_as_setup(self):
+        self.bins["dwarfstar"] = "/bin/ds4-server"
+        self.models.append(dict(path="/one/model.gguf", aliases=["model"], format="gguf", complete=True))
+        route = dict(provider="ds4", model="model", server_id="model", engine="dwarfstar")
+        with patch("local_providers.read", return_value=[route]):
+            self.assertIn("An exact model and route match", self.listing())
+            self.models.append(dict(self.models[0], path="/two/model.gguf"))
+            output = self.listing()
+            self.assertIn("Multiple weights or routes", output)
+            self.assertIn("--route D_M5N=ds4/model", output)
 
 
 class ServiceRuntimeTest(unittest.TestCase):

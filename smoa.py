@@ -824,7 +824,8 @@ def _main():
             return 0
     if args.mode == "inventory":
         return ai_inventory.main(args)
-    if args.mode in {"filegnos-check", "install", "discover", "serve", "probe", "run", "benchmark"}:
+    if args.mode in {"filegnos-check", "install", "discover", "probe", "run", "benchmark"} or (
+            args.mode == "serve" and not args.list):
         # Fail before reading history or writing files.
         filegnos_inventory.Filegnos().check()
         if args.mode == "filegnos-check":

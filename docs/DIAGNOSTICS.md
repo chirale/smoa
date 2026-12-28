@@ -107,8 +107,8 @@ start a server. An incomplete profile returns status 1. The inventory and
 any installed CLI remain available for diagnosis.
 
 `serve` in a terminal lists the saved profiles and asks you to choose one,
-even when only one is configured. Press Enter to cancel. If you see only
-oMLX, check the selected configuration and use `--config` to choose another.
+even when only one is configured. Press Enter to cancel. If only oMLX is
+numbered, check the [other detected engines](#detected-engines-without-profiles).
 An explicit engine or profile skips the menu when it has a single match.
 Without a terminal, SMoA requires exactly one match.
 
@@ -143,6 +143,27 @@ creates `selected-config.json` there; declining confirmation leaves the roles
 unchanged and creates no selected configuration. A setup with `sequence={}` needs
 that role assignment before `run`. Reuse the confirmed file for later tasks, or
 invoke `benchmark` explicitly for a new calibration.
+
+### Detected engines without profiles
+
+Run `smoa serve --list` or `smoa serve --list --config FILE` to inspect the menu
+without a prompt, authentication or server startup. The numbered entries come
+from the selected configuration. The other entries use the existing Filegnos
+index, local command lookup and the companion discovery report when available.
+If Filegnos is unavailable, the list warns that the results are partial.
+Listing never starts a scan or changes the configuration.
+
+| What the menu reports | How to complete setup |
+| --- | --- |
+| No usable server or several candidates | Choose the server with `--bin ENGINE=PATH`. DwarfStar requires `ds4-server`. |
+| No recognized local route | Configure a local OpenCode provider whose name identifies the engine and whose models include the server ID. Use `--opencode-config FILE` for a custom configuration. |
+| No complete weights in the index | Check the download and add `--scan MODEL_DIR` to index the directory. |
+| No exact match or several matches | Verify the model variant. Bind the weights and route with [matching profile names](../tools/SETUP.md#configure-a-project-on-apple-silicon) on `--select` and `--route`. Explicit selections limit the new file to the requested profiles. |
+| An exact match is available | Run the suggested `prepare-setup` command with a fresh `--out` path. Setup preserves a valid existing configuration. |
+| Inventory only | SMoA can identify the program but has no managed server support for it. |
+
+Use the printed `serve --config` command after setup succeeds. The menu checks
+current local matches. It cannot reconstruct why an earlier setup skipped a model.
 
 ## Limits of the code
 

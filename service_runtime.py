@@ -13,6 +13,7 @@ import sys
 import installer
 import metal
 import omlx_installation
+import service_inventory
 import setup_validation
 
 
@@ -25,8 +26,11 @@ class _SelectionCancelled(ValueError):
 
 def add_command(modes):
     parser = modes.add_parser("serve", help="Run a configured server in this terminal; Ctrl+C stops its process group")
-    parser.add_argument("service", nargs="?", help="unsloth, omlx, ds/dwarfstar, splash through oMLX, or a profile name. "
+    choice = parser.add_mutually_exclusive_group()
+    choice.add_argument("service", nargs="?", help="unsloth, omlx, ds/dwarfstar, splash through oMLX, or a profile name. "
                         "Omit to choose a saved profile in the terminal.")
+    choice.add_argument("--list", action="store_true",
+                        help="Show profiles and setup guidance for other detected engines without starting a server")
     parser.add_argument("--config", type=Path, default=installer.config_path(), help="Saved mac.json configuration")
 
 
@@ -56,46 +60,70 @@ def _uses_splash(profile):
         data = setup_validation._read(base / "model_settings.json")
         row = data.get("models", {}).get(profile["model"])
         return isinstance(row, dict) and row.get("external_engine") == "splash"
-    except (OSError, ValueError, TypeError, AttributeError):
+    except (OSError, ValueError, TypeError, AttributeError, RecursionError):
         return False
 
 
-def select_profile(cfg, requested, *, interactive):
-    profiles = cfg.get("profiles")
-    if not isinstance(profiles, dict) or not profiles or len(profiles) > 128:
-        raise ValueError("mac.json must contain between one and 128 configured profiles")
-    usable = {name: p for name, p in profiles.items()
-              if _text(name) and isinstance(p, dict) and p.get("engine") in _ENGINES}
+def _configured(cfg):
+    profiles = cfg.get("profiles", {})
+    if not isinstance(profiles, dict) or len(profiles) > 128:
+        raise ValueError("Expected at most 128 configured profiles")
+    return {name: p for name, p in profiles.items()
+            if _text(name) and isinstance(p, dict) and _text(p.get("engine")) and p["engine"] in _ENGINES}
+
+
+def _show_guidance(config, cfg, profiles, stream, *, requested=None):
+    configured = {p["engine"] for p in profiles.values()}
+    try:
+        if any(_uses_splash(p) for p in profiles.values()):
+            configured.add("splash")
+        for line in service_inventory.guidance(config, cfg, configured, requested=requested):
+            print(line, file=stream)
+    except (OSError, ValueError, RuntimeError):
+        # A failed optional lookup must not prevent selection of a saved service.
+        print("Additional engine information unavailable. Check smoa inventory --json.", file=stream)
+
+
+def _show_profiles(profiles, stream):
+    names = sorted(profiles)
+    if not names:
+        print("No configured profiles. Run smoa prepare-setup from your project.", file=stream)
+    for index, name in enumerate(names, 1):
+        profile = profiles[name]
+        model = profile.get("model")
+        print(f"  {index}) {name} ({profile['engine']}, {model if _text(model) else 'model unresolved'})",
+              file=stream)
+    return names
+
+
+def select_profile(cfg, requested, *, interactive, config=None):
+    profiles = _configured(cfg)
     # An explicit profile name wins, including names that resemble an engine.
-    if requested in usable:
-        return requested, copy.deepcopy(usable[requested])
+    if requested in profiles:
+        return requested, copy.deepcopy(profiles[requested])
     engine = "dwarfstar" if requested == "ds" else requested
     if engine == "splash":
-        usable = {name: p for name, p in usable.items() if _uses_splash(p)}
+        usable = {name: p for name, p in profiles.items() if _uses_splash(p)}
         if not usable:
             raise ValueError("No configured oMLX model selects Splash. Select Splash in that model's oMLX "
                              "settings, or use 'smoa serve omlx'. Standalone Splash is not a configured SMoA runtime.")
-    elif engine is not None:
-        if engine not in _ENGINES:
-            raise ValueError("Unknown service or profile; use unsloth, omlx, ds/dwarfstar, splash, or a saved profile name")
-        usable = {name: p for name, p in usable.items() if p["engine"] == engine}
+    else:
+        usable = {name: p for name, p in profiles.items() if engine is None or p["engine"] == engine}
     if not usable:
-        raise ValueError("No matching configured service in mac.json; finish setup for this engine first")
+        if config is not None:
+            _show_guidance(config, cfg, profiles, sys.stderr, requested=engine)
+        if engine is not None and engine not in _ENGINES:
+            raise ValueError("Unknown service or profile; use unsloth, omlx, ds/dwarfstar, splash, or a saved profile name")
+        raise ValueError("No matching configured service. Run smoa prepare-setup from your project.")
     if len(usable) == 1 and (requested is not None or not interactive):
         name = next(iter(usable))
         return name, copy.deepcopy(usable[name])
     if not interactive:
         raise ValueError("Several configured profiles match; pass the exact profile name to 'smoa serve'")
-    names = sorted(usable)
     print("Choose the configured service/model to start:", file=sys.stderr)
-    for index, name in enumerate(names, 1):
-        profile = usable[name]
-        model = profile.get("model")
-        print(f"  {index}) {name} ({profile['engine']}, {model if _text(model) else 'model unresolved'})",
-              file=sys.stderr)
-    if len(names) == 1:
-        print("Only one profile is configured. For other models, run 'smoa prepare-setup' with a new --out path.",
-              file=sys.stderr)
+    names = _show_profiles(usable, sys.stderr)
+    if config is not None and requested is None:
+        _show_guidance(config, cfg, usable, sys.stderr)
     print("Number or profile name (Enter cancels) > ", end="", file=sys.stderr, flush=True)
     try:
         answer = input().strip()
@@ -204,11 +232,20 @@ def main(args, runtime):
     config = Path(args.config).expanduser().absolute()
     try:
         cfg = setup_validation._read(config)
+    except FileNotFoundError:
+        cfg = {}
     except (OSError, ValueError, TypeError, RecursionError):
         raise ValueError("Cannot read the saved mac.json configuration; complete setup first") from None
+    if getattr(args, "list", False):
+        profiles = _configured(cfg)
+        if profiles:
+            print("Configured profiles")
+        _show_profiles(profiles, sys.stdout)
+        _show_guidance(config, cfg, profiles, sys.stdout)
+        return 0
     interactive = sys.stdin.isatty() and sys.stderr.isatty()
     try:
-        alias, selected = select_profile(cfg, args.service, interactive=interactive)
+        alias, selected = select_profile(cfg, args.service, interactive=interactive, config=config)
     except _SelectionCancelled as exc:
         print(exc, file=sys.stderr)
         return 0

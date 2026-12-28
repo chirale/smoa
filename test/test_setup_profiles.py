@@ -3,6 +3,7 @@ import contextlib
 from importlib.util import find_spec
 import io
 import os
+import re
 import sys
 import tempfile
 import unittest
@@ -90,6 +91,34 @@ class ProfileSetupTests(unittest.TestCase):
 
 @unittest.skipUnless(find_spec("filegnos"), "Put Filegnos on PYTHONPATH to test the setup pipeline")
 class MetalSetupIntegrationTest(FilegnosService, unittest.TestCase):
+    def test_serve_list_explains_detected_servers_without_profiles(self):
+        fixture = test_discovery.DiscoveryTest()
+        with patch.object(tempfile, "tempdir", "/tmp"):
+            fixture.setUp(fake_filegnos=False)
+        self.addCleanup(fixture.doCleanups)
+        self.addCleanup(os.umask, os.umask(0o077))
+        fixture.providers.pop("unsloth")
+        fixture.providers["ds4"]["models"] = {"mistral-5-nano-reasoner": {}}
+        fixture.providers["omlx"]["models"] = {"Inkling-2-Mini-8bit": {}}
+        fixture.update_config()
+        fixture.create_gguf("DS4/gguf/NemoChonk-Nano-Preview.gguf")
+        writer = self.serve(*(fixture.home / name for name in ("bin", "DS4", "Local MLX", "Studio models")))
+        with patch("builtins.input", side_effect=AssertionError), patch("subprocess.Popen", side_effect=AssertionError):
+            with contextlib.redirect_stdout(io.StringIO()) as setup:
+                self.assertTrue(setup_profiles.configure(fixture.cfg, fixture.repo), setup.getvalue())
+            roots = writer.status()["roots"]
+            original = fixture.cfg.read_bytes(), fixture.report.read_bytes()
+            with patch("sys.argv", ["smoa.py", "serve", "--list", "--config", str(fixture.cfg)]), \
+                    contextlib.redirect_stdout(io.StringIO()) as output:
+                self.assertEqual(smoa.main(), 0)
+        text = output.getvalue()
+        self.assertEqual(re.findall(r"(?m)^[ \t]*\d+\) (\S+)", text), ["X_I2M"])
+        for hint in ("DwarfStar", "Unsloth", "--select", "--route", "--opencode-config"):
+            self.assertIn(hint, text)
+        self.assertNotIn("local-secret", text)
+        self.assertEqual(roots, writer.status()["roots"])
+        self.assertEqual(original, (fixture.cfg.read_bytes(), fixture.report.read_bytes()))
+
     def test_real_empty_index_to_validated_profiles_and_repeat_without_a_scan(self):
         fixture = test_discovery.DiscoveryTest()
         # macOS limits the length of a Unix domain socket's full pathname.

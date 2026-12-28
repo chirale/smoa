@@ -20,6 +20,7 @@ VERSION = "0.4"
 SOURCE = Path(__file__).resolve().parent
 FILES = (
     "credential_store.py", "credential_setup.py", "credential_probe.py", "runtime_auth.py", "service_runtime.py",
+    "service_inventory.py",
     "smoa.py", "installer.py", "install_state.py", "method.py", "demo.py", "opencode_client.py", "diagnostics.py", "setup_index.py", "setup_profiles.py",
     "setup_validation.py", "setup_tools.py", "launcher_setup.py", "system_card.py", "system_card_html.py", "discovery_summary.py", "omlx_installation.py", "tools/SETUP.md",
     "engine_inventory.py", "ai_inventory.py",

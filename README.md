@@ -44,7 +44,7 @@ From a current SMoA checkout, run the launcher for your system in an interactive
 
 **Answer yes to the first question** to prepare SMoA and [Filegnos](https://github.com/chirale/filegnos), start the local index service if needed and search its existing index. Press **Enter** or answer **no** to exit before any downloads or changes. The launcher asks for no credentials.
 
-1. The launcher uses Python 3.11+ from your environment when available. Installing a missing client also requires Python’s `venv` and `ensurepip` modules. If the interpreter lacks the required support, the launcher uses [uv](https://docs.astral.sh/uv/getting-started/installation/) to install Python 3.14, installing uv if necessary. A standalone launcher uses Git to fetch SMoA into `~/.cache/smoa/launcher-source-v10/` once. A launcher beside `smoa.py` always uses that checkout.
+1. The launcher uses Python 3.11+ from your environment when available. Installing a missing client also requires Python’s `venv` and `ensurepip` modules. If the interpreter lacks the required support, the launcher uses [uv](https://docs.astral.sh/uv/getting-started/installation/) to install Python 3.14, installing uv if necessary. A standalone launcher uses Git to fetch SMoA into `~/.cache/smoa/launcher-source-v11/` once. A launcher beside `smoa.py` always uses that checkout.
 2. SMoA reuses an existing Filegnos client and service where possible. If the client is missing, it installs Filegnos in a per-user virtual environment. It checks the service and lists up to 20 applications and 20 models in the terminal. **Setup does not scan new directories or request background enrichment.** If Filegnos reports zero indexed directories, [choose directories to index](#add-or-refresh-approved-directories).
 3. If SMoA finds another launcher cache or program build under `~/.cache/smoa/` or `~/.local/share/smoa/`, it asks whether to include cleanup **[y/N]**. This includes different builds labeled `0.4`. Press **y** to put cleanup first in the setup prompt, or **n** or **Enter** for setup alone. The launcher leaves all copies in place.
 4. SMoA displays **one prompt** and asks whether to copy it. Press **c** to copy the displayed prompt, or **n** or **Enter** to leave the clipboard unchanged. The inventory stays in the terminal. If clipboard access fails, copy the text between the prompt markers.
@@ -57,7 +57,7 @@ If you included cleanup, the assistant checks the listed copies and asks for app
 
 The assistant checks Filegnos again and uses the Python interpreter returned by `filegnos-prepare`. It reuses indexed results and asks before indexing additional application or model directories. On Linux, Windows and Intel Macs it reports candidates, locations and coverage gaps, then stops without writing a Metal profile. **Managed inference requires macOS on Apple Silicon with Metal.** Inference engines, models and OpenCode remain separate installations.
 
-Each launcher also works as a standalone download. For example, on macOS you can save the script and run it from your project directory.
+Each launcher also works as a standalone download. If you saved an older standalone script, download it again to use the v11 cache. The launcher leaves earlier caches in place. For example, on macOS you can save the script and run it from your project directory.
 
 ```zsh
 curl -fL https://raw.githubusercontent.com/chirale/smoa/master/install_prompt.zsh -o "$HOME/install_prompt.zsh"

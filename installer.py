@@ -14,7 +14,7 @@ import tempfile
 import discovery
 
 VERSION = "0.4"
-LAUNCHER_CACHE = "launcher-source-v10"
+LAUNCHER_CACHE = "launcher-source-v11"
 SOURCE = Path(__file__).resolve().parent
 FILES = (
     "credential_store.py", "credential_setup.py", "credential_probe.py", "runtime_auth.py", "service_runtime.py",

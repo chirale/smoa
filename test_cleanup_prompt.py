@@ -89,7 +89,7 @@ class CleanupPromptTest(unittest.TestCase):
         self.assertEqual(installer.other_installations(), [])
 
     def test_cleanup_precedes_setup_in_the_same_prompt_on_both_platforms(self):
-        old = self.make_copy(self.cache / "launcher-source-v9")
+        old = self.make_copy(self.cache / "launcher-source-v10")
         for runtime in (False, True):
             with self.subTest(runtime=runtime):
                 before, prompt = self.handoff("y", "c", runtime=runtime)

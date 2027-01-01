@@ -11,17 +11,11 @@
       "-q"
     ]
   ],
-  "commit_paths": [],
   "load_timeout": 600,
   "stop_timeout": 30,
   "agent_timeout": 1800,
   "idle_timeout": 300,
   "thermal_timeout": 300,
-  "max_retries": 2,
-  "fallbacks": {
-    "P1": "U_MG15",
-    "M2": "X_I2M"
-  },
   "test_timeout": 300,
   "sequence": {
     "I1": "U_MG15",
@@ -108,5 +102,6 @@
         "8192"
       ]
     }
-  }
+  },
+  "brief": "Describe the requested change and its acceptance criteria here."
 }

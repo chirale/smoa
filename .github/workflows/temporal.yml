@@ -1,0 +1,47 @@
+name: Temporal alternative acceptance
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  acceptance:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Install worker and real Filegnos
+        run: |
+          python -m pip install .
+          python -m pip install filegnos_support/filegnos-0.2.0-py3-none-any.whl
+      - name: Start pinned Temporal development server
+        run: |
+          curl --fail --location --retry 3 -o "$RUNNER_TEMP/temporal.tar.gz" https://github.com/temporalio/cli/releases/download/v1.11.0/temporal_cli_1.11.0_linux_amd64.tar.gz
+          printf '%s  %s\n' aa4f18975ef08c367052549568e06f94038a6c3755c4581fa1556f5eb62fa24f "$RUNNER_TEMP/temporal.tar.gz" | sha256sum --check
+          tar -xzf "$RUNNER_TEMP/temporal.tar.gz" -C "$RUNNER_TEMP"
+          "$RUNNER_TEMP/temporal" server start-dev --headless --ip 127.0.0.1 --port 7233 --db-filename "$RUNNER_TEMP/temporal.db" > "$RUNNER_TEMP/temporal.log" 2>&1 &
+          for attempt in $(seq 1 30); do
+            if "$RUNNER_TEMP/temporal" operator cluster health; then exit 0; fi
+            sleep 1
+          done
+          cat "$RUNNER_TEMP/temporal.log"
+          exit 1
+      - name: All acceptance tests, with no silent skips
+        env:
+          SMOA_TEMPORAL_TEST_ADDRESS: 127.0.0.1:7233
+          PYTHONDONTWRITEBYTECODE: '1'
+        run: |
+          python -B - <<'PY'
+          import unittest
+          suite = unittest.defaultTestLoader.discover('test')
+          result = unittest.TextTestRunner(verbosity=2).run(suite)
+          if result.skipped:
+              raise SystemExit('Acceptance suite must not skip tests: ' + repr(result.skipped))
+          raise SystemExit(not result.wasSuccessful())
+          PY

@@ -5,8 +5,9 @@ The pure-Python wheel in this directory comes from the
 the package sources, Apache 2.0 license, notice and original MIT attribution.
 Keep the command catalog, index queries and filesystem searches in Filegnos.
 
-SMoA uses the wheel for offline installation in its managed environment.
-When a compatible external client lacks the discovery helpers,
+The Temporal experiment does not install or manage Filegnos. Install the client
+and start its local index service explicitly before real runs or inventory.
+When a compatible external client lacks the inventory helpers,
 `filegnos_support` uses the wheel's `engine_catalog` and `engine_scan` modules
 under a private import name. It leaves the user's installed client untouched.
 
@@ -22,8 +23,7 @@ under a private import name. It leaves the user's installed client untouched.
    ```
 
 2. Check the wheel content against the tested source tree. Update the filename
-   and digest in `filegnos_setup.py` and the file list in `install_state.py`.
-   Keep one version here. Check that the installer still accepts the intended
-   SQLite and extractor versions.
-3. Run the SMoA suite against both the checked-out Filegnos and the installed
-   wheel. Keep the legacy CI job while supporting pre-`engines` API v1 services.
+   and digest in `filegnos_support/__init__.py`, retaining one wheel. Keep it in
+   the package data so the read-only compatibility adapter works after install.
+3. Run `test.test_temporal_catalog` against the installed wheel and the inventory
+   adapter tests against pre-`engines` API v1 services while retaining that support.

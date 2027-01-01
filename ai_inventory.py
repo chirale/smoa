@@ -56,7 +56,7 @@ def display(report, *, limit=None):
     print(f"SMoA inventory · {report['platform']} {report['architecture']} · "
           f"Filegnos: {state['checkpoint_count']} indexed roots")
     if state["checkpoint_count"] == 0:
-        print("Index empty. Run prepare-setup --inventory-only --scan DIR for each application or model directory.")
+        print("Index empty. Use Filegnos to index each intended application or model directory, then retry inventory.")
     elif not report["engines"] or not report["models"]:
         print("No matches in one or more categories. Check which application and model directories are indexed.")
     if state["coverage_gaps"]:

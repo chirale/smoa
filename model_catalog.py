@@ -1,11 +1,12 @@
 """Small curated vocabulary. A name match is not a compatibility assessment."""
 
+from importlib.resources import files
 from pathlib import Path
 import re
 import tomllib
 
 
-PATH = Path(__file__).with_name("models.toml")
+PATH = files("smoa_temporal").joinpath("models.toml")
 _LIMIT = 1024 * 1024
 
 
@@ -15,7 +16,7 @@ def key(text):
 
 def load(path=None):
     """Read the bundled catalog or a caller-selected catalog, with bounded input."""
-    with Path(path or PATH).open("rb") as stream:
+    with (Path(path) if path is not None else PATH).open("rb") as stream:
         raw = stream.read(_LIMIT + 1)
     if len(raw) > _LIMIT:
         raise ValueError("Model catalog exceeds the size limit")

@@ -1,0 +1,28 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "smoa-temporal"
+version = "0.1.0"
+description = "Serial local IPM runs orchestrated by Temporal"
+requires-python = ">=3.11"
+dependencies = ["temporalio==1.38.0"]
+
+[project.scripts]
+smoa-temporal = "smoa_temporal.cli:main"
+
+[tool.setuptools]
+py-modules = [
+  "ai_inventory", "engine_inventory", "filegnos_inventory", "model_inventory",
+  "model_catalog", "omlx_installation", "method", "demo", "opencode_client",
+  "metal", "runtime_profiles", "thermal", "supervision", "credential_store",
+  "credential_probe", "local_providers", "diagnostics", "smoa",
+]
+
+[tool.setuptools.packages.find]
+include = ["smoa_temporal*", "filegnos_support*"]
+
+[tool.setuptools.package-data]
+smoa_temporal = ["models.toml"]
+filegnos_support = ["*.whl", "README.md"]

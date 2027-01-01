@@ -248,7 +248,7 @@ export function renderSvg(bundle) {
   const width = 1080, mapSize = 740, mapLeft = (width - mapSize) / 2, mapTop = 118;
   const indexTop = mapTop + mapSize + 48, columns = 3, rows = Math.ceil(bundle.count / columns);
   const rowHeight = 28, footerTop = indexTop + rows * rowHeight + 28, height = footerTop + 112;
-  const palette = ['#b95818', '#16815d', '#8053b8', '#b25d13', '#5a6c28', '#8e4d67'];
+  const palette = ['#b95818', '#16815d', '#8053b8', '#b83270', '#5a6c28', '#8e4d67'];
   const families = Object.keys(bundle.family_labels);
   const colors = Object.fromEntries(families.map((key, i) => [key, palette[i % palette.length]]));
   const groups = new Map();

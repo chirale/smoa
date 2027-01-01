@@ -17,7 +17,8 @@
     "framework": 2.5,
     "general": 1.5,
     "sandbox": 1,
-    "schedule": 1
+    "schedule": 1,
+    "inference": 3
   },
   "tag_labels": {
     "coding": "Coding",
@@ -35,12 +36,14 @@
     "framework": "SDK / framework",
     "general": "Uso generale",
     "sandbox": "Sandbox",
-    "schedule": "Pianificazione temporale"
+    "schedule": "Pianificazione temporale",
+    "inference": "Runtime / serving modelli"
   },
   "family_labels": {
     "workflows": "Procedure e coding",
     "interfaces": "Interfacce e sessioni",
-    "frameworks": "Framework e AI generalista"
+    "frameworks": "Framework e AI generalista",
+    "inference": "Runtime e inferenza"
   },
   "projects": [
     {
@@ -1607,12 +1610,17 @@
         "local",
         "remote",
         "sandbox",
-        "general"
+        "general",
+        "inference"
       ],
       "evidence": [
         {
           "url": "https://github.com/unslothai/unsloth/blob/0912dda3c217b8e34569d8e741c9a31ad94dae14/README.md",
           "claim_it": "Il README distingue Studio web da Desktop e Core e documenta modelli locali, strumenti, sandbox e accesso LAN/remoto."
+        },
+        {
+          "url": "https://unsloth.ai/docs/basics/api",
+          "claim_it": "Studio carica ed esegue modelli locali e può esporli tramite API; non è soltanto un client per un server esterno."
         }
       ],
       "caveat_it": "Si osserva Studio con tool chat; Desktop, Core e i client esterni collegati tramite Unsloth Start sono modalità distinte.",
@@ -1624,6 +1632,633 @@
         "commit": "0912dda3c217b8e34569d8e741c9a31ad94dae14",
         "readme_blob": "5e7ca62f0e98eaf3357add64e3a19c18ee0cfd47"
       }
+    },
+    {
+      "id": "pi",
+      "name": "Pi Coding Agent",
+      "repo": "earendil-works/pi",
+      "url": "https://pi.dev",
+      "family": "workflows",
+      "similar_to": "smoa",
+      "mode": "Agente di coding terminale estensibile con SDK e RPC",
+      "tags": [
+        "coding",
+        "terminal",
+        "session",
+        "local",
+        "framework"
+      ],
+      "description_it": "Agente di coding da terminale estensibile con pacchetti, strumenti e skill, sessioni riprendibili, modalità RPC/SDK e collegamento anche a modelli locali.",
+      "caveat_it": "Il repository canonico attuale è earendil-works/pi, già badlogic/pi-mono. Il nodo riguarda la CLI: Roam e Durable sono componenti distinti. Sub-agenti e plan mode non sono inclusi nel nucleo; l'inferenza locale richiede un server esterno compatibile.",
+      "evidence": [
+        {
+          "url": "https://github.com/earendil-works/pi/blob/1b2b86ba26ee0624c9538c14824562798e45b07b/packages/coding-agent/README.md",
+          "claim_it": "Documenta CLI di coding, estensioni, skill, modalità print/JSON, RPC e SDK TypeScript; dichiara che sub-agenti e plan mode non fanno parte del nucleo."
+        },
+        {
+          "url": "https://github.com/earendil-works/pi/blob/1b2b86ba26ee0624c9538c14824562798e45b07b/packages/coding-agent/docs/models.md",
+          "claim_it": "Documenta modelli locali attraverso llama.cpp e endpoint compatibili come Ollama e LM Studio."
+        },
+        {
+          "url": "https://github.com/earendil-works/pi/blob/1b2b86ba26ee0624c9538c14824562798e45b07b/packages/coding-agent/docs/usage.md",
+          "claim_it": "Documenta salvataggio automatico delle sessioni, ripresa, alberi, fork, clone ed esportazione."
+        },
+        {
+          "url": "https://pi.dev",
+          "claim_it": "Il sito ufficiale descrive Pi CLI e rinvia al repository earendil-works/pi, distinguendo CLI, Roam e Durable."
+        },
+        {
+          "url": "https://github.com/earendil-works/pi/blob/1b2b86ba26ee0624c9538c14824562798e45b07b/LICENSE",
+          "claim_it": "Codice distribuito con licenza MIT."
+        }
+      ],
+      "snapshot": "2027-01-01 · fonte 1b2b86b",
+      "snapshot_metadata": {
+        "date": "2027-01-01",
+        "retrieved_at": "2027-01-01T13:53:22Z",
+        "commit": "1b2b86ba26ee0624c9538c14824562798e45b07b",
+        "commit_date": "2027-01-01T13:03:20Z",
+        "archived": false,
+        "license": "MIT",
+        "latest_release": {
+          "tag": "v1.12.0",
+          "published_at": "2026-12-25T18:51:28Z",
+          "url": "https://github.com/earendil-works/pi/releases/tag/v1.12.0",
+          "prerelease": false
+        },
+        "release_note_it": "Release più recente riportata dall'API GitHub al momento della lettura.",
+        "source_files": [
+          {
+            "path": "packages/coding-agent/README.md",
+            "blob": "90609b610f018b24b84919fb46d3996f3d3dec44"
+          },
+          {
+            "path": "packages/coding-agent/docs/models.md",
+            "blob": "d1e5bfa2e199310bc47785e1e5123966fd2b498e"
+          },
+          {
+            "path": "packages/coding-agent/docs/usage.md",
+            "blob": "c71d4c38cfdf66e77b709238f6c0d710796a466a"
+          },
+          {
+            "path": "LICENSE",
+            "blob": "84a048b9045e3c033b64f816af23a8cfde001e06"
+          }
+        ],
+        "previous_repository": "badlogic/pi-mono"
+      },
+      "stage": 60
+    },
+    {
+      "id": "zed",
+      "name": "Zed",
+      "repo": "zed-industries/zed",
+      "url": "https://github.com/zed-industries/zed",
+      "family": "interfaces",
+      "similar_to": "bridge",
+      "mode": "Editor desktop, Zed Agent e agenti esterni ACP",
+      "tags": [
+        "coding",
+        "ide",
+        "session",
+        "local",
+        "git",
+        "terminal",
+        "remote"
+      ],
+      "description_it": "Editor desktop che affianca un agente nativo, agenti esterni via ACP e thread terminale, con conversazioni per progetto, worktree e provider locali configurabili.",
+      "caveat_it": "È un editor/interfaccia, non un backend di inferenza: Ollama e llama.cpp eseguono i modelli. Gli agenti ACP conservano configurazione, autenticazione e runtime propri; importazione e ripresa dipendono dall'integrazione. Thread paralleli e revisione umana dei diff non equivalgono al ciclo seriale IPM o al gate automatico di SMoA. Il README documenta macOS, Linux e Windows; requisiti grafici e requisiti del modello locale sono distinti.",
+      "evidence": [
+        {
+          "url": "https://github.com/zed-industries/zed/blob/main/README.md",
+          "claim_it": "Il README presenta un editor di codice desktop e download per macOS, Linux e Windows; la versione web è indicata come non disponibile."
+        },
+        {
+          "url": "https://zed.dev/docs/ai/agent-panel",
+          "claim_it": "Agent Panel consente agli agenti di leggere, modificare ed eseguire codice, gestisce conversazioni e thread terminale e offre accettazione o rifiuto umano dei singoli cambiamenti."
+        },
+        {
+          "url": "https://zed.dev/docs/ai/external-agents",
+          "claim_it": "Gli agenti esterni comunicano tramite ACP; Zed ospita i thread, mentre runtime, modelli e autenticazione restano generalmente gestiti dall'agente."
+        },
+        {
+          "url": "https://zed.dev/docs/ai/parallel-agents",
+          "claim_it": "Thread indipendenti possono usare agenti differenti ed essere raggruppati per progetto; sono documentati cronologia, importazione condizionata al supporto dell'agente e isolamento dei checkout con Git worktree."
+        },
+        {
+          "url": "https://zed.dev/docs/ai/use-a-local-model",
+          "claim_it": "Zed Agent e le funzioni native supportano server locali llama.cpp, Ollama e altre API compatibili; gli agenti esterni richiedono una configurazione separata."
+        },
+        {
+          "url": "https://zed.dev/docs/windows",
+          "claim_it": "La guida Windows documenta sviluppo remoto via SSH e WSL e distingue i requisiti della GPU per il rendering dell'editor."
+        },
+        {
+          "url": "https://zed.dev/docs/macos",
+          "claim_it": "La guida macOS indica macOS 12 o successivo, processori Intel o Apple Silicon e rendering tramite Metal; questi requisiti non descrivono il backend LLM."
+        },
+        {
+          "url": "https://zed.dev/docs/linux",
+          "claim_it": "La guida Linux descrive compatibilità GPU Vulkan e requisiti glibc per le build distribuite, oltre alle varianti che richiedono compilazione da sorgente."
+        }
+      ],
+      "snapshot": "2027-01-01 · README blob d193a3e",
+      "snapshot_metadata": {
+        "accessed_at": "2027-01-01",
+        "readme_blob_sha": "d193a3e91f001eb0d30f2ddce96dffb8f71498cd",
+        "default_branch": "main",
+        "evidence_scope": "Fonti primarie e documentazione; nessuna installazione, esecuzione di modelli o prova di compatibilità con SMoA."
+      },
+      "stage": 60
+    },
+    {
+      "id": "omlx",
+      "name": "oMLX",
+      "repo": "jundot/omlx",
+      "url": "https://github.com/jundot/omlx",
+      "family": "inference",
+      "similar_to": "bridge",
+      "mode": "Server di inferenza, CLI e interfaccia macOS/web",
+      "tags": [
+        "inference",
+        "local",
+        "terminal",
+        "web",
+        "general"
+      ],
+      "description_it": "Server di inferenza locale centrato su MLX e Apple Silicon, con batching continuo, cache KV RAM/SSD, gestione dei modelli e API per i client agentici.",
+      "caveat_it": "Il server principale richiede macOS e Apple Silicon; l'helper CUDA/Linux riguarda il prefill. I GGUF passano dal motore esterno Splash e dalle sue compatibilità. La cache KV riusa calcoli, non costituisce memoria semantica dell'agente.",
+      "evidence": [
+        {
+          "url": "https://github.com/jundot/omlx/blob/6ef6e9be621782d91713a11eb4b8d949d9fa929e/README.md",
+          "claim_it": "Documenta requisiti Apple Silicon/macOS, CLI, dashboard e chat web, API OpenAI/Anthropic, batching e cache KV a due livelli."
+        },
+        {
+          "url": "https://github.com/jundot/omlx/blob/6ef6e9be621782d91713a11eb4b8d949d9fa929e/README.md",
+          "claim_it": "Documenta prefill con helper NVIDIA/Linux e modelli GGUF mediante Splash esterno; non equivale a un server principale universale per Linux."
+        },
+        {
+          "url": "https://github.com/jundot/omlx/blob/6ef6e9be621782d91713a11eb4b8d949d9fa929e/LICENSE",
+          "claim_it": "Codice distribuito con licenza Apache-2.0."
+        }
+      ],
+      "snapshot": "2027-01-01 · fonte 6ef6e9b",
+      "snapshot_metadata": {
+        "date": "2027-01-01",
+        "retrieved_at": "2027-01-01T13:53:22Z",
+        "commit": "6ef6e9be621782d91713a11eb4b8d949d9fa929e",
+        "commit_date": "2027-01-01T13:51:21Z",
+        "archived": false,
+        "license": "Apache-2.0",
+        "latest_release": {
+          "tag": "v0.8.10.dev2",
+          "published_at": "2026-12-30T19:32:27Z",
+          "url": "https://github.com/jundot/omlx/releases/tag/v0.8.10.dev2",
+          "prerelease": false
+        },
+        "release_note_it": "Release più recente riportata dall'API GitHub al momento della lettura.",
+        "source_files": [
+          {
+            "path": "README.md",
+            "blob": "ff4066ce62afbf1492cf07a671ff06b5f5910e0e"
+          },
+          {
+            "path": "LICENSE",
+            "blob": "f9ad266467e436d44150cc53ec6d5ce0a24dc242"
+          }
+        ]
+      },
+      "stage": 60
+    },
+    {
+      "id": "ds4",
+      "name": "DwarfStar (ds4)",
+      "repo": "antirez/ds4",
+      "url": "https://github.com/antirez/ds4",
+      "family": "inference",
+      "similar_to": "bridge",
+      "mode": "Motore locale con server HTTP e agente di coding nativo",
+      "tags": [
+        "inference",
+        "local",
+        "terminal",
+        "coding",
+        "session"
+      ],
+      "description_it": "Motore locale per una selezione di modelli e GGUF, con backend Metal/CUDA/ROCm, server compatibile con API diffuse e agente ds4-agent integrato.",
+      "caveat_it": "Supporta i modelli e i GGUF selezionati dal progetto, non qualsiasi GGUF. Lo streaming degli esperti da SSD scambia velocità con capacità e non elimina gli altri requisiti di memoria; ds4-agent e ds4-server sono modalità distinte.",
+      "evidence": [
+        {
+          "url": "https://github.com/antirez/ds4/blob/18495dccf94a1f15c5e3442437dcfc01f1649859/README.md",
+          "claim_it": "Specifica selezione ristretta di modelli, hardware Metal/CUDA/ROCm, CLI ds4, server ds4-server e agente nativo ds4-agent con salvataggio/ripresa delle sessioni."
+        },
+        {
+          "url": "https://github.com/antirez/ds4/blob/18495dccf94a1f15c5e3442437dcfc01f1649859/docs/SERVER.md",
+          "claim_it": "Il server espone Chat Completions, Responses e Messages; supporta strumenti e streaming."
+        },
+        {
+          "url": "https://github.com/antirez/ds4/blob/18495dccf94a1f15c5e3442437dcfc01f1649859/docs/SSD_STREAMING.md",
+          "claim_it": "Lo streaming conserva una cache limitata di esperti e legge quelli mancanti dal GGUF, sacrificando velocità per capacità."
+        },
+        {
+          "url": "https://github.com/antirez/ds4/blob/18495dccf94a1f15c5e3442437dcfc01f1649859/LICENSE",
+          "claim_it": "Codice distribuito con licenza MIT."
+        }
+      ],
+      "snapshot": "2027-01-01 · fonte 18495dc",
+      "snapshot_metadata": {
+        "date": "2027-01-01",
+        "retrieved_at": "2027-01-01T13:53:22Z",
+        "commit": "18495dccf94a1f15c5e3442437dcfc01f1649859",
+        "commit_date": "2026-12-30T14:13:47Z",
+        "archived": false,
+        "license": "MIT",
+        "latest_release": null,
+        "release_note_it": "Nessuna release pubblicata restituita dall'API GitHub al momento della lettura.",
+        "source_files": [
+          {
+            "path": "README.md",
+            "blob": "99a5ecae430eab3f6e349e2f020cc8b3648f4ca2"
+          },
+          {
+            "path": "docs/SERVER.md",
+            "blob": "593de6a8628ee56052c8bedd3741ccf8d3c6384b"
+          },
+          {
+            "path": "docs/SSD_STREAMING.md",
+            "blob": "f5ded9cfab15ff50afb4f814d059a837df05ea66"
+          },
+          {
+            "path": "LICENSE",
+            "blob": "c5b10d432f8b1ce00e1f666f30be04b63cc46dd6"
+          }
+        ]
+      },
+      "stage": 60
+    },
+    {
+      "id": "llama-cpp",
+      "name": "llama.cpp",
+      "repo": "ggml-org/llama.cpp",
+      "url": "https://github.com/ggml-org/llama.cpp",
+      "family": "inference",
+      "similar_to": "bridge",
+      "mode": "Motore C/C++ con CLI e server HTTP",
+      "tags": [
+        "inference",
+        "local",
+        "terminal",
+        "web",
+        "general"
+      ],
+      "description_it": "Motore C/C++ per inferenza locale su CPU e GPU, con CLI, server HTTP e chat integrata, disponibile su diversi backend hardware.",
+      "caveat_it": "È infrastruttura di inferenza: i client agentici forniscono il proprio ciclo di lavoro. Architetture, quantizzazioni, template e funzionalità disponibili dipendono dal modello e dal backend.",
+      "evidence": [
+        {
+          "url": "https://github.com/ggml-org/llama.cpp/blob/7f5d6806daf908a21f9ce87afc5ef23eb6e5086e/README.md",
+          "claim_it": "Presenta inferenza locale/cloud e comandi CLI e server per eseguire modelli."
+        },
+        {
+          "url": "https://github.com/ggml-org/llama.cpp/blob/7f5d6806daf908a21f9ce87afc5ef23eb6e5086e/tools/server/README.md",
+          "claim_it": "Documenta inferenza CPU/GPU, Llama Chat integrata, API compatibili OpenAI/Anthropic, batching e uso di strumenti."
+        },
+        {
+          "url": "https://github.com/ggml-org/llama.cpp/blob/7f5d6806daf908a21f9ce87afc5ef23eb6e5086e/docs/build.md",
+          "claim_it": "Documenta backend Metal, CUDA, HIP e Vulkan; Metal è abilitato di default sulle build macOS."
+        },
+        {
+          "url": "https://github.com/ggml-org/llama.cpp/blob/7f5d6806daf908a21f9ce87afc5ef23eb6e5086e/LICENSE",
+          "claim_it": "Codice distribuito con licenza MIT."
+        }
+      ],
+      "snapshot": "2027-01-01 · fonte 7f5d680",
+      "snapshot_metadata": {
+        "date": "2027-01-01",
+        "retrieved_at": "2027-01-01T13:53:22Z",
+        "commit": "7f5d6806daf908a21f9ce87afc5ef23eb6e5086e",
+        "commit_date": "2027-01-01T12:37:50Z",
+        "archived": false,
+        "license": "MIT",
+        "latest_release": {
+          "tag": "v1.3.0",
+          "published_at": "2026-12-31T14:33:09Z",
+          "url": "https://github.com/ggml-org/llama.cpp/releases/tag/v1.3.0",
+          "prerelease": false
+        },
+        "release_note_it": "Release più recente riportata dall'API GitHub al momento della lettura.",
+        "source_files": [
+          {
+            "path": "README.md"
+          },
+          {
+            "path": "tools/server/README.md",
+            "blob": "f21933411a1b59e2b2a6cca6a5971838a691408a"
+          },
+          {
+            "path": "docs/build.md",
+            "blob": "4ec9f42279eed7ee513689035fe56c029d4db2a8"
+          },
+          {
+            "path": "LICENSE",
+            "blob": "e7dca554bcb802f98408383a864404e3aa4eacca"
+          }
+        ]
+      },
+      "stage": 60
+    },
+    {
+      "id": "mlx-lm",
+      "name": "MLX LM",
+      "repo": "ml-explore/mlx-lm",
+      "url": "https://github.com/ml-explore/mlx-lm",
+      "family": "inference",
+      "similar_to": "bridge",
+      "mode": "Libreria Python e CLI per modelli MLX",
+      "tags": [
+        "inference",
+        "local",
+        "terminal",
+        "framework",
+        "general"
+      ],
+      "description_it": "Pacchetto Python per generazione e fine-tuning di modelli linguistici su Apple Silicon, con API programmabile, CLI, quantizzazione e gestione della cache.",
+      "caveat_it": "MLX LM è una libreria per modelli linguistici costruita su MLX, distinta dal framework MLX e dal server oMLX. Servono architetture e pesi compatibili; non fornisce da sola un agente di coding.",
+      "evidence": [
+        {
+          "url": "https://github.com/ml-explore/mlx-lm/blob/bd0c171d51c5791b9640688ae23b915cf3fdf4b5/README.md",
+          "claim_it": "Documenta generazione e fine-tuning su Apple Silicon, API Python load/generate, CLI generate/chat/server, quantizzazione e cache del prompt."
+        },
+        {
+          "url": "https://github.com/ml-explore/mlx-lm/blob/bd0c171d51c5791b9640688ae23b915cf3fdf4b5/LICENSE",
+          "claim_it": "Codice distribuito con licenza MIT."
+        }
+      ],
+      "snapshot": "2027-01-01 · fonte bd0c171",
+      "snapshot_metadata": {
+        "date": "2027-01-01",
+        "retrieved_at": "2027-01-01T13:53:22Z",
+        "commit": "bd0c171d51c5791b9640688ae23b915cf3fdf4b5",
+        "commit_date": "2026-12-16T23:56:09Z",
+        "archived": false,
+        "license": "MIT",
+        "latest_release": {
+          "tag": "v0.32.2",
+          "published_at": "2026-10-16T02:49:02Z",
+          "url": "https://github.com/ml-explore/mlx-lm/releases/tag/v0.32.2",
+          "prerelease": false
+        },
+        "release_note_it": "Release più recente riportata dall'API GitHub al momento della lettura.",
+        "source_files": [
+          {
+            "path": "README.md",
+            "blob": "0346168a1d71377b9baf51edb35d9a5b176a0dc4"
+          },
+          {
+            "path": "LICENSE",
+            "blob": "98ff47b9ef9d4ac9f1a4bde3db13dd27456c5ea1"
+          }
+        ]
+      },
+      "stage": 60
+    },
+    {
+      "id": "ollama",
+      "name": "Ollama",
+      "repo": "ollama/ollama",
+      "family": "inference",
+      "similar_to": "smoa",
+      "mode": "Runtime e gestione di modelli locali",
+      "tags": [
+        "inference",
+        "local",
+        "terminal",
+        "general"
+      ],
+      "description_it": "Runtime con gestione dei modelli, chat da terminale e API per collegare applicazioni e coding agent a modelli locali o cloud.",
+      "caveat_it": "La modalità rappresentata è il runtime locale; l'offerta cloud è distinta. L'integrazione documentata con OpenCode non prova che Ollama sia già un engine gestito dal supervisore SMoA, né trasferisce al runtime il workflow dell'agente.",
+      "evidence": [
+        {
+          "url": "https://github.com/ollama/ollama/blob/main/README.md",
+          "claim_it": "Il README documenta esecuzione locale, chat con ollama run, API per eseguire e gestire modelli e integrazioni con client esterni."
+        },
+        {
+          "url": "https://docs.ollama.com/integrations/opencode",
+          "claim_it": "Ollama può configurare e avviare OpenCode con modelli locali o cloud; la guida documenta anche il provider API locale."
+        }
+      ],
+      "url": "https://github.com/ollama/ollama",
+      "snapshot": "2027-01-01 · README blob 2a7dd78",
+      "snapshot_metadata": {
+        "accessed_at": "2027-01-01",
+        "readme_blob_sha": "2a7dd787dc04fad1536797c7a64f9c3d85fa0782",
+        "default_branch": "main",
+        "evidence_scope": "Fonti primarie e documentazione; nessuna installazione, esecuzione di modelli o prova di compatibilità con SMoA."
+      },
+      "stage": 60
+    },
+    {
+      "id": "lm-studio",
+      "name": "LM Studio",
+      "repo": "lmstudio-ai/lms",
+      "url": "https://lmstudio.ai",
+      "family": "inference",
+      "similar_to": "bridge",
+      "mode": "Applicazione desktop e server locale; CLI lms / daemon llmster",
+      "tags": [
+        "inference",
+        "local",
+        "terminal",
+        "general"
+      ],
+      "description_it": "Applicazione per scaricare, gestire e usare modelli locali via chat e API, con runtime llama.cpp o MLX su Mac, CLI lms e modalità headless llmster.",
+      "caveat_it": "Il repository indicato contiene la CLI lms MIT, non il sorgente completo dell'app LM Studio, che usa termini proprietari. MLX è disponibile su Apple Silicon; i runtime e le architetture compatibili restano vincolanti.",
+      "evidence": [
+        {
+          "url": "https://lmstudio.ai/docs/app",
+          "claim_it": "Documenta chat e gestione locale dei modelli, API, macOS/Windows/Linux, runtime llama.cpp, MLX su Apple Silicon e daemon headless llmster."
+        },
+        {
+          "url": "https://github.com/lmstudio-ai/lms/blob/9be2c69133e3723a40bb9b72ebae3f281f16a98c/README.md",
+          "claim_it": "La CLI lms elenca i modelli, li carica o rimuove dalla memoria e controlla il server locale; appartiene al monorepo lmstudio.js."
+        },
+        {
+          "url": "https://github.com/lmstudio-ai/lms/blob/9be2c69133e3723a40bb9b72ebae3f281f16a98c/LICENSE",
+          "claim_it": "La CLI pubblicata in questo repository è MIT; questa licenza non descrive l'intera applicazione desktop."
+        },
+        {
+          "url": "https://lmstudio.ai/app-terms",
+          "claim_it": "I termini della desktop app concedono una licenza d'uso e riservano codice e diritti proprietari all'azienda; sono distinti dalla licenza MIT della CLI."
+        }
+      ],
+      "snapshot": "2027-01-01 · docs ufficiali e CLI 9be2c69",
+      "snapshot_metadata": {
+        "date": "2027-01-01",
+        "retrieved_at": "2027-01-01T13:53:22Z",
+        "commit": "9be2c69133e3723a40bb9b72ebae3f281f16a98c",
+        "commit_date": "2026-12-23T15:01:54Z",
+        "archived": false,
+        "license": "MIT",
+        "latest_release": null,
+        "release_note_it": "Nessuna release pubblicata restituita dall'API GitHub al momento della lettura.",
+        "source_files": [
+          {
+            "path": "README.md",
+            "blob": "2d95286cc94bad6709a87fb68641aaf52854c419"
+          },
+          {
+            "path": "LICENSE",
+            "blob": "62735c5282350366b9bd958821332e18f2a69360"
+          }
+        ],
+        "scope_it": "Commit, licenza MIT e stato del repository si riferiscono alla CLI lms. App LM Studio verificata nelle documentazioni e nei termini ufficiali, non con un hash del sorgente dell'app.",
+        "app_license": "Proprietaria: LM Studio Desktop App Terms of Service, versione 2026-08-23."
+      },
+      "stage": 60
+    },
+    {
+      "id": "localai",
+      "name": "LocalAI",
+      "repo": "mudler/LocalAI",
+      "family": "inference",
+      "similar_to": "bridge",
+      "mode": "Serving multi-backend e interfaccia di chat",
+      "tags": [
+        "inference",
+        "local",
+        "web",
+        "session",
+        "general"
+      ],
+      "description_it": "Piattaforma che esegue modelli su hardware proprio tramite più backend e offre API, interfaccia web, chat e progetti.",
+      "caveat_it": "La scheda comprende server e interfaccia integrata; i backend determinano compatibilità e consumo delle risorse. Funzioni team e add-on possono dipendere dalla build; la chat integrata non equivale al recupero delle sessioni native dei provider offerto da Bureau.",
+      "evidence": [
+        {
+          "url": "https://github.com/mudler/LocalAI/blob/master/README.md",
+          "claim_it": "Il README documenta modelli eseguiti sulle proprie macchine, API compatibili OpenAI/Anthropic, backend modulari e interfaccia web con chat e progetti."
+        },
+        {
+          "url": "https://localai.io/docs/features/projects/",
+          "claim_it": "I progetti raggruppano chat, file e note e impostano gli strumenti delle nuove conversazioni; la fonte distingue organizzazione dei file e permessi effettivi."
+        }
+      ],
+      "url": "https://github.com/mudler/LocalAI",
+      "snapshot": "2027-01-01 · README blob c49b276",
+      "snapshot_metadata": {
+        "accessed_at": "2027-01-01",
+        "readme_blob_sha": "c49b27695cf879a5cbad88fdfabe24e6eff07118",
+        "default_branch": "master",
+        "evidence_scope": "Fonti primarie e documentazione; nessuna installazione, esecuzione di modelli o prova di compatibilità con SMoA."
+      },
+      "stage": 60
+    },
+    {
+      "id": "jan",
+      "name": "Jan",
+      "repo": "janhq/jan",
+      "family": "interfaces",
+      "similar_to": "bridge",
+      "mode": "Desktop e Local API Server",
+      "tags": [
+        "inference",
+        "local",
+        "session",
+        "general"
+      ],
+      "description_it": "Applicazione desktop per scaricare ed eseguire modelli locali, organizzare conversazioni e offrire un server API ad altre applicazioni.",
+      "caveat_it": "Si rappresentano Jan Desktop e il Local API Server, non Jan Web o il Jan Agent installabile separatamente. I provider cloud sono opzionali e Cowork è indicato come preview; non si attribuisce al desktop un workflow di verifica del codice obbligatorio.",
+      "evidence": [
+        {
+          "url": "https://github.com/janhq/jan/blob/main/README.md",
+          "claim_it": "Il README documenta modelli locali, assistenti, provider cloud opzionali, server OpenAI-compatible e motore llama.cpp incorporato."
+        },
+        {
+          "url": "https://docs.jan.ai/desktop",
+          "claim_it": "La documentazione separa Jan Desktop, Jan Server, Jan Web, Jan CLI/Agent e funzioni in preview."
+        },
+        {
+          "url": "https://docs.jan.ai/desktop/projects",
+          "claim_it": "La guida documenta progetti per organizzare il lavoro e le conversazioni dell'app desktop."
+        }
+      ],
+      "url": "https://github.com/janhq/jan",
+      "snapshot": "2027-01-01 · README blob 3df69d8",
+      "snapshot_metadata": {
+        "accessed_at": "2027-01-01",
+        "readme_blob_sha": "3df69d83a5c522ac6ff3b3ecedabca8186d12e4a",
+        "default_branch": "main",
+        "evidence_scope": "Fonti primarie e documentazione; nessuna installazione, esecuzione di modelli o prova di compatibilità con SMoA."
+      },
+      "stage": 60
+    },
+    {
+      "id": "vllm",
+      "name": "vLLM",
+      "repo": "vllm-project/vllm",
+      "family": "inference",
+      "similar_to": "smoa",
+      "mode": "Libreria e server di inferenza",
+      "tags": [
+        "inference",
+        "local",
+        "framework",
+        "general"
+      ],
+      "description_it": "Libreria e server di inferenza con batching continuo, gestione della cache KV e parallelismo per servire modelli su hardware proprio.",
+      "caveat_it": "È il livello di serving, non un coordinatore di lavori di coding. Hardware, modello e backend determinano le capacità effettive; Apple Silicon passa anche attraverso il plugin esterno vLLM-Metal. Non è documentata qui un'integrazione pronta con SMoA.",
+      "evidence": [
+        {
+          "url": "https://github.com/vllm-project/vllm/blob/main/README.md",
+          "claim_it": "Il README descrive inferenza e serving, PagedAttention, batching continuo, prefix caching, modelli multimodali, parallelismo distribuito e API compatibili OpenAI/Anthropic."
+        },
+        {
+          "url": "https://docs.vllm.ai/en/latest/getting_started/installation/",
+          "claim_it": "La guida elenca piattaforme GPU e CPU ed esplicita Apple Silicon via vLLM-Metal e hardware plugin esterni."
+        }
+      ],
+      "url": "https://github.com/vllm-project/vllm",
+      "snapshot": "2027-01-01 · README blob d012614",
+      "snapshot_metadata": {
+        "accessed_at": "2027-01-01",
+        "readme_blob_sha": "d01261427d0535d9e8f2494f1fc6704e6488bbf4",
+        "default_branch": "main",
+        "evidence_scope": "Fonti primarie e documentazione; nessuna installazione, esecuzione di modelli o prova di compatibilità con SMoA."
+      },
+      "stage": 60
+    },
+    {
+      "id": "litellm",
+      "name": "LiteLLM",
+      "repo": "BerriAI/litellm",
+      "family": "frameworks",
+      "similar_to": "bridge",
+      "mode": "Gateway API e SDK",
+      "tags": [
+        "framework",
+        "local",
+        "web",
+        "general"
+      ],
+      "description_it": "Gateway e SDK che uniformano l'accesso a provider di modelli e aggiungono instradamento, bilanciamento e controllo delle chiamate.",
+      "caveat_it": "LiteLLM inoltra le richieste: non esegue i pesi e quindi non riceve il tag inference. local indica l'integrazione documentata con server come Ollama, non un motore incorporato; la dashboard amministra il gateway, non importa le sessioni dei coding agent.",
+      "evidence": [
+        {
+          "url": "https://github.com/BerriAI/litellm/blob/main/README.md",
+          "claim_it": "Il README distingue Python SDK e AI Gateway e documenta API uniforme, load balancing, gestione degli accessi e dashboard amministrativa."
+        },
+        {
+          "url": "https://docs.litellm.ai/docs/providers/ollama",
+          "claim_it": "La guida mostra SDK e proxy collegati a Ollama su localhost e richiede che il server Ollama sia già in esecuzione."
+        }
+      ],
+      "url": "https://github.com/BerriAI/litellm",
+      "snapshot": "2027-01-01 · README blob 6e66f2e",
+      "snapshot_metadata": {
+        "accessed_at": "2027-01-01",
+        "readme_blob_sha": "6e66f2ef4d835c44b3fa722f5df7df3897d9d320",
+        "default_branch": "main",
+        "evidence_scope": "Fonti primarie e documentazione; nessuna installazione, esecuzione di modelli o prova di compatibilità con SMoA."
+      },
+      "stage": 60
     }
   ]
 }

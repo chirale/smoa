@@ -15,7 +15,7 @@
       --border:#d9dce0; --card:#f6f7f8; --card-foreground:#202124;
       --secondary:#e9ecf0; --link:#2455ba; --ring:#446ad3;
       --viz-series-1:#446ad3; --viz-series-2:#b95818;
-      --viz-series-3:#16815d; --viz-series-4:#8053b8;
+      --viz-series-3:#16815d; --viz-series-4:#8053b8; --viz-series-5:#b83270;
     }
     @media(prefers-color-scheme:dark) {
       :root {
@@ -23,7 +23,7 @@
         --border:#414447; --card:#202326; --card-foreground:#efefed;
         --secondary:#303438; --link:#a7c3ff; --ring:#7199f5;
         --viz-series-1:#7199f5; --viz-series-2:#ffb26b;
-        --viz-series-3:#62d4a8; --viz-series-4:#c6a4ef;
+        --viz-series-3:#62d4a8; --viz-series-4:#c6a4ef; --viz-series-5:#f48abb;
       }
     }
     * { box-sizing:border-box; }
@@ -75,6 +75,7 @@
     #agent-atlas-__COUNT__ .legend-dot { display:inline-block; width:8px; height:8px; border-radius:50%; background:var(--viz-series-2); }
     #agent-atlas-__COUNT__ .legend-dot.interfaces { background:var(--viz-series-3); }
     #agent-atlas-__COUNT__ .legend-dot.frameworks { background:var(--viz-series-4); }
+    #agent-atlas-__COUNT__ .legend-dot.inference { background:var(--viz-series-5); }
     #agent-atlas-__COUNT__ .heat-ramp { width:64px; height:9px; border-radius:5px; background:linear-gradient(to right,color-mix(in srgb,var(--viz-series-1) 3%,var(--background)),color-mix(in srgb,var(--viz-series-1) 65%,var(--background))); }
     #agent-atlas-__COUNT__ .selection-layout { display:grid; gap:8px; }
     #agent-atlas-__COUNT__ .selection-top { display:flex; align-items:baseline; gap:10px; flex-wrap:wrap; }
@@ -107,6 +108,7 @@
     <span class="legend-item"><i class="legend-dot"></i><span data-family="workflows">Procedure e coding</span></span>
     <span class="legend-item"><i class="legend-dot interfaces"></i><span data-family="interfaces">Interfacce e sessioni</span></span>
     <span class="legend-item" data-role="framework-legend"><i class="legend-dot frameworks"></i><span data-family="frameworks">Framework e AI generalista</span></span>
+    <span class="legend-item" data-role="inference-legend" hidden><i class="legend-dot inference"></i><span data-family="inference">Runtime e inferenza</span></span>
     <span class="legend-item"><i class="heat-ramp"></i>Densità: bassa → alta</span>
     <span class="legend-item" data-role="coincidence-legend" hidden>② Più progetti nello stesso punto</span>
   </div>
@@ -136,15 +138,23 @@
     const storageKey = 'smoa-agent-atlas-v1';
     let initial = {};
     try { initial = JSON.parse(window.localStorage.getItem(storageKey)) || {}; } catch (_) { /* Storage is optional, including for file:// documents. */ }
-    let selected = projects.some(p => p.id === initial.selected) ? initial.selected : projects.find(p => p.id === 'smoa')?.id || projects[0].id;
-    let query = typeof initial.query === 'string' ? initial.query.slice(0,160) : '';
+    function projectFromHash() {
+      try {
+        const id = decodeURIComponent((window.location?.hash || '').slice(1));
+        return projects.some(p => p.id === id) ? id : null;
+      } catch (_) { return null; }
+    }
+    const linkedProject = projectFromHash();
+    const entryProject = linkedProject || (projects.some(p => p.id === initial.selected) ? initial.selected : projects.find(p => p.id === 'smoa')?.id || projects[0].id);
+    let selected = entryProject;
+    let query = !linkedProject && typeof initial.query === 'string' ? initial.query.slice(0,160) : '';
     let zoom = 1, panX = 0, panY = 0, hover = null, width = 0, height = 0, pointer = null;
     let colors, plotted = [], labelHits = [], densityImage, densityMax = 1;
     const tags = bundle.tag_labels;
     const escapeHTML = s => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
     const normalize = s => s.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'');
     const matches = p => !query || normalize([p.name,p.description_it,p.mode||'',...p.tags.map(t=>tags[t])].join(' ')).includes(normalize(query));
-    const colorIndex = p => p.family === 'interfaces' ? 3 : p.family === 'frameworks' ? 4 : 2;
+    const colorIndex = p => p.family === 'inference' ? 5 : p.family === 'interfaces' ? 3 : p.family === 'frameworks' ? 4 : 2;
     const pcolor = p => colors['series'+colorIndex(p)];
     function readColor(token) {
       const el = document.createElement('span'); el.style.color = `var(${token})`; root.appendChild(el);
@@ -152,7 +162,7 @@
     }
     function getColors() {
       colors = {bg:readColor('--background'),fg:readColor('--foreground'),muted:readColor('--muted-foreground'),border:readColor('--border'),card:readColor('--card')};
-      for (let i=1;i<=4;i++) colors['series'+i]=readColor('--viz-series-'+i);
+      for (let i=1;i<=5;i++) colors['series'+i]=readColor('--viz-series-'+i);
     }
     function rgb(css) {
       const temp=document.createElement('canvas');temp.width=temp.height=1;
@@ -190,11 +200,19 @@
       detail.querySelectorAll('[data-project]').forEach(b=>b.addEventListener('click',()=>choose(b.dataset.project)));
       select.value=selected;
     }
-    function choose(id) {
+    function choose(id, {updateHash=true, resetView=false} = {}) {
+      const p=projects.find(p=>p.id===id);
+      if(!p)return;
       selected=id;
-      const p=projects.find(p=>p.id===id),pos=screen(p.x,p.y);
+      if(resetView){zoom=1;panX=panY=0;query='';search.value='';}
+      const pos=screen(p.x,p.y);
       if(width&&(pos[0]<35||pos[0]>width-35||pos[1]<35||pos[1]>height-35)){panX+=width/2-pos[0];panY+=height/2-pos[1];}
       updateDetails();draw();persist();
+      if(updateHash && window.location && projectFromHash()!==id){
+        const hash='#'+encodeURIComponent(id);
+        try { window.history.pushState(null,'',hash); }
+        catch (_) { try { window.location.hash=hash; } catch (_) { /* Selection still works if URL updates are restricted. */ } }
+      }
     }
     function pick(id) { const same=coincident(projects.find(p=>p.id===id)).filter(matches);if(!same.length)return;const at=same.findIndex(p=>p.id===selected);choose(same.length>1&&at>=0?same[(at+1)%same.length].id:same.find(p=>p.id===id)?.id||same[0].id); }
     function draw() {
@@ -273,10 +291,15 @@
     search.value=query;search.addEventListener('input',()=>{query=search.value;draw();persist();});
     root.querySelectorAll('[data-family]').forEach(label=>{label.textContent=bundle.family_labels[label.dataset.family]||label.textContent;});
     root.querySelector('[data-role="framework-legend"]').hidden=!projects.some(p=>p.family==='frameworks');
+    root.querySelector('[data-role="inference-legend"]').hidden=!projects.some(p=>p.family==='inference');
     root.querySelector('[data-role="coincidence-legend"]').hidden=groups.length===projects.length;
     root.querySelector('[data-role="projection"]').textContent='Distorsione della proiezione: stress normalizzato '+bundle.projection.normalizedStress.toFixed(3).replace('.',',')+' (0 = distanze preservate; scala della mappa adattata ai tag). È una misura del disegno, non dei progetti.';
     root.querySelector('[data-role="method"]').textContent='Pesi dei tag: '+Object.entries(bundle.weights).map(([k,v])=>`${tags[k]} ${v}`).join(' · ')+'. Tag “inferenza locale”: supporto documentato a modelli locali, non semplice self-hosting.';
     getColors();density();updateDetails();resize();new ResizeObserver(resize).observe(root.querySelector('.map-shell'));
+    window.addEventListener('hashchange',()=>{
+      const id=projectFromHash() || (!window.location?.hash ? entryProject : null);
+      if(id)choose(id,{updateHash:false,resetView:true});
+    });
     window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change',()=>{getColors();density();draw();});
     root.dataset.ready='true';
   })();

@@ -1,8 +1,8 @@
-# Agent atlas: 48 projects around SMoA and Bureau
+# Agent atlas: 60 projects around SMoA and Bureau
 
-This atlas compares documented features of coding workflows, agent interfaces, runtimes and frameworks. It starts from two different responsibilities: SMoA supervises a serial coding procedure, while Bureau provides an interface to coding-agent sessions. The selection includes neighboring approaches and more general infrastructure; it is not a market census or a recommendation ranking.
+This atlas compares documented features of coding workflows, agent interfaces and frameworks, inference runtimes, model serving and API gateways. It starts from two different responsibilities: SMoA supervises a serial coding procedure, while Bureau provides an interface to coding-agent sessions. The selection includes neighboring approaches and the infrastructure beneath them; it is not a market census or a recommendation ranking.
 
-[![Static preview of the 48-project atlas; open the interactive map.](agent-atlas.svg)](https://chirale.github.io/smoa/agent-atlas.html)
+[![Static preview of the 60-project atlas; open the interactive map.](agent-atlas.svg)](https://chirale.github.io/smoa/agent-atlas.html)
 
 ## Open the interactive map
 
@@ -14,9 +14,29 @@ On GitHub, the HTML file viewer shows source rather than running the interactive
 
 Search by project or feature, select a point or use the project menu, and zoom to inspect dense regions. Each project has a description, limitations and primary-source links. The related-project buttons use the original feature distances, not distances measured from the drawing.
 
+## Link to a project
+
+Append the project's stable `id` from the dataset as a URL fragment. Examples include [Bureau](https://chirale.github.io/smoa/agent-atlas.html#bureau), [Pi](https://chirale.github.io/smoa/agent-atlas.html#pi), [Zed](https://chirale.github.io/smoa/agent-atlas.html#zed), [oMLX](https://chirale.github.io/smoa/agent-atlas.html#omlx) and [DwarfStar](https://chirale.github.io/smoa/agent-atlas.html#ds4). This also works on the downloaded HTML, such as `agent-atlas.html#bureau`.
+
+Selecting a project updates the address, so copying the URL shares the selected project. Browser Back and Forward follow these selections. An explicit project link takes precedence over the saved selection and opens with an unfiltered, complete view. Unknown or malformed fragments are ignored; links use IDs rather than display names, including for projects that share a position.
+
+## Why these 12 additions
+
+The expansion from 48 to 60 projects fills gaps by architectural role. It preserves the original projects and adds the following comparisons:
+
+| Group | Projects | Value for the comparison |
+| --- | --- | --- |
+| Coding harness and editor | Pi Coding Agent, Zed | Compare an extensible terminal agent and an editor with native/ACP agents against SMoA's prescribed procedure and Bureau's session interface. |
+| Engines used by SMoA | oMLX, DwarfStar (ds4) | Make model execution and service lifecycle visible as a separate responsibility; DwarfStar also has its own coding-agent mode. |
+| Inference libraries and servers | llama.cpp, MLX LM, vLLM | Distinguish model execution, hardware backends and serving libraries from agent orchestration. |
+| Model management and applications | Ollama, LM Studio, LocalAI, Jan | Show different combinations of model management, local serving, chat and application interfaces. Each card identifies the represented mode. |
+| API gateway | LiteLLM | Represent provider mediation and routing without treating the gateway as an engine that executes model weights. |
+
+SGLang was also reviewed and deferred: its current tags would overlap substantially with vLLM in this map. That is a limit of the chosen annotations and sample, not a judgment about either project's quality. Inclusion does not establish that a project is a supported SMoA engine or that an integration was tested here.
+
 ## What the map represents
 
-The evidence snapshot is **1 January 2027**. The map does not fetch live project information. Some included projects have changed names, entered maintenance or been archived; their cards explain the status observed in the sources. The sample also includes source-available or fair-code projects, so it should not be described as 48 open-source coding agents.
+The evidence snapshot is **1 January 2027**. The map does not fetch live project information. Some included projects have changed names, entered maintenance or been archived; their cards explain the status observed in the sources. The sample also includes proprietary, source-available and fair-code projects, so it should not be described as 60 open-source coding agents.
 
 Each record identifies a project and, where needed, a specific mode. For example, Aider represents architect/editor and OpenHands SDK represents the iterative-refinement recipe. These are not claims about every mode of either product. Frameworks describe available building blocks; an application must still choose and implement a procedure. Renamed projects and their aliases are counted once.
 
@@ -27,9 +47,10 @@ The broad tags need to be read with each project's evidence:
 - **Workflow / planning** includes configured procedures and planning facilities; it does not always mean an enforced outer protocol.
 - **Verification / review** includes executable checks, model critique and human diff review. It does not imply an independent reviewer or mandatory acceptance tests.
 - **Local inference** requires documented support for local models, directly or through an explicitly supported configuration. Running an interface or tool process on one's computer is insufficient.
+- **Runtime / model serving** (`inference`, weight **3**) means the represented mode executes or serves models, including through a bundled backend. Merely connecting to a provider does not qualify: Zed and LiteLLM can use local models without receiving this tag. Unsloth Studio now carries it for its inference facilities; Hermes remains represented as a persistent personal agent, not an inference engine.
 - **Multiple agents**, **sessions** and **sandbox** describe different mechanisms across projects. Serial roles, parallel workers, persistent conversations and optional execution backends retain their limits in the cards.
 
-The family colors are editorial groupings for navigation. They are not clusters discovered by the projection.
+The family colors are editorial groupings for navigation. The new **Runtime e inferenza** family identifies projects primarily represented as model runtimes or servers. Family and tags answer different questions: an interface such as Jan can include serving, and a broader workbench such as Unsloth Studio can expose inference without moving into that family. The families are not clusters discovered by the projection.
 
 ## Similarity, projection and density
 
@@ -43,9 +64,9 @@ Shared features reduce distance; features recorded for only one project increase
 
 Classical multidimensional scaling (MDS) projects those distances into two dimensions, using the two largest positive eigenvalues of the centered squared-distance matrix. Rotation and reflection orient SMoA toward the left and Bureau toward the right without changing pairwise projected distances. The axes have no independent meaning or unit. Projection compresses information: a nearby point in the drawing may not be one of the nearest projects in the original tag distances. The interface reports projection diagnostics and calculates related-project links from the original distances.
 
-Projects with identical tag sets share a position. In this snapshot, this includes Bureau/CloudCLI and OpenChamber/Paradev/Claude Code. Coincidence means the annotation does not distinguish them, not that the products are interchangeable. The interface and project menu allow these records to be inspected individually.
+Projects with identical tag sets share a position. The current generated bundle reports five groups: Bureau/CloudCLI; OpenChamber/Claude Code/Paradev; Trae Agent/Pi Coding Agent; oMLX/llama.cpp; and Ollama/LM Studio. Coincidence means the annotation does not distinguish them, not that the products are interchangeable. The interface and project menu allow these records to be inspected individually. Recheck the generated `projection.coincidentGroups` when updating the dataset.
 
-The heat layer sums Gaussian kernels centered on the projected points, with sigma 0.17 in the normalized map coordinates. Intensity is relative to the maximum in this map. It shows the density of the **selected sample**, not quality, popularity, adoption or benchmark results. Search highlights matches without changing the underlying density. Changing the sample, tags or weights can move every point and change the heat layer; those changes do not by themselves indicate product evolution.
+The heat layer sums Gaussian kernels centered on the projected points, with sigma 0.17 in the normalized map coordinates. Intensity is relative to the maximum in this map. It shows the density of the **selected sample**, not quality, popularity, adoption or benchmark results. Search highlights matches without changing the underlying density. Adding 12 projects and introducing the inference tag changes the distances and projection. More generally, changing the sample, tags or weights can move every point and change the heat layer; those changes do not measure performance or by themselves indicate product evolution.
 
 ## Update the evidence and regenerate
 

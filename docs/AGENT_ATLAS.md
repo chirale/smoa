@@ -1,6 +1,6 @@
-# Agent atlas: 60 projects around SMoA and Bureau
+# Agent atlas: 60 projects and their documented capabilities
 
-This atlas compares documented features of coding workflows, agent interfaces and frameworks, inference runtimes, model serving and API gateways. It starts from two different responsibilities: SMoA supervises a serial coding procedure, while Bureau provides an interface to coding-agent sessions. The selection includes neighboring approaches and the infrastructure beneath them; it is not a market census or a recommendation ranking.
+This atlas compares documented features of coding workflows, agent interfaces and frameworks, inference runtimes, model serving and API gateways. Each project is described through its own purpose and represented mode. The selection covers applications and the infrastructure beneath them; it is not a market census or a recommendation ranking.
 
 [![Static preview of the 60-project atlas; open the interactive map.](agent-atlas.svg)](https://chirale.github.io/smoa/agent-atlas.html)
 
@@ -18,7 +18,7 @@ Search by project or feature, select a point or use the project menu, and zoom t
 
 Select project **A** with a normal click or the project menu, then **Shift+click** another point to choose **B**. A stays selected; another Shift+click replaces B. A normal click chooses a new A and closes the comparison. On a shared point, Shift+click cycles through the projects other than A. For a precise choice, including on mobile or with a keyboard, use **Confronta con**. **Chiudi confronto** returns to A's individual card.
 
-The table places A and B in columns, with rows for family, represented mode, description, tags, limitations, snapshot and project sources. It includes the union of their tags: each is marked **Annotato** or **Non annotato**, and differing annotations are highlighted. **Non annotato** means the reviewed evidence did not establish the tag; it does not mean **No**. Sources support the project record and are not automatically assigned to individual table cells.
+The table places A and B in columns, with rows for family, represented mode, description, tags, limitations, repository activity, snapshot and project sources. It includes the union of their tags: each is marked **Annotato** or **Non annotato**, and differing annotations are highlighted. **Non annotato** means the reviewed evidence did not establish the tag; it does not mean **No**. Sources support the project record and are not automatically assigned to individual table cells.
 
 A solid segment joins the two MDS positions. Its **d(tag)** label is the original weighted Jaccard distance, from **0** (identical annotated tag sets) to **1** (no shared tags). It is not the segment's exact length or a quality, performance or compatibility score. Projects with identical tags stay at the same point: the label appears beside that shared marker with distance zero, without artificial separation. Zooming and panning change the drawing, not the tag distance.
 
@@ -36,13 +36,13 @@ The expansion from 48 to 60 projects fills gaps by architectural role. It preser
 
 | Group | Projects | Value for the comparison |
 | --- | --- | --- |
-| Coding harness and editor | Pi Coding Agent, Zed | Compare an extensible terminal agent and an editor with native/ACP agents against SMoA's prescribed procedure and Bureau's session interface. |
-| Engines used by SMoA | oMLX, DwarfStar (ds4) | Make model execution and service lifecycle visible as a separate responsibility; DwarfStar also has its own coding-agent mode. |
+| Coding harness and editor | Pi Coding Agent, Zed | An extensible terminal agent with SDK/RPC support and a desktop editor hosting native and ACP agents. |
+| Local model runtimes | oMLX, DwarfStar (ds4) | Model execution and service lifecycle management; DwarfStar also has its own coding-agent mode. |
 | Inference libraries and servers | llama.cpp, MLX LM, vLLM | Distinguish model execution, hardware backends and serving libraries from agent orchestration. |
 | Model management and applications | Ollama, LM Studio, LocalAI, Jan | Show different combinations of model management, local serving, chat and application interfaces. Each card identifies the represented mode. |
 | API gateway | LiteLLM | Represent provider mediation and routing without treating the gateway as an engine that executes model weights. |
 
-SGLang was also reviewed and deferred: its current tags would overlap substantially with vLLM in this map. That is a limit of the chosen annotations and sample, not a judgment about either project's quality. Inclusion does not establish that a project is a supported SMoA engine or that an integration was tested here.
+SGLang was also reviewed and deferred: its current tags would overlap substantially with vLLM in this map. That is a limit of the chosen annotations and sample, not a judgment about either project's quality. Inclusion does not establish that integrations between the selected projects were tested here.
 
 ## What the map represents
 
@@ -61,6 +61,16 @@ The broad tags need to be read with each project's evidence:
 - **Multiple agents**, **sessions** and **sandbox** describe different mechanisms across projects. Serial roles, parallel workers, persistent conversations and optional execution backends retain their limits in the cards.
 
 The family colors are editorial groupings for navigation. The new **Runtime e inferenza** family identifies projects primarily represented as model runtimes or servers. Family and tags answer different questions: an interface such as Jan can include serving, and a broader workbench such as Unsloth Studio can expose inference without moving into that family. The families are not clusters discovered by the projection.
+
+## Repository activity and the dagger marker
+
+**†** identifies a repository whose latest default-branch commit predates the activity check by more than one calendar year. The comparison uses the commit's **committer date**, not its author date or GitHub's `pushed_at`. The cutoff is midnight UTC on `activity.checked_at`, minus one calendar year; a 29 February check uses 28 February in the preceding year when needed. The commit must be **strictly earlier** than the cutoff. The status is fixed to the recorded check, so opening the same offline file later does not change it.
+
+The generator derives `project.activity_status` as `inactive`, `recent` or `unknown`. A verified commit on or after the cutoff is `recent`; this does not assert that a project is actively maintained. Missing or unverifiable commit data is `unknown` and retains a dot instead of †. Repository archiving is a separate recorded fact and does not determine the annual inactivity marker.
+
+At the **1 January 2027** check, **Plandex** (latest commit 3 October 2025) and **Agentless** (22 December 2024) receive †. **1Code** and **Flowise** are archived but have commits within the preceding year, so they do not receive it. The measure concerns the checked repository and branch, including documentation or automated commits; it does not establish whether an entire product has been abandoned.
+
+Activity records include source URLs and any component limits in `scope_it`. For example, LM Studio's public activity record covers the **lms CLI**, and Claude Code's covers its **public repository**, not the proprietary runtime or the whole product. Read that scope alongside the date.
 
 ## Similarity, projection and density
 
@@ -82,16 +92,21 @@ The heat layer sums Gaussian kernels centered on the projected points, with sigm
 
 [agent-atlas-data.json](agent-atlas-data.json) is the authoritative input. Its schema has `schema_version: 1`, the evidence `date`, `weights`, `tag_labels`, `family_labels` and the `projects` array. The generated HTML embeds a copy so that it works offline; editing the JSON alone does not update the HTML or preview.
 
+Each project's `activity` records `checked_at`, the canonical `repository`, `branch`, `archived`, `last_commit_at`, `last_commit_sha`, `last_commit_url` and `source_url`, with an optional `scope_it` or note for limits. The generated `activity_status` is derived from these observations; do not enter a maintenance verdict manually.
+
+If repository metadata cannot be verified, `branch` and `archived` may be null with an explanatory `note_it`. An unknown branch also requires null commit date, SHA and URL. Keep the attempted metadata URL as `source_url`; an entirely absent `activity` record is also shown as unknown.
+
 1. Revisit the primary sources for the affected projects. Confirm the named mode, feature claims, maintenance status and any renaming. Preserve the distinction between a commit identifier and a README blob identifier in snapshot metadata.
-2. Update the project's tags, evidence URLs and claims, description, caveats and snapshot. Retain stable IDs for renamed projects rather than adding an alias as another project. Change the dataset date when publishing a newly reviewed snapshot.
-3. If changing tag meanings or weights, review the affected records together. Do not silently interpret an existing tag more strongly than its supporting evidence.
-4. From a repository checkout, regenerate both artifacts with **Node.js 18 or later**:
+2. Update the project's tags, evidence URLs and claims, description, caveats and snapshot. Describe its purpose and mode independently, without using another atlas project as the baseline. Retain stable IDs for renamed projects rather than adding an alias as another project. Change the dataset date when publishing a newly reviewed snapshot.
+3. Refresh activity from repository metadata at `https://api.github.com/repos/OWNER/REPO`: resolve the canonical repository, read `default_branch` and record `archived` separately. Request `https://api.github.com/repos/OWNER/REPO/commits?sha=DEFAULT_BRANCH&per_page=1` with the branch URL-encoded. Record the first commit's `commit.committer.date`, SHA and HTML URL, the request URL and the UTC check date. Do not substitute `pushed_at` or the author date. If access or evidence is unavailable, retain null values with an explanatory note rather than inferring inactivity. Document a component-only repository in `scope_it`.
+4. If changing tag meanings or weights, review the affected records together. Do not silently interpret an existing tag more strongly than its supporting evidence.
+5. From a repository checkout, regenerate both artifacts with **Node.js 18 or later**:
 
 ```bash
 node tools/render_agent_atlas.mjs
 ```
 
-The generator uses Node's standard library; no npm packages or model inference are needed. It reads the JSON and [HTML template](../tools/agent-atlas.template.html), then writes `docs/agent-atlas.html` and `docs/agent-atlas.svg`. Review the generated diff, confirm the record count and source links, and open the standalone HTML to check search, selection, zoom, coincident records, comparison controls and shared pair links. Regeneration with unchanged inputs should produce unchanged artifacts. Check that the committed artifacts match their inputs without rewriting them:
+The generator runs offline using Node's standard library; it does not fetch repository activity, install npm packages or run model inference. It reads the JSON and [HTML template](../tools/agent-atlas.template.html), then writes `docs/agent-atlas.html` and `docs/agent-atlas.svg`. Review the generated diff, confirm the record count, source links and activity markers, and open the standalone HTML to check search, selection, zoom, coincident records, comparison controls and shared pair links. Regeneration with unchanged inputs should produce unchanged artifacts. Check that the committed artifacts match their inputs without rewriting them:
 
 ```bash
 node tools/render_agent_atlas.mjs --check

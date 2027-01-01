@@ -76,6 +76,8 @@
     #agent-atlas-__COUNT__ .legend-dot.interfaces { background:var(--viz-series-3); }
     #agent-atlas-__COUNT__ .legend-dot.frameworks { background:var(--viz-series-4); }
     #agent-atlas-__COUNT__ .legend-dot.inference { background:var(--viz-series-5); }
+    #agent-atlas-__COUNT__ .legend-dagger { font:700 22px Georgia,serif; line-height:1; font-style:normal; }
+    #agent-atlas-__COUNT__ .activity-details { margin-block:10px; }
     #agent-atlas-__COUNT__ .heat-ramp { width:64px; height:9px; border-radius:5px; background:linear-gradient(to right,color-mix(in srgb,var(--viz-series-1) 3%,var(--background)),color-mix(in srgb,var(--viz-series-1) 65%,var(--background))); }
     #agent-atlas-__COUNT__ .selection-layout { display:grid; gap:8px; }
     #agent-atlas-__COUNT__ .selection-top { display:flex; align-items:baseline; gap:10px; flex-wrap:wrap; }
@@ -123,6 +125,7 @@
     <span class="legend-item" data-role="inference-legend" hidden><i class="legend-dot inference"></i><span data-family="inference">Runtime e inferenza</span></span>
     <span class="legend-item"><i class="heat-ramp"></i>Densità: bassa → alta</span>
     <span class="legend-item" data-role="coincidence-legend" hidden>② Più progetti nello stesso punto</span>
+    <span class="legend-item" data-role="activity-legend"><i class="legend-dagger" aria-hidden="true">†</i>Ultimo commit oltre un anno prima della verifica</span>
   </div>
   <div class="card" data-role="single-card"><div class="selection-layout" aria-live="polite" data-role="selection"></div></div>
   <section class="card" data-role="comparison" aria-labelledby="comparison-title-__COUNT__" hidden>
@@ -138,6 +141,7 @@
     <p>Le ricerche evidenziano i punti senza cambiare la densità. Seleziona un punto, trascina la mappa su desktop o usa lo zoom. I collegamenti tratteggiati e le affinità della scheda sono calcolati sui tag originali, non sulle distanze approssimate nel disegno. Non indicano integrazioni.</p>
     <p>Con Shift + clic mantieni il progetto A e scegli il progetto B. Un clic normale sceglie una nuova base e chiude il confronto. Il segmento continuo mostra la coppia; «d(tag)» è la distanza sui tag, non la lunghezza esatta del segmento né una misura di qualità. Su un punto condiviso, Shift + clic scorre i progetti diversi da A; il menu permette la scelta precisa.</p>
     <p>I punti numerati contengono più progetti con gli stessi tag documentati: selezionali dalla scheda oppure tocca di nuovo il punto. Questa equivalenza nella classificazione non rende equivalenti i prodotti.</p>
+    <p>† indica che l’ultimo commit del ramo predefinito del repository di riferimento precede di oltre un anno la data della verifica. I pallini indicano gli altri casi, inclusi eventuali dati non verificati: la scheda riporta data, fonte e ambito. Un punto condiviso misto combina pallino e †. L’archiviazione è indicata separatamente. L’assenza di commit nel repository non prova che l’intero prodotto sia abbandonato, soprattutto se la fonte riguarda solo un componente. Il controllo è salvato nei dati e non cambia con l’orologio di chi apre la pagina.</p>
     <div data-role="projection"></div>
     <div data-role="method"></div>
   </div></details>
@@ -175,6 +179,19 @@
     let colors, plotted = [], labelHits = [], densityImage, densityMax = 1;
     const tags = bundle.tag_labels;
     const escapeHTML = s => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+    const isInactive = p => p.activity_status === 'inactive';
+    const projectLabel = p => (isInactive(p)?'† ':'')+p.name;
+    const dateText = value => value ? (value.length===10?value:new Date(value).toISOString().slice(0,10)).split('-').reverse().join('/') : 'Non verificata';
+    const activityState = p => isInactive(p) ? '† Ultimo commit oltre un anno prima della verifica' : p.activity_status === 'recent' ? 'Ultimo commit entro un anno dalla verifica' : 'Attività non verificata';
+    function activityCell(p) {
+      const a=p.activity;
+      if(!a)return escapeHTML(activityState(p));
+      const commit=a.last_commit_at&&a.last_commit_url?`<a href="${escapeHTML(a.last_commit_url)}" target="_blank" rel="noopener noreferrer">${dateText(a.last_commit_at)} ↗</a>`:'Non verificato';
+      const source=a.source_url?`<a href="${escapeHTML(a.source_url)}" target="_blank" rel="noopener noreferrer">Fonte del controllo ↗</a>`:'';
+      const note=a.note_it||a.note;
+      return `<div>${escapeHTML(activityState(p))}</div><div>Ultimo commit: ${commit}</div><div>Repository: ${escapeHTML(a.repository||'Non verificato')} · ramo ${escapeHTML(a.branch||'non verificato')}</div><div>Verifica: ${dateText(a.checked_at)} · ${source}</div>${a.scope_it?`<div>${escapeHTML(a.scope_it)}</div>`:''}${note?`<div>${escapeHTML(note)}</div>`:''}`;
+    }
+    const archiveText = p => p.activity?.archived === true ? 'Repository archiviato' : p.activity?.archived === false ? 'Repository non archiviato' : 'Archiviazione non verificata';
     const normalize = s => s.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'');
     const matches = p => !query || normalize([p.name,p.description_it,p.mode||'',...p.tags.map(t=>tags[t])].join(' ')).includes(normalize(query));
     const inPair=p=>Boolean(compareWith) && (p.id===selected || p.id===compareWith);
@@ -229,7 +246,7 @@
     }
     function updateComparison() {
       comparison.hidden=!compareWith;singleCard.hidden=Boolean(compareWith);
-      compareSelect.innerHTML='<option value="">Nessun confronto</option>'+projects.map(p=>`<option value="${escapeHTML(p.id)}"${p.id===selected?' disabled':''}>${escapeHTML(p.name)}</option>`).join('');
+      compareSelect.innerHTML='<option value="">Nessun confronto</option>'+projects.map(p=>`<option value="${escapeHTML(p.id)}"${p.id===selected?' disabled':''}>${escapeHTML(projectLabel(p))}</option>`).join('');
       compareSelect.value=compareWith || '';
       const table=root.querySelector('[data-role="comparison-table"]'), summary=root.querySelector('[data-role="compare-summary"]');
       if(!compareWith){table.innerHTML='';summary.textContent='';comparison.dataset.projectA='';comparison.dataset.projectB='';comparison.dataset.distance='';return;}
@@ -242,7 +259,7 @@
         const left=a.tags.includes(t),right=b.tags.includes(t);
         return `<tr data-feature="${escapeHTML(t)}" data-different="${left!==right}"><th scope="row">${escapeHTML(tags[t])}</th><td data-present="${left}">${left?'✓ Annotato':'— Non annotato'}</td><td data-present="${right}">${right?'✓ Annotato':'— Non annotato'}</td></tr>`;
       }).join('');
-      table.innerHTML=`<table class="comparison-table"><caption>Tag di almeno uno dei due progetti. «Non annotato» non prova che una funzione sia assente. Le righe evidenziate hanno annotazioni diverse.</caption><thead><tr><th scope="col">Caratteristica</th><th scope="col">A · <a href="#${encodeURIComponent(a.id)}">${escapeHTML(a.name)}</a></th><th scope="col">B · <a href="#${encodeURIComponent(b.id)}">${escapeHTML(b.name)}</a></th></tr></thead><tbody>${row('Famiglia',escapeHTML(bundle.family_labels[a.family]),escapeHTML(bundle.family_labels[b.family]))}${row('Modalità',escapeHTML(a.mode||'Progetto nel suo insieme'),escapeHTML(b.mode||'Progetto nel suo insieme'))}${row('Descrizione',escapeHTML(a.description_it),escapeHTML(b.description_it))}${featureRows}${row('Limiti del confronto',escapeHTML(a.caveat_it),escapeHTML(b.caveat_it))}${row('Snapshot',escapeHTML(a.snapshot||bundle.date),escapeHTML(b.snapshot||bundle.date))}${row('Fonti',sourceCell(a),sourceCell(b))}</tbody></table>`;
+      table.innerHTML=`<table class="comparison-table"><caption>Tag di almeno uno dei due progetti. «Non annotato» non prova che una funzione sia assente. Le righe evidenziate hanno annotazioni diverse.</caption><thead><tr><th scope="col">Caratteristica</th><th scope="col">A · <a href="#${encodeURIComponent(a.id)}">${escapeHTML(projectLabel(a))}</a></th><th scope="col">B · <a href="#${encodeURIComponent(b.id)}">${escapeHTML(projectLabel(b))}</a></th></tr></thead><tbody>${row('Famiglia',escapeHTML(bundle.family_labels[a.family]),escapeHTML(bundle.family_labels[b.family]))}${row('Modalità',escapeHTML(a.mode||'Progetto nel suo insieme'),escapeHTML(b.mode||'Progetto nel suo insieme'))}${row('Descrizione',escapeHTML(a.description_it),escapeHTML(b.description_it))}${featureRows}${row('Ambito e limiti',escapeHTML(a.caveat_it),escapeHTML(b.caveat_it))}${row('Attività del repository',activityCell(a),activityCell(b))}${row('Archiviazione',escapeHTML(archiveText(a)),escapeHTML(archiveText(b)))}${row('Snapshot',escapeHTML(a.snapshot||bundle.date),escapeHTML(b.snapshot||bundle.date))}${row('Fonti',sourceCell(a),sourceCell(b))}</tbody></table>`;
     }
     function setComparison(id, {updateHash=true} = {}) {
       compareWith=id!==selected && projects.some(p=>p.id===id) ? id : null;
@@ -255,8 +272,8 @@
     }
     function updateDetails() {
       const p=projects.find(p=>p.id===selected), near=neighbors(p), same=coincident(p);
-      detail.innerHTML=`<div class="selection-top"><h3>${escapeHTML(p.name)}</h3><span class="text-small">${escapeHTML(p.mode||bundle.family_labels[p.family])}</span></div><p>${escapeHTML(p.description_it)}</p><div class="selection-tags">${p.tags.map(t=>`<span class="tag">${escapeHTML(tags[t])}</span>`).join('')}</div><div class="text-small">${escapeHTML(p.caveat_it)}</div><div class="neighbor-row text-small"><span>Affinità per funzioni:</span>${near.map(n=>`<button class="btn btn-ghost" type="button" data-project="${escapeHTML(n.id)}">${escapeHTML(n.name)}</button>`).join('')}</div><details class="text-small"><summary>Fonti e riscontri (${p.evidence.length})</summary><div><ol class="sources">${p.evidence.map(s=>`<li><a href="${escapeHTML(s.url)}" target="_blank" rel="noopener noreferrer">${escapeHTML(s.claim_it)} ↗</a></li>`).join('')}</ol><span>${escapeHTML(p.snapshot||bundle.date)}</span></div></details>`;
-      if(same.length>1)detail.insertAdjacentHTML('afterbegin',`<div class="neighbor-row text-small" data-role="coincident"><span>Stesso punto, ${same.length} progetti:</span>${same.map(n=>`<button class="btn" type="button" data-project="${escapeHTML(n.id)}" aria-pressed="${n.id===p.id}">${escapeHTML(n.name)}</button>`).join('')}</div>`);
+      detail.innerHTML=`<div class="selection-top"><h3>${escapeHTML(projectLabel(p))}</h3><span class="text-small">${escapeHTML(p.mode||bundle.family_labels[p.family])}</span></div><p>${escapeHTML(p.description_it)}</p><div class="selection-tags">${p.tags.map(t=>`<span class="tag">${escapeHTML(tags[t])}</span>`).join('')}</div><div class="text-small">${escapeHTML(p.caveat_it)}</div><div class="activity-details text-small" data-role="activity">${activityCell(p)}<div>${escapeHTML(archiveText(p))}</div></div><div class="neighbor-row text-small"><span>Affinità per funzioni:</span>${near.map(n=>`<button class="btn btn-ghost" type="button" data-project="${escapeHTML(n.id)}">${escapeHTML(projectLabel(n))}</button>`).join('')}</div><details class="text-small"><summary>Fonti e riscontri (${p.evidence.length})</summary><div><ol class="sources">${p.evidence.map(s=>`<li><a href="${escapeHTML(s.url)}" target="_blank" rel="noopener noreferrer">${escapeHTML(s.claim_it)} ↗</a></li>`).join('')}</ol><span>${escapeHTML(p.snapshot||bundle.date)}</span></div></details>`;
+      if(same.length>1)detail.insertAdjacentHTML('afterbegin',`<div class="neighbor-row text-small" data-role="coincident"><span>Stesso punto, ${same.length} progetti:</span>${same.map(n=>`<button class="btn" type="button" data-project="${escapeHTML(n.id)}" aria-pressed="${n.id===p.id}">${escapeHTML(projectLabel(n))}</button>`).join('')}</div>`);
       detail.querySelectorAll('[data-project]').forEach(b=>b.addEventListener('click',()=>choose(b.dataset.project)));
       select.value=selected;
     }
@@ -311,20 +328,26 @@
         ctx.save();ctx.setLineDash([3,5]);ctx.strokeStyle=colors.muted;ctx.globalAlpha=.5;
         for(const q of neighbors(current)) {const pos=screen(q.x,q.y);ctx.beginPath();ctx.moveTo(...center);ctx.lineTo(...pos);ctx.stroke();}ctx.restore();
       }
-      const drawRank=g=>g.members.some(p=>p.id===selected)?1000:g.members.some(inPair)?900:g.members.length>1?500:g.p.id===hover?100:priority(g.p);
+      const drawRank=g=>g.members.some(p=>p.id===selected)?1000:g.members.some(inPair)?900:g.members.some(isInactive)?700:g.members.length>1?500:g.p.id===hover?100:priority(g.p);
       const ordered=[...plotted].sort((a,b)=>drawRank(a)-drawRank(b));
       for(const {p,members,pos} of ordered) {
         const active=members.some(hittable);ctx.globalAlpha=active?1:.18;
         const multiple=members.length>1, radius=multiple?10:p.id===selected||p.id===compareWith?7:(p.id==='smoa'||p.id==='bureau'?6:4.7);
+        const inactiveCount=members.filter(isInactive).length, allInactive=inactiveCount===members.length;
+        const hasA=Boolean(compareWith)&&members.some(q=>q.id===selected),hasB=members.some(q=>q.id===compareWith);
+        const marker=hasA&&hasB?'A/B':hasA?'A':hasB?'B':String(members.length);
         if(members.some(q=>q.id===selected)){ctx.strokeStyle=colors.fg;ctx.lineWidth=1.5;ctx.beginPath();ctx.arc(...pos,multiple?14:11,0,Math.PI*2);ctx.stroke();}
         if(members.some(q=>q.id===compareWith)){ctx.save();ctx.setLineDash([2,3]);ctx.strokeStyle=colors.fg;ctx.lineWidth=1.5;ctx.beginPath();ctx.arc(...pos,members.some(q=>q.id===selected)?18:multiple?14:11,0,Math.PI*2);ctx.stroke();ctx.restore();}
-        ctx.fillStyle=pcolor(p);ctx.beginPath();ctx.arc(...pos,radius,0,Math.PI*2);ctx.fill();
-        if(multiple){
-          const hasA=Boolean(compareWith)&&members.some(q=>q.id===selected),hasB=members.some(q=>q.id===compareWith);
-          const marker=hasA&&hasB?'A/B':hasA?'A':hasB?'B':String(members.length);
+        ctx.fillStyle=pcolor(p);
+        if(allInactive){
+          ctx.font='700 27px Georgia,serif';ctx.textAlign='center';ctx.textBaseline='middle';ctx.save();ctx.strokeStyle=colors.bg;ctx.lineWidth=3;ctx.strokeText('†',pos[0],pos[1]+1);ctx.restore();ctx.fillText('†',pos[0],pos[1]+1);ctx.textAlign='left';
+        }else{ctx.beginPath();ctx.arc(...pos,radius,0,Math.PI*2);ctx.fill();}
+        if(multiple&&!allInactive){
           ctx.fillStyle=colors.bg;ctx.beginPath();ctx.arc(...pos,8,0,Math.PI*2);ctx.fill();ctx.fillStyle=colors.fg;ctx.font=`600 ${marker==='A/B'?8:11}px system-ui,sans-serif`;ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillText(marker,pos[0],pos[1]+.5);ctx.textAlign='left';
         }
-        else if(inPair(p)){ctx.fillStyle=colors.bg;ctx.font='600 10px system-ui,sans-serif';ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillText(p.id===selected?'A':'B',pos[0],pos[1]+.5);ctx.textAlign='left';}
+        else if(inPair(p)&&!allInactive){ctx.fillStyle=colors.bg;ctx.font='600 10px system-ui,sans-serif';ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillText(p.id===selected?'A':'B',pos[0],pos[1]+.5);ctx.textAlign='left';}
+        if(allInactive&&(multiple||hasA||hasB)){ctx.fillStyle=colors.fg;ctx.font='600 10px system-ui,sans-serif';ctx.textBaseline='middle';ctx.fillText(marker,pos[0]+12,pos[1]+4);}
+        if(inactiveCount&&!allInactive){ctx.fillStyle=colors.fg;ctx.font='700 21px Georgia,serif';ctx.textAlign='center';ctx.textBaseline='middle';ctx.save();ctx.strokeStyle=colors.bg;ctx.lineWidth=3;ctx.strokeText('†',pos[0]+13,pos[1]-10);ctx.restore();ctx.fillText('†',pos[0]+13,pos[1]-10);ctx.textAlign='left';}
       }
       ctx.globalAlpha=1;
       const labels=[...plotted].sort((a,b)=>priority(b.p)-priority(a.p));
@@ -336,13 +359,18 @@
         if(!important&&!query&&boxes.length>=labelLimit&&zoom<1.4)continue;
         ctx.font=`${important?600:500} ${width<420?12:13}px system-ui,sans-serif`;
         const pairPrefix=compareWith?(members.some(q=>q.id===selected)&&members.some(q=>q.id===compareWith)?'A/B · ':p.id===selected?'A · ':p.id===compareWith?'B · ':''):'';
-        const name=pairPrefix+p.name+(members.length>1?' +'+(members.length-1):'');
+        const name=pairPrefix+projectLabel(p)+(members.length>1?' +'+(members.length-1):'');
         const tw=ctx.measureText(name).width, candidates=[];
         for(const gap of [16,30,46])candidates.push([pos[0]+gap,pos[1]-10],[pos[0]-tw-gap,pos[1]-10],[pos[0]-tw/2,pos[1]+gap],[pos[0]-tw/2,pos[1]-gap-21]);
         if(inPair(p))candidates.push([5,pos[1]-10],[width-tw-13,pos[1]-10],[pos[0]-tw/2,8],[pos[0]-tw/2,height-30]);
         let chosen=null;
         for(const [x,y] of candidates){const box={x,y,w:tw+8,h:21};if(x<5||x+box.w>width-5||y<5||y+21>height-5)continue;
-          const coversPoint=plotted.some(q=>{const px=Math.max(box.x-4,Math.min(q.pos[0],box.x+box.w+1)),py=Math.max(box.y-3,Math.min(q.pos[1],box.y+box.h+1));return Math.hypot(q.pos[0]-px,q.pos[1]-py)<(q.members.length>1?12:8);});
+          const coversPoint=plotted.some(q=>{const px=Math.max(box.x-4,Math.min(q.pos[0],box.x+box.w+1)),py=Math.max(box.y-3,Math.min(q.pos[1],box.y+box.h+1));
+            if(Math.hypot(q.pos[0]-px,q.pos[1]-py)<(q.members.length>1?12:8))return true;
+            if(!q.members.some(isInactive))return false;
+            const mixed=q.members.some(p=>!isInactive(p)),dx=q.pos[0]+(mixed?13:0),dy=q.pos[1]+(mixed?-10:1);
+            return box.x-4<dx+9&&box.x+box.w+1>dx-9&&box.y-3<dy+15&&box.y+box.h+1>dy-15;
+          });
           if(!coversPoint&&!boxes.some(b=>box.x<b.x+b.w&&box.x+box.w>b.x&&box.y<b.y+b.h&&box.y+box.h>b.y)){chosen=box;break;}}
         if(!chosen)continue;boxes.push(chosen);
         const endX=Math.max(chosen.x,Math.min(pos[0],chosen.x+chosen.w)),endY=Math.max(chosen.y,Math.min(pos[1],chosen.y+chosen.h));
@@ -360,6 +388,7 @@
       status.textContent=`${query?n+' corrispondenze · ':''}${projects.length} progetti${groups.length<projects.length?' / '+groups.length+' posizioni':''} · zoom ${Math.round(zoom*100)}%`;
       canvas.dataset.visibleCount=String(projects.length);canvas.dataset.matches=String(n);canvas.dataset.selected=selected;canvas.dataset.zoom=String(zoom);
       canvas.dataset.positionCount=String(groups.length);
+      canvas.dataset.inactiveCount=String(projects.filter(isInactive).length);
       canvas.dataset.selectedX=String(center[0]);canvas.dataset.selectedY=String(center[1]);
     }
     function priority(p) {return p.id===selected?11:p.id===compareWith?10:p.id===hover?9:(query&&matches(p))?8:(p.id==='smoa'||p.id==='bureau')?7:p.stage===6?5:p.stage===12?3:1;}
@@ -385,7 +414,7 @@
     root.querySelector('[data-action="zoom-in"]').addEventListener('click',()=>{zoom=Math.min(4,zoom*1.35);draw();});
     root.querySelector('[data-action="zoom-out"]').addEventListener('click',()=>{zoom=Math.max(1,zoom/1.35);draw();});
     root.querySelector('[data-action="reset"]').addEventListener('click',()=>{zoom=1;panX=panY=0;query='';search.value='';draw();persist();});
-    select.innerHTML=projects.map(p=>`<option value="${escapeHTML(p.id)}">${escapeHTML(p.name)}</option>`).join('');
+    select.innerHTML=projects.map(p=>`<option value="${escapeHTML(p.id)}">${escapeHTML(projectLabel(p))}</option>`).join('');
     select.addEventListener('change',()=>choose(select.value));
     compareSelect.addEventListener('change',()=>setComparison(compareSelect.value));
     root.querySelector('[data-action="clear-comparison"]').addEventListener('click',()=>{setComparison(null);compareSelect.focus();});

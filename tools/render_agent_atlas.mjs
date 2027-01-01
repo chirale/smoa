@@ -38,14 +38,70 @@ function httpsUrl(value, label) {
     `${label}: expected an HTTPS URL without embedded credentials`);
 }
 
+function calendarDate(value) {
+  if (typeof value !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return null;
+  const parsed = new Date(`${value}T00:00:00Z`);
+  return Number.isFinite(parsed.getTime()) && parsed.toISOString().slice(0, 10) === value ? parsed : null;
+}
+
+function isoTimestamp(value) {
+  if (typeof value !== 'string') return null;
+  const parts = /^(\d{4}-\d{2}-\d{2})T(\d{2}):(\d{2}):(\d{2})(?:\.\d{1,3})?(Z|[+-]\d{2}:\d{2})$/.exec(value);
+  if (!parts || !calendarDate(parts[1]) || Number(parts[2]) > 23 ||
+      Number(parts[3]) > 59 || Number(parts[4]) > 59) return null;
+  const parsed = new Date(value);
+  return Number.isFinite(parsed.getTime()) ? parsed : null;
+}
+
+/** Use the recorded check date, never the machine clock or repository archive flag. */
+export function activityStatus(activity) {
+  if (!plainObject(activity)) return 'unknown';
+  const checked = calendarDate(activity.checked_at), lastCommit = isoTimestamp(activity.last_commit_at);
+  if (!checked || !lastCommit) return 'unknown';
+  const cutoff = new Date(checked);
+  cutoff.setUTCFullYear(checked.getUTCFullYear() - 1);
+  // February 29 overflows into March in a non-leap year; clamp to February's last day.
+  if (cutoff.getUTCMonth() !== checked.getUTCMonth()) cutoff.setUTCDate(0);
+  return lastCommit.getTime() < cutoff.getTime() ? 'inactive' : 'recent';
+}
+
+function validateActivity(activity, id) {
+  const label = `${id}.activity`;
+  requireValue(plainObject(activity), `${label}: expected an object`);
+  requireValue(calendarDate(activity.checked_at), `${label}.checked_at: expected a valid YYYY-MM-DD date`);
+  requireValue(typeof activity.repository === 'string' &&
+    /^[A-Za-z0-9][A-Za-z0-9_.-]*\/[A-Za-z0-9_.-]+$/.test(activity.repository),
+  `${label}.repository: expected owner/name`);
+  httpsUrl(activity.source_url, `${label}.source_url`);
+  for (const field of ['scope_it', 'note_it', 'note']) {
+    if (activity[field] !== undefined) requireValue(nonempty(activity[field]), `${label}.${field}: expected nonempty text`);
+  }
+  const hasNote = ['scope_it', 'note_it', 'note'].some(field => nonempty(activity[field]));
+  requireValue(nonempty(activity.branch) || activity.branch === null && hasNote,
+    `${label}.branch: expected a default branch, or null with a scope or note`);
+  requireValue(typeof activity.archived === 'boolean' || activity.archived === null && hasNote,
+    `${label}.archived: expected a boolean, or null with a scope or note`);
+  if (activity.branch === null) {
+    requireValue(activity.last_commit_at === null && activity.last_commit_sha === null && activity.last_commit_url === null,
+      `${label}: an unknown default branch requires null commit date, SHA and URL`);
+  }
+  if (activity.last_commit_at === null) {
+    requireValue(activity.last_commit_sha === null && activity.last_commit_url === null,
+      `${label}: an unknown commit date requires null commit SHA and URL`);
+    requireValue(hasNote,
+      `${label}: an unknown commit date requires a scope or note`);
+  } else {
+    requireValue(isoTimestamp(activity.last_commit_at), `${label}.last_commit_at: expected an ISO timestamp or null`);
+    requireValue(typeof activity.last_commit_sha === 'string' && /^(?:[a-fA-F0-9]{40}|[a-fA-F0-9]{64})$/.test(activity.last_commit_sha),
+      `${label}.last_commit_sha: expected a full commit SHA`);
+    httpsUrl(activity.last_commit_url, `${label}.last_commit_url`);
+  }
+}
+
 /** Fail before writing anything when the annotated source is incomplete. */
 export function validateData(data) {
   requireValue(plainObject(data) && data.schema_version === 1, 'Expected schema_version 1');
-  requireValue(typeof data.date === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(data.date),
-    'date must use YYYY-MM-DD');
-  const parsedDate = new Date(`${data.date}T00:00:00Z`);
-  requireValue(Number.isFinite(parsedDate.getTime()) && parsedDate.toISOString().slice(0, 10) === data.date,
-    'date must be a valid calendar date');
+  requireValue(calendarDate(data.date), 'date must be a valid YYYY-MM-DD calendar date');
   for (const field of ['weights', 'tag_labels', 'family_labels']) {
     requireValue(plainObject(data[field]) && Object.keys(data[field]).length > 0,
       `${field} must be a nonempty object`);
@@ -95,6 +151,9 @@ export function validateData(data) {
     }
     requireValue(project.x === undefined && project.y === undefined,
       `${project.id}: source coordinates are derived, not editable fields`);
+    requireValue(!Object.hasOwn(project, 'activity_status'),
+      `${project.id}: activity_status is derived, not an editable field`);
+    if (project.activity !== undefined) validateActivity(project.activity, project.id);
   }
   return data;
 }
@@ -104,6 +163,7 @@ export function buildBundle(input) {
   validateData(input);
   const {weights, tag_labels, family_labels, date} = input;
   const projects = structuredClone(input.projects);
+  for (const project of projects) project.activity_status = activityStatus(project.activity);
   const n = projects.length;
   const D = projects.map(p => projects.map(q => {
     const union = [...new Set([...p.tags, ...q.tags])];
@@ -247,7 +307,7 @@ export function densityPng(projects) {
 export function renderSvg(bundle) {
   const width = 1080, mapSize = 740, mapLeft = (width - mapSize) / 2, mapTop = 118;
   const indexTop = mapTop + mapSize + 48, columns = 3, rows = Math.ceil(bundle.count / columns);
-  const rowHeight = 28, footerTop = indexTop + rows * rowHeight + 28, height = footerTop + 112;
+  const rowHeight = 28, footerTop = indexTop + rows * rowHeight + 28, height = footerTop + 180;
   const palette = ['#b95818', '#16815d', '#8053b8', '#b83270', '#5a6c28', '#8e4d67'];
   const families = Object.keys(bundle.family_labels);
   const colors = Object.fromEntries(families.map((key, i) => [key, palette[i % palette.length]]));
@@ -259,6 +319,14 @@ export function renderSvg(bundle) {
     groups.get(key).projects.push(p);
   }
   const entries = [...groups.values()];
+  for (const group of entries) {
+    const inactiveCount = group.projects.filter(p => p.activity_status === 'inactive').length;
+    group.activityStatus = inactiveCount === group.projects.length ? 'inactive' : inactiveCount ? 'mixed' : 'unmarked';
+    const [x, y] = group.position;
+    // Include the complete dagger glyph, its halo and the offset used by mixed groups.
+    group.markerBounds = group.activityStatus === 'inactive' ? {x: x - 10, y: y - 20, w: 20, h: 31} :
+      group.activityStatus === 'mixed' ? {x: x - 6, y: y - 26, w: 32, h: 34} : {x: x - 6, y: y - 6, w: 12, h: 12};
+  }
   const numbering = new Map(entries.flatMap(group => group.projects.map(p => [p.id, group.number])));
   const nodeLabel = group => {
     const anchor = group.projects.find(p => p.id === 'smoa' || p.id === 'bureau');
@@ -283,8 +351,8 @@ export function renderSvg(bundle) {
           box.y < mapTop || box.y + box.h > mapTop + mapSize) continue;
       const overlaps = occupied.filter(b => box.x < b.x + b.w + 3 && box.x + box.w + 3 > b.x &&
         box.y < b.y + b.h + 3 && box.y + box.h + 3 > b.y).length;
-      const covers = entries.filter(g => g.position[0] > box.x - 6 && g.position[0] < box.x + box.w + 6 &&
-        g.position[1] > box.y - 6 && g.position[1] < box.y + box.h + 6).length;
+      const covers = entries.filter(({markerBounds: b}) => box.x < b.x + b.w && box.x + box.w > b.x &&
+        box.y < b.y + b.h && box.y + box.h > b.y).length;
       const score = overlaps * 100000 + covers * 10000 + radius * radius + step;
       if (score < bestScore) { bestScore = score; best = {box, cx, cy, text}; }
     }
@@ -294,7 +362,7 @@ export function renderSvg(bundle) {
   const out = [
     `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}" role="img" aria-labelledby="atlas-title atlas-desc">`,
     `<title id="atlas-title">Atlante degli agenti: ${bundle.count} progetti</title>`,
-    `<desc id="atlas-desc">Mappa di affinità da tag documentati, con ${entries.length} posizioni e un indice di tutti i progetti. Il calore mostra la densità del campione, non qualità o popolarità. SMoA e Bureau sono evidenziati. L'HTML accanto a questo file offre ricerca, zoom, schede e fonti.</desc>`,
+    `<desc id="atlas-desc">Mappa di affinità da tag documentati, con ${entries.length} posizioni e un indice di tutti i progetti. Il calore mostra la densità del campione, non qualità o popolarità. SMoA e Bureau sono evidenziati. Il simbolo † indica un ultimo commit del ramo predefinito risalente a oltre un anno prima della verifica, non prova abbandono. L'HTML accanto a questo file offre ricerca, zoom, schede e fonti.</desc>`,
     '<style>text{font-family:system-ui,-apple-system,"Segoe UI",sans-serif;fill:#202939} .secondary{fill:#4b586d} .index-name{font-size:18px} a{text-decoration:none}</style>',
     `<rect width="${width}" height="${height}" fill="#ffffff"/>`,
     '<text x="40" y="42" font-size="28" font-weight="650">Atlante degli agenti</text>',
@@ -312,27 +380,44 @@ export function renderSvg(bundle) {
     const [nx, ny] = group.position, label = placed.get(group.number);
     out.push(`<path d="M${nx.toFixed(2)},${ny.toFixed(2)} L${label.cx.toFixed(2)},${label.cy.toFixed(2)}" fill="none" stroke="#8a96a9" stroke-width="1"/>`);
   }
+  const markerElements = [], labelElements = [], daggerElements = [];
   for (const group of entries) {
     const anchor = group.projects.find(p => p.id === 'smoa' || p.id === 'bureau');
     const p = anchor || group.projects[0], [nx, ny] = group.position;
-    if (anchor) out.push(`<circle cx="${nx.toFixed(2)}" cy="${ny.toFixed(2)}" r="11" fill="none" stroke="${colors[p.family]}" stroke-width="2"/>`);
-    out.push(`<circle data-position="${group.number}" cx="${nx.toFixed(2)}" cy="${ny.toFixed(2)}" r="${anchor ? 6 : 4.5}" fill="${colors[p.family]}"><title>${xml(group.projects.map(item => item.name).join(' · '))}</title></circle>`);
+    const groupActivity = group.activityStatus;
+    const groupStart = `<g data-position="${group.number}" data-activity-status="${groupActivity}"><title>${xml(group.projects.map(item => `${item.activity_status === 'inactive' ? '† ' : ''}${item.name}`).join(' · '))}</title>`;
+    const daggerStyle = `font-family:Georgia,serif;fill:${colors[p.family]}`;
+    if (anchor) markerElements.push(`<circle cx="${nx.toFixed(2)}" cy="${ny.toFixed(2)}" r="11" fill="none" stroke="${colors[p.family]}" stroke-width="2"/>`);
+    if (groupActivity === 'inactive') {
+      daggerElements.push(groupStart,
+        `<text x="${nx.toFixed(2)}" y="${(ny + 7).toFixed(2)}" text-anchor="middle" font-size="24" font-weight="700" stroke="#ffffff" stroke-width="3" stroke-linejoin="round" style="${daggerStyle}">†</text>`,
+        `<text x="${nx.toFixed(2)}" y="${(ny + 7).toFixed(2)}" text-anchor="middle" font-size="24" font-weight="700" style="${daggerStyle}">†</text></g>`);
+    } else {
+      markerElements.push(groupStart, `<circle cx="${nx.toFixed(2)}" cy="${ny.toFixed(2)}" r="${anchor ? 6 : 4.5}" fill="${colors[p.family]}"/></g>`);
+      if (groupActivity === 'mixed') daggerElements.push(`<g data-activity-symbol="${group.number}"><text x="${(nx + 8).toFixed(2)}" y="${(ny - 5).toFixed(2)}" font-size="18" font-weight="700" stroke="#ffffff" stroke-width="3" stroke-linejoin="round" style="${daggerStyle}">†</text>`,
+        `<text x="${(nx + 8).toFixed(2)}" y="${(ny - 5).toFixed(2)}" font-size="18" font-weight="700" style="${daggerStyle}">†</text></g>`);
+    }
     const {box, cx, cy, text} = placed.get(group.number);
-    out.push(`<rect x="${box.x.toFixed(2)}" y="${box.y.toFixed(2)}" width="${box.w}" height="${box.h}" rx="4" fill="#ffffff" fill-opacity=".94"/>`,
+    labelElements.push(`<rect x="${box.x.toFixed(2)}" y="${box.y.toFixed(2)}" width="${box.w}" height="${box.h}" rx="4" fill="#ffffff" fill-opacity=".94"/>`,
       `<text x="${cx.toFixed(2)}" y="${(cy + 6).toFixed(2)}" text-anchor="middle" font-size="${anchor ? 18 : 16}" font-weight="${anchor ? 700 : 500}">${xml(text)}</text>`);
   }
+  // Daggers stay visible even when another projected point lies very close by.
+  out.push(...markerElements, ...labelElements, ...daggerElements);
   out.push(`<text x="40" y="${indexTop - 15}" font-size="16" class="secondary">Indice dei progetti · lo stesso numero indica una posizione condivisa</text>`);
   bundle.projects.forEach((p, i) => {
     const col = Math.floor(i / rows), row = i % rows, x = 40 + col * 346, y = indexTop + row * rowHeight + 13;
     const number = String(numbering.get(p.id)).padStart(2, '0');
     out.push(`<g data-project="${xml(p.id)}"><text x="${x}" y="${y}" font-size="14" class="secondary">${number}</text>`,
       `<circle cx="${x + 31}" cy="${y - 6}" r="4" fill="${colors[p.family]}"/>`,
-      `<a href="${xml(p.url)}"><text x="${x + 44}" y="${y}" class="index-name"${['smoa', 'bureau'].includes(p.id) ? ' font-weight="700"' : ''}>${xml(p.name)}</text></a></g>`);
+      `<a href="${xml(p.url)}"><text x="${x + 44}" y="${y}" class="index-name"${['smoa', 'bureau'].includes(p.id) ? ' font-weight="700"' : ''}>${p.activity_status === 'inactive' ? '† ' : ''}${xml(p.name)}</text></a></g>`);
   });
   out.push(`<path d="M40,${footerTop - 10}H1040" stroke="#d5dce7"/>`,
     `<text x="40" y="${footerTop + 15}" font-size="17">Vicinanza = funzioni documentate. Calore = densità del campione, non qualità né popolarità.</text>`,
     `<text x="40" y="${footerTop + 43}" font-size="15" class="secondary">MDS su distanze di Jaccard ponderate. Assi senza unità; etichette spostate, punti invariati.</text>`,
     `<text x="40" y="${footerTop + 69}" font-size="15" class="secondary">Densità gaussiana relativa (σ = 0,17). Stress della proiezione: ${bundle.projection.normalizedStress.toFixed(4).replace('.', ',')}.</text>`,
+    `<text x="40" y="${footerTop + 95}" font-size="15" class="secondary">† = ultimo commit del ramo predefinito oltre un anno prima della verifica; pallino + † = gruppo misto.</text>`,
+    `<text x="40" y="${footerTop + 121}" font-size="15" class="secondary">Soglia: un anno di calendario UTC. Il simbolo non prova abbandono; l'archiviazione è indipendente.</text>`,
+    `<text x="40" y="${footerTop + 147}" font-size="15" class="secondary">Senza †: attività recente o dati non disponibili. Le schede HTML riportano date, fonti e ambito.</text>`,
     '</svg>');
   return out.join('\n') + '\n';
 }

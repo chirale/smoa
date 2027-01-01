@@ -52,7 +52,6 @@
       "repo": "chirale/smoa",
       "url": "https://github.com/chirale/smoa",
       "family": "workflows",
-      "similar_to": "smoa",
       "mode": "Supervisore IPM seriale",
       "tags": [
         "coding",
@@ -76,7 +75,17 @@
         }
       ],
       "snapshot": "2027-01-01 · sorgente locale dab9fbd",
-      "stage": 6
+      "stage": 6,
+      "activity": {
+        "checked_at": "2027-01-01",
+        "repository": "chirale/smoa",
+        "branch": "master",
+        "archived": false,
+        "last_commit_at": "2027-01-01T14:45:38Z",
+        "last_commit_sha": "172e2617e5d3e38add68dd81d44340aa31aa142784a9ce439e68e3e76e6b5c10",
+        "last_commit_url": "https://github.com/chirale/smoa/commit/172e2617e5d3e38add68dd81d44340aa31aa142784a9ce439e68e3e76e6b5c10",
+        "source_url": "https://api.github.com/repos/chirale/smoa/commits?sha=master&per_page=1"
+      }
     },
     {
       "id": "aider_architect",
@@ -84,7 +93,6 @@
       "repo": "Aider-AI/aider",
       "url": "https://github.com/Aider-AI/aider",
       "description_it": "Terminale di pair programming che separa proposta dell'architect e modifica dei file dell'editor.",
-      "similar_to": "smoa",
       "tags": [
         "coding",
         "workflow",
@@ -107,11 +115,21 @@
           "claim_it": "Il README documenta interfaccia terminale, integrazione Git e collegamento a modelli locali."
         }
       ],
-      "caveat_it": "La posizione descrive architect/editor; il passaggio all'editor non è una revisione indipendente e i test automatici richiedono configurazione.",
+      "caveat_it": "La scheda riguarda la modalità architect/editor; i test automatici richiedono la configurazione di --test-cmd e --auto-test.",
       "snapshot": "2027-01-01; README blob 816c876cb67021fa9f8d37267c8e57923eabdb07",
       "family": "workflows",
       "stage": 6,
-      "mode": "Modalità architect/editor"
+      "mode": "Modalità architect/editor",
+      "activity": {
+        "checked_at": "2027-01-01",
+        "repository": "Aider-AI/aider",
+        "branch": "main",
+        "archived": false,
+        "last_commit_at": "2026-05-22T14:02:20Z",
+        "last_commit_sha": "5dc9490bb35f9729ef2c95d00a19ccd30c26339c",
+        "last_commit_url": "https://github.com/Aider-AI/aider/commit/5dc9490bb35f9729ef2c95d00a19ccd30c26339c",
+        "source_url": "https://api.github.com/repos/Aider-AI/aider/commits?sha=main&per_page=1"
+      }
     },
     {
       "id": "openhands_refinement",
@@ -119,7 +137,6 @@
       "repo": "OpenHands/software-agent-sdk",
       "url": "https://github.com/OpenHands/software-agent-sdk",
       "description_it": "Ricetta SDK che alterna refactoring e critica in nuove conversazioni fino a una soglia o al limite di iterazioni.",
-      "similar_to": "smoa",
       "tags": [
         "coding",
         "workflow",
@@ -137,11 +154,21 @@
           "claim_it": "Il Software Agent SDK fornisce API per agenti di coding e workspace locali oppure effimeri Docker/Kubernetes tramite Agent Server."
         }
       ],
-      "caveat_it": "È una ricetta del Software Agent SDK, non il comportamento universale del marchio OpenHands; il punteggio del critico non equivale a test eseguibili.",
+      "caveat_it": "La scheda riguarda la ricetta iterative refinement del Software Agent SDK; l'arresto del ciclo dipende dal punteggio del critico o dal limite di iterazioni.",
       "snapshot": "2027-01-01; README blob 386dc8945133cb51969192b0b29c8396719cbff6",
       "family": "workflows",
       "stage": 6,
-      "mode": "Ricetta iterative refinement"
+      "mode": "Ricetta iterative refinement",
+      "activity": {
+        "checked_at": "2027-01-01",
+        "repository": "OpenHands/software-agent-sdk",
+        "branch": "main",
+        "archived": false,
+        "last_commit_at": "2026-12-28T09:04:55Z",
+        "last_commit_sha": "de083aaac0ffa744f25bca5ff09adcd10b892a57",
+        "last_commit_url": "https://github.com/OpenHands/software-agent-sdk/commit/de083aaac0ffa744f25bca5ff09adcd10b892a57",
+        "source_url": "https://api.github.com/repos/OpenHands/software-agent-sdk/commits?sha=main&per_page=1"
+      }
     },
     {
       "id": "bureau",
@@ -149,7 +176,6 @@
       "repo": "alterbang/bureau",
       "url": "https://github.com/alterbang/bureau",
       "family": "interfaces",
-      "similar_to": "bureau",
       "mode": "Hub web delle sessioni",
       "tags": [
         "coding",
@@ -162,7 +188,7 @@
         "schedule"
       ],
       "description_it": "Interfaccia self-hosted che raccoglie sessioni native dei coding agent e permette di seguirle da browser e telefono.",
-      "caveat_it": "Ospitare l’interfaccia non significa inferenza locale. I job sopravvivono alla chiusura del browser, non alla morte del processo Bureau; manca un protocollo IPM obbligatorio.",
+      "caveat_it": "L'inferenza dipende dai provider collegati. I job sopravvivono alla chiusura del browser, ma si interrompono se termina il processo Bureau.",
       "evidence": [
         {
           "url": "https://github.com/alterbang/bureau/blob/3c0e933b6513cc97e3e9d21fc8b593a98406e1d4/README-it.md",
@@ -174,14 +200,23 @@
         }
       ],
       "snapshot": "2027-01-01 · commit 3c0e933",
-      "stage": 6
+      "stage": 6,
+      "activity": {
+        "checked_at": "2027-01-01",
+        "repository": "alterbang/bureau",
+        "branch": "main",
+        "archived": false,
+        "last_commit_at": "2027-01-01T11:15:02Z",
+        "last_commit_sha": "aaf799957033c194d893ff06d02bf91fb82399eb",
+        "last_commit_url": "https://github.com/alterbang/bureau/commit/aaf799957033c194d893ff06d02bf91fb82399eb",
+        "source_url": "https://api.github.com/repos/alterbang/bureau/commits?sha=main&per_page=1"
+      }
     },
     {
       "id": "hapi",
       "name": "HAPI",
       "repo": "tiann/hapi",
       "description_it": "Hub personale e interfacce web e mobili per riprendere e controllare da remoto le sessioni dei coding agent CLI.",
-      "similar_to": "bureau",
       "tags": [
         "coding",
         "session",
@@ -211,6 +246,16 @@
         "default_branch": "main",
         "archived": false,
         "evidence_scope": "README e metadata primari, non esecuzione o benchmark."
+      },
+      "activity": {
+        "checked_at": "2027-01-01",
+        "repository": "tiann/hapi",
+        "branch": "main",
+        "archived": false,
+        "last_commit_at": "2027-01-01T09:38:16Z",
+        "last_commit_sha": "571fb9e9e41c4179008dedfc897e2b8512e61510",
+        "last_commit_url": "https://github.com/tiann/hapi/commit/571fb9e9e41c4179008dedfc897e2b8512e61510",
+        "source_url": "https://api.github.com/repos/tiann/hapi/commits?sha=main&per_page=1"
       }
     },
     {
@@ -218,7 +263,6 @@
       "name": "Happy",
       "repo": "slopus/happy",
       "description_it": "Client e piattaforma di sessioni condivise che collegano coding agent, terminale, desktop e telefono.",
-      "similar_to": "bureau",
       "tags": [
         "coding",
         "session",
@@ -246,7 +290,17 @@
         "archived": false,
         "evidence_scope": "README e metadata primari, non esecuzione o benchmark."
       },
-      "mode": "Happy Engineering · ex Happy Coder"
+      "mode": "Happy Engineering · ex Happy Coder",
+      "activity": {
+        "checked_at": "2027-01-01",
+        "repository": "slopus/happy",
+        "branch": "main",
+        "archived": false,
+        "last_commit_at": "2027-01-01T09:54:58Z",
+        "last_commit_sha": "95cbb6e932574c8c8e6e8f0fe2c06017feada85c",
+        "last_commit_url": "https://github.com/slopus/happy/commit/95cbb6e932574c8c8e6e8f0fe2c06017feada85c",
+        "source_url": "https://api.github.com/repos/slopus/happy/commits?sha=main&per_page=1"
+      }
     },
     {
       "id": "cline",
@@ -254,7 +308,6 @@
       "repo": "cline/cline",
       "url": "https://github.com/cline/cline",
       "description_it": "Agente di coding disponibile in editor, terminale e desktop con modalità Plan/Act e checkpoint delle modifiche.",
-      "similar_to": "bridge",
       "tags": [
         "coding",
         "workflow",
@@ -275,7 +328,17 @@
       "caveat_it": "Le superfici condividono un core ma non ogni distribuzione ha lo stesso perimetro; il README precisa che il plugin JetBrains non è open source.",
       "snapshot": "2027-01-01; README blob 1b870599c7e12943b5a71b69c975744d61cbc25a",
       "family": "workflows",
-      "stage": 12
+      "stage": 12,
+      "activity": {
+        "checked_at": "2027-01-01",
+        "repository": "cline/cline",
+        "branch": "main",
+        "archived": false,
+        "last_commit_at": "2026-12-16T19:26:01Z",
+        "last_commit_sha": "9989d14323e87ca176c90916100e9437751b9129",
+        "last_commit_url": "https://github.com/cline/cline/commit/9989d14323e87ca176c90916100e9437751b9129",
+        "source_url": "https://api.github.com/repos/cline/cline/commits?sha=main&per_page=1"
+      }
     },
     {
       "id": "goose",
@@ -283,7 +346,6 @@
       "repo": "aaif-goose/goose",
       "url": "https://github.com/aaif-goose/goose",
       "description_it": "Agente generalista da desktop o terminale con strumenti MCP, modelli locali e ricette riutilizzabili.",
-      "similar_to": "bridge",
       "tags": [
         "coding",
         "workflow",
@@ -306,7 +368,17 @@
       "caveat_it": "Il repository ospita sia l'app goose sia oi-kit: oi-kit è alpha e le sue API non sono automaticamente funzioni pronte dell'app; il vecchio URL block/goose è stato trasferito.",
       "snapshot": "2027-01-01; README blob da9dbe3c1e021abdad0cdec9674e280b2ab851fe",
       "family": "workflows",
-      "stage": 12
+      "stage": 12,
+      "activity": {
+        "checked_at": "2027-01-01",
+        "repository": "aaif-goose/goose",
+        "branch": "main",
+        "archived": false,
+        "last_commit_at": "2026-12-31T20:23:19Z",
+        "last_commit_sha": "9bbd8136fd893031fddde06e3b11a19f8c8e0c77",
+        "last_commit_url": "https://github.com/aaif-goose/goose/commit/9bbd8136fd893031fddde06e3b11a19f8c8e0c77",
+        "source_url": "https://api.github.com/repos/aaif-goose/goose/commits?sha=main&per_page=1"
+      }
     },
     {
       "id": "plandex",
@@ -314,7 +386,6 @@
       "repo": "plandex-ai/plandex",
       "url": "https://github.com/plandex-ai/plandex",
       "description_it": "Strumento da terminale per pianificare e implementare modifiche ampie con revisione cumulativa dei diff.",
-      "similar_to": "smoa",
       "tags": [
         "coding",
         "workflow",
@@ -332,14 +403,23 @@
       "caveat_it": "Il suo diff review sandbox separa le modifiche dai file del progetto: non è automaticamente una sandbox del sistema operativo; self-hosting non dimostra inferenza locale. La scheda riguarda il progetto self-hosted: il README annuncia la dismissione di Plandex Cloud e la chiusura ai nuovi utenti.",
       "snapshot": "2027-01-01; README blob be6a66a80e9a7330bf1b4299bde28311060ff8a7",
       "family": "workflows",
-      "stage": 12
+      "stage": 12,
+      "activity": {
+        "checked_at": "2027-01-01",
+        "repository": "plandex-ai/plandex",
+        "branch": "main",
+        "archived": false,
+        "last_commit_at": "2025-10-03T21:49:54Z",
+        "last_commit_sha": "e2d772072efadbe41d2946d97d79be55532dbab5",
+        "last_commit_url": "https://github.com/plandex-ai/plandex/commit/e2d772072efadbe41d2946d97d79be55532dbab5",
+        "source_url": "https://api.github.com/repos/plandex-ai/plandex/commits?sha=main&per_page=1"
+      }
     },
     {
       "id": "cloudcli",
       "name": "CloudCLI",
       "repo": "siteboon/claudecodeui",
       "description_it": "Interfaccia web e mobile per sessioni di coding agent con terminale, editor, Git, ricerca e notifiche.",
-      "similar_to": "bureau",
       "tags": [
         "coding",
         "session",
@@ -367,6 +447,16 @@
         "default_branch": "main",
         "archived": false,
         "evidence_scope": "README e metadata primari, non esecuzione o benchmark."
+      },
+      "activity": {
+        "checked_at": "2027-01-01",
+        "repository": "siteboon/claudecodeui",
+        "branch": "main",
+        "archived": false,
+        "last_commit_at": "2026-12-30T18:12:48Z",
+        "last_commit_sha": "a7ff18e37dcc8057c0b1a5a58f1742abc385b169",
+        "last_commit_url": "https://github.com/siteboon/claudecodeui/commit/a7ff18e37dcc8057c0b1a5a58f1742abc385b169",
+        "source_url": "https://api.github.com/repos/siteboon/claudecodeui/commits?sha=main&per_page=1"
       }
     },
     {
@@ -374,7 +464,6 @@
       "name": "VibeTunnel",
       "repo": "amantus-ai/vibetunnel",
       "description_it": "Accesso da browser e telefono ai terminali della propria macchina per seguire e controllare agenti e altri processi.",
-      "similar_to": "bureau",
       "tags": [
         "coding",
         "session",
@@ -384,7 +473,7 @@
         "terminal",
         "git"
       ],
-      "caveat_it": "È un'infrastruttura di accesso ai terminali, non un protocollo autonomo di produzione e verifica del codice; supporto piattaforma diverso fra app Mac e pacchetto npm.",
+      "caveat_it": "L'app Mac e il pacchetto npm hanno un supporto delle piattaforme diverso.",
       "url": "https://github.com/amantus-ai/vibetunnel",
       "evidence": [
         {
@@ -401,6 +490,16 @@
         "default_branch": "main",
         "archived": false,
         "evidence_scope": "README e metadata primari, non esecuzione o benchmark."
+      },
+      "activity": {
+        "checked_at": "2027-01-01",
+        "repository": "amantus-ai/vibetunnel",
+        "branch": "main",
+        "archived": false,
+        "last_commit_at": "2026-08-05T19:25:39Z",
+        "last_commit_sha": "f78324f5a6f5617711581cf5b119651094b2d9bc",
+        "last_commit_url": "https://github.com/amantus-ai/vibetunnel/commit/f78324f5a6f5617711581cf5b119651094b2d9bc",
+        "source_url": "https://api.github.com/repos/amantus-ai/vibetunnel/commits?sha=main&per_page=1"
       }
     },
     {
@@ -408,7 +507,6 @@
       "name": "Claude Squad",
       "repo": "smtg-ai/claude-squad",
       "description_it": "Gestore da terminale di più coding agent in sessioni tmux e worktree separati con anteprima e revisione dei cambiamenti.",
-      "similar_to": "bureau",
       "tags": [
         "coding",
         "multiagent",
@@ -435,6 +533,16 @@
         "default_branch": "main",
         "archived": false,
         "evidence_scope": "README e metadata primari, non esecuzione o benchmark."
+      },
+      "activity": {
+        "checked_at": "2027-01-01",
+        "repository": "smtg-ai/claude-squad",
+        "branch": "main",
+        "archived": false,
+        "last_commit_at": "2026-12-31T05:05:25Z",
+        "last_commit_sha": "c8164c6117803cedbd13ffc4d4fc45ce76eaf8e0",
+        "last_commit_url": "https://github.com/smtg-ai/claude-squad/commit/c8164c6117803cedbd13ffc4d4fc45ce76eaf8e0",
+        "source_url": "https://api.github.com/repos/smtg-ai/claude-squad/commits?sha=main&per_page=1"
       }
     },
     {
@@ -443,7 +551,6 @@
       "repo": "OpenAutoCoder/Agentless",
       "url": "https://github.com/OpenAutoCoder/Agentless",
       "description_it": "Pipeline in tre fasi che localizza un difetto, produce patch candidate e le seleziona tramite validazione.",
-      "similar_to": "smoa",
       "tags": [
         "coding",
         "workflow",
@@ -455,10 +562,20 @@
           "claim_it": "Il processo documentato comprende localization, repair e patch validation: selezione dei test di regressione, generazione di test di riproduzione e riordinamento delle patch."
         }
       ],
-      "caveat_it": "È un approccio di riparazione e ricerca orientato a SWE-bench, non una postazione interattiva che aggrega agenti; le metriche storiche non sono usate nella mappa.",
+      "caveat_it": "Il progetto è orientato alla riparazione di difetti e alla valutazione su SWE-bench.",
       "snapshot": "2027-01-01; README blob 41115c54a373d969dcdda8e95ae24b57bce3cc66",
       "family": "workflows",
-      "stage": 24
+      "stage": 24,
+      "activity": {
+        "checked_at": "2027-01-01",
+        "repository": "OpenAutoCoder/Agentless",
+        "branch": "main",
+        "archived": false,
+        "last_commit_at": "2024-12-22T19:29:28Z",
+        "last_commit_sha": "5ce5888b9f149beaace393957a55ea8ee46c9f71",
+        "last_commit_url": "https://github.com/OpenAutoCoder/Agentless/commit/5ce5888b9f149beaace393957a55ea8ee46c9f71",
+        "source_url": "https://api.github.com/repos/OpenAutoCoder/Agentless/commits?sha=main&per_page=1"
+      }
     },
     {
       "id": "metagpt",
@@ -466,7 +583,6 @@
       "repo": "FoundationAgents/MetaGPT",
       "url": "https://github.com/FoundationAgents/MetaGPT",
       "description_it": "Framework che organizza ruoli come product manager, architetti e ingegneri tramite procedure di sviluppo.",
-      "similar_to": "smoa",
       "tags": [
         "coding",
         "workflow",
@@ -485,7 +601,17 @@
       "caveat_it": "Si rappresenta il framework open source e il suo esempio software-company; il prodotto MGX citato dal README è distinto e non ne eredita automaticamente il perimetro.",
       "snapshot": "2027-01-01; README blob 080c02cd99015ca01f5db2c1063473fc22939bec",
       "family": "workflows",
-      "stage": 24
+      "stage": 24,
+      "activity": {
+        "checked_at": "2027-01-01",
+        "repository": "FoundationAgents/MetaGPT",
+        "branch": "main",
+        "archived": false,
+        "last_commit_at": "2026-01-21T10:12:32Z",
+        "last_commit_sha": "11cdf466d042aece04fc6cfd13b28e1a70341b1f",
+        "last_commit_url": "https://github.com/FoundationAgents/MetaGPT/commit/11cdf466d042aece04fc6cfd13b28e1a70341b1f",
+        "source_url": "https://api.github.com/repos/FoundationAgents/MetaGPT/commits?sha=main&per_page=1"
+      }
     },
     {
       "id": "aperant",
@@ -493,7 +619,6 @@
       "repo": "AndyMik90/Aperant",
       "url": "https://github.com/AndyMik90/Aperant",
       "description_it": "Applicazione desktop che coordina pianificazione, coding e QA di più lavori in worktree Git.",
-      "similar_to": "smoa",
       "tags": [
         "coding",
         "workflow",
@@ -513,7 +638,17 @@
       "snapshot": "2027-01-01; README blob 4cd1d217e85f64c7466f8a060f4428c90458832d",
       "family": "workflows",
       "stage": 24,
-      "mode": "Ex Auto-Claude"
+      "mode": "Ex Auto-Claude",
+      "activity": {
+        "checked_at": "2027-01-01",
+        "repository": "AndyMik90/Aperant",
+        "branch": "develop",
+        "archived": false,
+        "last_commit_at": "2026-06-14T08:04:00Z",
+        "last_commit_sha": "20250db069a849ab001ac6ab9e3e9779886ab9e2",
+        "last_commit_url": "https://github.com/AndyMik90/Aperant/commit/20250db069a849ab001ac6ab9e3e9779886ab9e2",
+        "source_url": "https://api.github.com/repos/AndyMik90/Aperant/commits?sha=develop&per_page=1"
+      }
     },
     {
       "id": "mini_swe_agent",
@@ -521,7 +656,6 @@
       "repo": "SWE-agent/mini-swe-agent",
       "url": "https://github.com/SWE-agent/mini-swe-agent",
       "description_it": "Agente software minimale con azioni Bash, cronologia lineare e ambienti d'esecuzione intercambiabili.",
-      "similar_to": "smoa",
       "tags": [
         "coding",
         "terminal",
@@ -534,17 +668,26 @@
           "claim_it": "Il README descrive una CLI, azioni Bash indipendenti, storia lineare e ambienti local, Docker/Podman, Singularity e altri backend di isolamento."
         }
       ],
-      "caveat_it": "La semplicità del ciclo non impone una fase separata di pianificazione o revisione; ambiente locale e modello locale sono concetti diversi.",
+      "caveat_it": "L'ambiente d'esecuzione delle azioni e il provider del modello sono configurazioni distinte.",
       "snapshot": "2027-01-01; README blob 604a823792fd8959a605aa6085e04e16765779e5",
       "family": "workflows",
-      "stage": 24
+      "stage": 24,
+      "activity": {
+        "checked_at": "2027-01-01",
+        "repository": "SWE-agent/mini-swe-agent",
+        "branch": "main",
+        "archived": false,
+        "last_commit_at": "2026-12-18T22:49:01Z",
+        "last_commit_sha": "eea7bc9f9c5eed05a176203c4eb8734c95d26e1e",
+        "last_commit_url": "https://github.com/SWE-agent/mini-swe-agent/commit/eea7bc9f9c5eed05a176203c4eb8734c95d26e1e",
+        "source_url": "https://api.github.com/repos/SWE-agent/mini-swe-agent/commits?sha=main&per_page=1"
+      }
     },
     {
       "id": "vibe-kanban",
       "name": "Vibe Kanban",
       "repo": "BloopAI/vibe-kanban",
       "description_it": "Board Kanban che collega pianificazione, workspace degli agenti, revisione dei diff e pull request.",
-      "similar_to": "bridge",
       "tags": [
         "coding",
         "workflow",
@@ -555,7 +698,7 @@
         "git",
         "terminal"
       ],
-      "caveat_it": "Il README annuncia la cessazione del progetto (sunsetting); è incluso come vicino architetturale, non come raccomandazione di adozione.",
+      "caveat_it": "Il README annuncia la cessazione del progetto (sunsetting).",
       "url": "https://github.com/BloopAI/vibe-kanban",
       "evidence": [
         {
@@ -572,6 +715,16 @@
         "default_branch": "main",
         "archived": false,
         "evidence_scope": "README e metadata primari, non esecuzione o benchmark."
+      },
+      "activity": {
+        "checked_at": "2027-01-01",
+        "repository": "BloopAI/vibe-kanban",
+        "branch": "main",
+        "archived": false,
+        "last_commit_at": "2026-12-05T10:39:51Z",
+        "last_commit_sha": "09576b3e6589abe3ee11d090fc1abd506bc39272",
+        "last_commit_url": "https://github.com/BloopAI/vibe-kanban/commit/09576b3e6589abe3ee11d090fc1abd506bc39272",
+        "source_url": "https://api.github.com/repos/BloopAI/vibe-kanban/commits?sha=main&per_page=1"
       }
     },
     {
@@ -579,7 +732,6 @@
       "name": "Emdash Classic",
       "repo": "generalaction/emdash",
       "description_it": "Applicazione desktop per eseguire agenti in parallelo su worktree separati e revisionarne il lavoro localmente o via SSH.",
-      "similar_to": "bridge",
       "tags": [
         "coding",
         "multiagent",
@@ -606,6 +758,16 @@
         "default_branch": "main",
         "archived": false,
         "evidence_scope": "README e metadata primari, non esecuzione o benchmark."
+      },
+      "activity": {
+        "checked_at": "2027-01-01",
+        "repository": "generalaction/emdash",
+        "branch": "main",
+        "archived": false,
+        "last_commit_at": "2026-12-31T03:40:17Z",
+        "last_commit_sha": "847cd505147b9586a318df1698ad6ea233186f96",
+        "last_commit_url": "https://github.com/generalaction/emdash/commit/847cd505147b9586a318df1698ad6ea233186f96",
+        "source_url": "https://api.github.com/repos/generalaction/emdash/commits?sha=main&per_page=1"
       }
     },
     {
@@ -613,7 +775,6 @@
       "name": "OpenChamber",
       "repo": "openchamber/openchamber",
       "description_it": "Workspace su OpenCode che collega controllo delle sessioni, revisione, agenti coordinatori, obiettivi persistenti e accesso da più dispositivi.",
-      "similar_to": "bridge",
       "tags": [
         "coding",
         "workflow",
@@ -628,7 +789,7 @@
         "git",
         "schedule"
       ],
-      "caveat_it": "La prosecuzione verso un obiettivo e i controlli del lead non dimostrano equivalenza al protocollo IPM o la correttezza delle patch; le funzioni sono quelle documentate nello snapshot corrente.",
+      "caveat_it": "Il workspace si appoggia a OpenCode; le funzioni indicate riflettono lo snapshot documentato.",
       "url": "https://github.com/openchamber/openchamber",
       "evidence": [
         {
@@ -645,6 +806,16 @@
         "default_branch": "main",
         "archived": false,
         "evidence_scope": "README e metadata primari, non esecuzione o benchmark."
+      },
+      "activity": {
+        "checked_at": "2027-01-01",
+        "repository": "openchamber/openchamber",
+        "branch": "main",
+        "archived": false,
+        "last_commit_at": "2026-12-31T01:36:18Z",
+        "last_commit_sha": "250b95c8873e86cf63069818cf6ec21129e7caec",
+        "last_commit_url": "https://github.com/openchamber/openchamber/commit/250b95c8873e86cf63069818cf6ec21129e7caec",
+        "source_url": "https://api.github.com/repos/openchamber/openchamber/commits?sha=main&per_page=1"
       }
     },
     {
@@ -652,7 +823,6 @@
       "name": "cmux",
       "repo": "manaflow-ai/cmux",
       "description_it": "Terminale macOS con workspace, schede, browser integrato e notifiche per gestire più coding agent.",
-      "similar_to": "bureau",
       "tags": [
         "coding",
         "multiagent",
@@ -678,6 +848,16 @@
         "default_branch": "main",
         "archived": false,
         "evidence_scope": "README e metadata primari, non esecuzione o benchmark."
+      },
+      "activity": {
+        "checked_at": "2027-01-01",
+        "repository": "manaflow-ai/cmux",
+        "branch": "main",
+        "archived": false,
+        "last_commit_at": "2026-12-30T19:35:06Z",
+        "last_commit_sha": "34a82a478cff8755426af960f97cd40576818897",
+        "last_commit_url": "https://github.com/manaflow-ai/cmux/commit/34a82a478cff8755426af960f97cd40576818897",
+        "source_url": "https://api.github.com/repos/manaflow-ai/cmux/commits?sha=main&per_page=1"
       }
     },
     {
@@ -686,7 +866,6 @@
       "repo": "langchain-ai/langgraph",
       "url": "https://github.com/langchain-ai/langgraph",
       "description_it": "Runtime per costruire workflow e agenti con stato, checkpoint, memoria e interventi umani.",
-      "similar_to": "bridge",
       "tags": [
         "framework",
         "workflow",
@@ -703,7 +882,7 @@
           "claim_it": "La documentazione distingue nodi deterministici e nodi guidati dal modello."
         }
       ],
-      "caveat_it": "Runtime a grafo: la procedura concreta è definita dall'applicazione, non imposta dal progetto.",
+      "caveat_it": "La procedura concreta è definita dall'applicazione attraverso il grafo e il relativo stato.",
       "snapshot": "2027-01-01 · fonte 7231986",
       "family": "frameworks",
       "stage": 24,
@@ -712,7 +891,17 @@
         "commit": "72319860b86fce92239489bb278d7f775cb6d9af",
         "readme_blob": "97c31e9cb4d8fe56be8d768ce3eb5e22400e897e"
       },
-      "mode": "Runtime di orchestrazione"
+      "mode": "Runtime di orchestrazione",
+      "activity": {
+        "checked_at": "2027-01-01",
+        "repository": "langchain-ai/langgraph",
+        "branch": "main",
+        "archived": false,
+        "last_commit_at": "2026-12-31T10:45:12Z",
+        "last_commit_sha": "72319860b86fce92239489bb278d7f775cb6d9af",
+        "last_commit_url": "https://github.com/langchain-ai/langgraph/commit/72319860b86fce92239489bb278d7f775cb6d9af",
+        "source_url": "https://api.github.com/repos/langchain-ai/langgraph/commits?sha=main&per_page=1"
+      }
     },
     {
       "id": "crewai",
@@ -720,7 +909,6 @@
       "repo": "crewAIInc/crewAI",
       "url": "https://github.com/crewAIInc/crewAI",
       "description_it": "Framework Python che combina team di agenti con ruoli e flussi di esecuzione definiti a eventi.",
-      "similar_to": "bridge",
       "tags": [
         "framework",
         "workflow",
@@ -742,7 +930,18 @@
         "commit": "ca3e1592bab1b6a84bafdd4319a1b00a934aec1c",
         "readme_blob": "7c049f36e74f8af344ff4c06b6450bc10c7934b2"
       },
-      "mode": "Framework per team e workflow"
+      "mode": "Framework per team e workflow",
+      "activity": {
+        "checked_at": "2027-01-01",
+        "repository": "crewAIInc/crewAI",
+        "branch": "main",
+        "archived": false,
+        "last_commit_at": "2026-12-31T16:48:44Z",
+        "last_commit_sha": "ca3e1592bab1b6a84bafdd4319a1b00a934aec1c",
+        "last_commit_url": "https://github.com/crewAIInc/crewAI/commit/ca3e1592bab1b6a84bafdd4319a1b00a934aec1c",
+        "source_url": "https://api.github.com/repos/crewAIInc/crewAI/commits?sha=main&per_page=1",
+        "scope_it": "Attività del repository open source CrewAI; non misura il control plane commerciale AMP."
+      }
     },
     {
       "id": "open-webui",
@@ -750,7 +949,6 @@
       "repo": "open-webui/open-webui",
       "url": "https://github.com/open-webui/open-webui",
       "description_it": "Interfaccia self-hosted per conversazioni e strumenti AI con modelli locali o API compatibili.",
-      "similar_to": "bridge",
       "tags": [
         "web",
         "session",
@@ -778,7 +976,18 @@
         "commit": "8f8ff29b4c6e869049ccc915b2d73ab5ff3f03d4",
         "readme_blob": "f2262f90c1de38190e3399919f162d53527a576a"
       },
-      "mode": "Piattaforma di chat e strumenti"
+      "mode": "Piattaforma di chat e strumenti",
+      "activity": {
+        "checked_at": "2027-01-01",
+        "repository": "open-webui/open-webui",
+        "branch": "main",
+        "archived": false,
+        "last_commit_at": "2026-12-19T01:35:28Z",
+        "last_commit_sha": "8f8ff29b4c6e869049ccc915b2d73ab5ff3f03d4",
+        "last_commit_url": "https://github.com/open-webui/open-webui/commit/8f8ff29b4c6e869049ccc915b2d73ab5ff3f03d4",
+        "source_url": "https://api.github.com/repos/open-webui/open-webui/commits?sha=main&per_page=1",
+        "scope_it": "Attività del repository della piattaforma Open WebUI; non aggrega repository delle integrazioni o servizi enterprise."
+      }
     },
     {
       "id": "hermes",
@@ -786,7 +995,6 @@
       "repo": "NousResearch/hermes-agent",
       "url": "https://github.com/NousResearch/hermes-agent",
       "description_it": "Assistente con memoria, skill riutilizzabili, subagenti e continuità fra terminale, desktop e telefono.",
-      "similar_to": "bridge",
       "tags": [
         "terminal",
         "session",
@@ -808,7 +1016,7 @@
           "claim_it": "La guida documenta inferenza interamente locale con runtime llama.cpp gestito o endpoint proprio."
         }
       ],
-      "caveat_it": "Assistente generalista: la procedura di verifica del codice non è un ciclo IPM obbligatorio; il backend scelto definisce l'ambiente di esecuzione.",
+      "caveat_it": "Il backend scelto definisce l'ambiente di esecuzione dei comandi.",
       "snapshot": "2027-01-01 · fonte 953163d",
       "family": "frameworks",
       "stage": 24,
@@ -817,7 +1025,17 @@
         "commit": "953163d0e1c3c9210b0eabad24cb8311418c4707",
         "readme_blob": "7a400f34e9c159ab0bda7002787044176212258e"
       },
-      "mode": "Assistente personale persistente"
+      "mode": "Assistente personale persistente",
+      "activity": {
+        "checked_at": "2027-01-01",
+        "repository": "NousResearch/hermes-agent",
+        "branch": "main",
+        "archived": false,
+        "last_commit_at": "2027-01-01T14:23:27Z",
+        "last_commit_sha": "577caa3efe518a06bfce3beb66bc3272d0154fed",
+        "last_commit_url": "https://github.com/NousResearch/hermes-agent/commit/577caa3efe518a06bfce3beb66bc3272d0154fed",
+        "source_url": "https://api.github.com/repos/NousResearch/hermes-agent/commits?sha=main&per_page=1"
+      }
     },
     {
       "id": "opencode",
@@ -835,7 +1053,7 @@
         "local"
       ],
       "description_it": "Agente di coding con profili Build e Plan, subagenti in sessioni separate e provider locali o remoti configurabili.",
-      "caveat_it": "È il client operativo usato da SMoA, non il suo protocollo esterno: Build/Plan e reviewer configurabili non impongono cicli IPM o controlli finali del supervisore. La modalità locale richiede un motore e un modello compatibili.",
+      "caveat_it": "Build, Plan e reviewer sono profili configurabili con permessi propri. La modalità locale richiede un motore e un modello compatibili.",
       "evidence": [
         {
           "url": "https://opencode.ai/docs/agents/",
@@ -848,7 +1066,6 @@
       ],
       "url": "https://github.com/anomalyco/opencode",
       "family": "workflows",
-      "similar_to": "bridge",
       "stage": 48,
       "snapshot": "2027-01-01 · fonte 473cf45",
       "snapshot_metadata": {
@@ -856,6 +1073,16 @@
         "commit": "473cf45d582a5b6b58c54fce11e1543590297ca4",
         "readme_blob": "0184babab2f1daa14beeb0f15af1ca3c8534933e",
         "scope": "Documentazione primaria e README; nessuna esecuzione o benchmark."
+      },
+      "activity": {
+        "checked_at": "2027-01-01",
+        "repository": "anomalyco/opencode",
+        "branch": "dev",
+        "archived": false,
+        "last_commit_at": "2027-01-01T14:35:51Z",
+        "last_commit_sha": "2d1bd21124dc87be6730a27bd1ee738f3920e86a",
+        "last_commit_url": "https://github.com/anomalyco/opencode/commit/2d1bd21124dc87be6730a27bd1ee738f3920e86a",
+        "source_url": "https://api.github.com/repos/anomalyco/opencode/commits?sha=dev&per_page=1"
       }
     },
     {
@@ -864,7 +1091,6 @@
       "repo": "langchain-ai/open-swe",
       "url": "https://github.com/langchain-ai/open-swe",
       "description_it": "Sistema per investigare, implementare, validare e consegnare pull request con revisione e gestione del feedback.",
-      "similar_to": "smoa",
       "tags": [
         "coding",
         "workflow",
@@ -887,7 +1113,18 @@
       "snapshot": "2027-01-01; README blob 144cebd8280712056c7147a59442ab66575fa575",
       "family": "workflows",
       "stage": 48,
-      "mode": "Ex Open SWE"
+      "mode": "Ex Open SWE",
+      "activity": {
+        "checked_at": "2027-01-01",
+        "repository": "langchain-ai/open-swe",
+        "branch": "main",
+        "archived": false,
+        "last_commit_at": "2026-12-22T03:29:42Z",
+        "last_commit_sha": "ce57f18cbc6037d6b58360d9af488c0ecc472c74",
+        "last_commit_url": "https://github.com/langchain-ai/open-swe/commit/ce57f18cbc6037d6b58360d9af488c0ecc472c74",
+        "source_url": "https://api.github.com/repos/langchain-ai/open-swe/commits?sha=main&per_page=1",
+        "scope_it": "Attività del codice pubblico Robin nel repository open-swe; non misura il servizio Managed Deep Agents richiesto dal deploy documentato."
+      }
     },
     {
       "id": "chatdev_devall",
@@ -895,7 +1132,6 @@
       "repo": "OpenBMB/ChatDev",
       "url": "https://github.com/OpenBMB/ChatDev",
       "description_it": "Piattaforma visuale per definire ed eseguire workflow multiagente, con template anche per sviluppo software.",
-      "similar_to": "bridge",
       "tags": [
         "coding",
         "workflow",
@@ -914,7 +1150,18 @@
       "snapshot": "2027-01-01; README blob f10600b131738b13df6fd6d1fdbd6c6df3644d1f",
       "family": "workflows",
       "stage": 48,
-      "mode": "DevAll"
+      "mode": "DevAll",
+      "activity": {
+        "checked_at": "2027-01-01",
+        "repository": "OpenBMB/ChatDev",
+        "branch": "main",
+        "archived": false,
+        "last_commit_at": "2026-10-30T12:36:43Z",
+        "last_commit_sha": "464a681ba7bda869db97a50c5fa707c9a0fb57a0",
+        "last_commit_url": "https://github.com/OpenBMB/ChatDev/commit/464a681ba7bda869db97a50c5fa707c9a0fb57a0",
+        "source_url": "https://api.github.com/repos/OpenBMB/ChatDev/commits?sha=main&per_page=1",
+        "scope_it": "Attività della branch predefinita main, corrispondente a ChatDev 2.0 DevAll; non della branch storica chatdev1.0."
+      }
     },
     {
       "id": "codex",
@@ -934,7 +1181,7 @@
         "remote"
       ],
       "description_it": "Agente da terminale per esplorare, modificare, eseguire e revisionare codice, con subagenti e sessioni riprendibili.",
-      "caveat_it": "Si osservano CLI e App Server, non l'intero prodotto cloud o desktop. Il runtime gira sulla macchina; l'inferenza è locale solo configurando un provider locale, per esempio tramite --oss. La revisione dedicata non impone un protocollo IPM.",
+      "caveat_it": "Si osservano CLI e App Server, non l'intero prodotto cloud o desktop. Il runtime gira sulla macchina; l'inferenza è locale solo configurando un provider locale, per esempio tramite --oss.",
       "evidence": [
         {
           "url": "https://learn.chatgpt.com/docs/codex/cli",
@@ -947,7 +1194,6 @@
       ],
       "url": "https://github.com/openai/codex",
       "family": "workflows",
-      "similar_to": "bridge",
       "stage": 48,
       "snapshot": "2027-01-01 · fonte cfbdbdc",
       "snapshot_metadata": {
@@ -955,6 +1201,17 @@
         "commit": "cfbdbdcc4a6308425c91e70d30fca332f1bdd530",
         "readme_blob": "06b02fced7db972084bf0188cb03f60375b51c1c",
         "scope": "Documentazione primaria e README; nessuna esecuzione o benchmark."
+      },
+      "activity": {
+        "checked_at": "2027-01-01",
+        "repository": "openai/codex",
+        "branch": "main",
+        "archived": false,
+        "last_commit_at": "2026-12-28T16:19:28Z",
+        "last_commit_sha": "cfbdbdcc4a6308425c91e70d30fca332f1bdd530",
+        "last_commit_url": "https://github.com/openai/codex/commit/cfbdbdcc4a6308425c91e70d30fca332f1bdd530",
+        "source_url": "https://api.github.com/repos/openai/codex/commits?sha=main&per_page=1",
+        "scope_it": "Attività del repository Codex CLI e App Server; non rappresenta l'intero prodotto cloud o desktop."
       }
     },
     {
@@ -963,7 +1220,6 @@
       "repo": "Kilo-Org/kilocode",
       "url": "https://github.com/Kilo-Org/kilocode",
       "description_it": "Agente per editor e terminale con ruoli Code, Plan, Ask e Debug e uso autonomo nei workflow CI.",
-      "similar_to": "bridge",
       "tags": [
         "coding",
         "workflow",
@@ -982,7 +1238,18 @@
       "caveat_it": "La fonte letta è main, che accetta correzioni mentre nuove funzionalità vanno su v2; Cloud Agent e code review sono superfici distinte, non prova di self-hosting dell'intero servizio.",
       "snapshot": "2027-01-01; README blob 07d63194a144e14e2d21c0138fdae607d5bf39b8",
       "family": "workflows",
-      "stage": 48
+      "stage": 48,
+      "activity": {
+        "checked_at": "2027-01-01",
+        "repository": "Kilo-Org/kilocode",
+        "branch": "main",
+        "archived": false,
+        "last_commit_at": "2027-01-01T09:03:44Z",
+        "last_commit_sha": "2a36cb33c5299696fd403c19f84bba825760e1da",
+        "last_commit_url": "https://github.com/Kilo-Org/kilocode/commit/2a36cb33c5299696fd403c19f84bba825760e1da",
+        "source_url": "https://api.github.com/repos/Kilo-Org/kilocode/commits?sha=main&per_page=1",
+        "scope_it": "Attività della branch predefinita main; non aggrega la branch v2 o i servizi Cloud Agent e code review."
+      }
     },
     {
       "id": "trae_agent",
@@ -990,7 +1257,6 @@
       "repo": "bytedance/trae-agent",
       "url": "https://github.com/bytedance/trae-agent",
       "description_it": "Agente CLI modulare per attività di ingegneria software con strumenti, registrazione delle traiettorie e più provider.",
-      "similar_to": "smoa",
       "tags": [
         "coding",
         "terminal",
@@ -1007,7 +1273,18 @@
       "caveat_it": "È il progetto open source Trae Agent, distinto dall'IDE commerciale Trae; il README lo presenta come framework in sviluppo e orientato anche alla ricerca.",
       "snapshot": "2027-01-01; README blob 0e47f0593b085e2e7c75f7d58d0e645f4dc92472",
       "family": "workflows",
-      "stage": 48
+      "stage": 48,
+      "activity": {
+        "checked_at": "2027-01-01",
+        "repository": "bytedance/trae-agent",
+        "branch": "main",
+        "archived": false,
+        "last_commit_at": "2026-02-05T11:21:00Z",
+        "last_commit_sha": "e839e559ac61bdd0e057c375dd1dee391fee797d",
+        "last_commit_url": "https://github.com/bytedance/trae-agent/commit/e839e559ac61bdd0e057c375dd1dee391fee797d",
+        "source_url": "https://api.github.com/repos/bytedance/trae-agent/commits?sha=main&per_page=1",
+        "scope_it": "Attività del progetto open source Trae Agent; non dell'IDE commerciale Trae."
+      }
     },
     {
       "id": "claude-code",
@@ -1042,7 +1319,6 @@
       ],
       "url": "https://github.com/anthropics/claude-code",
       "family": "workflows",
-      "similar_to": "bridge",
       "stage": 48,
       "snapshot": "2027-01-01 · fonte 7fcd2e1",
       "snapshot_metadata": {
@@ -1050,6 +1326,17 @@
         "commit": "7fcd2e10cd586aede1a7ac1920927d3bb52e178c",
         "readme_blob": "70754c523454ad5fd94e5ef910cc347cf69e6f6b",
         "scope": "Documentazione primaria e README; nessuna esecuzione o benchmark."
+      },
+      "activity": {
+        "checked_at": "2027-01-01",
+        "repository": "anthropics/claude-code",
+        "branch": "main",
+        "archived": false,
+        "last_commit_at": "2026-12-31T21:25:16Z",
+        "last_commit_sha": "7fcd2e10cd586aede1a7ac1920927d3bb52e178c",
+        "last_commit_url": "https://github.com/anthropics/claude-code/commit/7fcd2e10cd586aede1a7ac1920927d3bb52e178c",
+        "source_url": "https://api.github.com/repos/anthropics/claude-code/commits?sha=main&per_page=1",
+        "scope_it": "Attività verificata del repository pubblico Claude Code, che documenta installazione, plugin e segnalazioni; non è una misura dei commit del runtime proprietario né dell'intero prodotto."
       }
     },
     {
@@ -1057,7 +1344,6 @@
       "name": "Nimbalyst",
       "repo": "nimbalyst/nimbalyst",
       "description_it": "Workspace visuale che unisce editor, sessioni parallele, task, worktree e revisione delle modifiche degli agenti.",
-      "similar_to": "bridge",
       "tags": [
         "coding",
         "workflow",
@@ -1089,6 +1375,16 @@
         "default_branch": "main",
         "archived": false,
         "evidence_scope": "README e metadata primari, non esecuzione o benchmark."
+      },
+      "activity": {
+        "checked_at": "2027-01-01",
+        "repository": "nimbalyst/nimbalyst",
+        "branch": "main",
+        "archived": false,
+        "last_commit_at": "2026-12-31T17:32:28Z",
+        "last_commit_sha": "954af3e17d04801631966cacf799e8aec0bf03a0",
+        "last_commit_url": "https://github.com/nimbalyst/nimbalyst/commit/954af3e17d04801631966cacf799e8aec0bf03a0",
+        "source_url": "https://api.github.com/repos/nimbalyst/nimbalyst/commits?sha=main&per_page=1"
       }
     },
     {
@@ -1096,7 +1392,6 @@
       "name": "Agor",
       "repo": "preset-io/agor",
       "description_it": "Workspace web collaborativo con board spaziali, sessioni di agenti, rami isolati e automazioni condivise.",
-      "similar_to": "bridge",
       "tags": [
         "coding",
         "workflow",
@@ -1124,6 +1419,16 @@
         "default_branch": "main",
         "archived": false,
         "evidence_scope": "README e metadata primari, non esecuzione o benchmark."
+      },
+      "activity": {
+        "checked_at": "2027-01-01",
+        "repository": "preset-io/agor",
+        "branch": "main",
+        "archived": false,
+        "last_commit_at": "2026-12-28T16:53:04Z",
+        "last_commit_sha": "dcea11e391f9b7a0e1829526ea5230ca9f19026b",
+        "last_commit_url": "https://github.com/preset-io/agor/commit/dcea11e391f9b7a0e1829526ea5230ca9f19026b",
+        "source_url": "https://api.github.com/repos/preset-io/agor/commits?sha=main&per_page=1"
       }
     },
     {
@@ -1131,7 +1436,6 @@
       "name": "Paradev",
       "repo": "ParadevAI/Paradev",
       "description_it": "Workspace per coding agent paralleli con worktree, controllo remoto, diff review e automazioni.",
-      "similar_to": "bridge",
       "tags": [
         "coding",
         "workflow",
@@ -1163,6 +1467,16 @@
         "default_branch": "main",
         "archived": false,
         "evidence_scope": "README e metadata primari, non esecuzione o benchmark."
+      },
+      "activity": {
+        "checked_at": "2027-01-01",
+        "repository": "ParadevAI/Paradev",
+        "branch": "main",
+        "archived": false,
+        "last_commit_at": "2027-01-01T08:03:33Z",
+        "last_commit_sha": "cb1752991ebeb421a85089d76d9da232eddfca93",
+        "last_commit_url": "https://github.com/ParadevAI/Paradev/commit/cb1752991ebeb421a85089d76d9da232eddfca93",
+        "source_url": "https://api.github.com/repos/ParadevAI/Paradev/commits?sha=main&per_page=1"
       }
     },
     {
@@ -1170,7 +1484,6 @@
       "name": "Opcode",
       "repo": "winfunc/opcode",
       "description_it": "GUI desktop per organizzare sessioni Claude Code, agenti personalizzati, checkpoint, diff e utilizzo.",
-      "similar_to": "bureau",
       "tags": [
         "coding",
         "session",
@@ -1193,6 +1506,16 @@
         "default_branch": "main",
         "archived": false,
         "evidence_scope": "README e metadata primari, non esecuzione o benchmark."
+      },
+      "activity": {
+        "checked_at": "2027-01-01",
+        "repository": "winfunc/opcode",
+        "branch": "main",
+        "archived": false,
+        "last_commit_at": "2026-11-06T14:23:42Z",
+        "last_commit_sha": "c24004d3bbc910bd30b49d402daec254dac26ab2",
+        "last_commit_url": "https://github.com/winfunc/opcode/commit/c24004d3bbc910bd30b49d402daec254dac26ab2",
+        "source_url": "https://api.github.com/repos/winfunc/opcode/commits?sha=main&per_page=1"
       }
     },
     {
@@ -1200,7 +1523,6 @@
       "name": "Agent of Empires",
       "repo": "agent-of-empires/agent-of-empires",
       "description_it": "Dashboard terminale e web per sessioni persistenti di coding agent con worktree e contenitori opzionali.",
-      "similar_to": "bridge",
       "tags": [
         "coding",
         "multiagent",
@@ -1229,6 +1551,16 @@
         "default_branch": "main",
         "archived": false,
         "evidence_scope": "README e metadata primari, non esecuzione o benchmark."
+      },
+      "activity": {
+        "checked_at": "2027-01-01",
+        "repository": "agent-of-empires/agent-of-empires",
+        "branch": "main",
+        "archived": false,
+        "last_commit_at": "2027-01-01T14:20:34Z",
+        "last_commit_sha": "d372ff08413c4dc92a54818eb53a716ba2452e8a",
+        "last_commit_url": "https://github.com/agent-of-empires/agent-of-empires/commit/d372ff08413c4dc92a54818eb53a716ba2452e8a",
+        "source_url": "https://api.github.com/repos/agent-of-empires/agent-of-empires/commits?sha=main&per_page=1"
       }
     },
     {
@@ -1236,7 +1568,6 @@
       "name": "1Code",
       "repo": "21st-dev/1code",
       "description_it": "Client visuale per coding agent con sessioni in worktree, revisioni, Kanban e ambienti cloud in background.",
-      "similar_to": "bridge",
       "tags": [
         "coding",
         "workflow",
@@ -1272,6 +1603,17 @@
         "default_branch": "main",
         "archived": true,
         "evidence_scope": "README e metadata primari, non esecuzione o benchmark."
+      },
+      "activity": {
+        "checked_at": "2027-01-01",
+        "repository": "21st-dev/1code",
+        "branch": "main",
+        "archived": true,
+        "last_commit_at": "2026-02-24T20:27:08Z",
+        "last_commit_sha": "9f1bc76fa4372c18c565b5a4f8daf38ae3595f0e",
+        "last_commit_url": "https://github.com/21st-dev/1code/commit/9f1bc76fa4372c18c565b5a4f8daf38ae3595f0e",
+        "source_url": "https://api.github.com/repos/21st-dev/1code/commits?sha=main&per_page=1",
+        "scope_it": "Attività del repository pubblico archiviato 1Code; non misura eventuali servizi cloud, API o automazioni commerciali."
       }
     },
     {
@@ -1279,7 +1621,6 @@
       "name": "Manaflow",
       "repo": "manaflow-ai/manaflow",
       "description_it": "Workspace per lanciare agenti paralleli in ambienti VS Code isolati, revisionare i risultati e aprire pull request.",
-      "similar_to": "bridge",
       "tags": [
         "coding",
         "workflow",
@@ -1309,6 +1650,16 @@
         "default_branch": "main",
         "archived": false,
         "evidence_scope": "README e metadata primari, non esecuzione o benchmark."
+      },
+      "activity": {
+        "checked_at": "2027-01-01",
+        "repository": "manaflow-ai/manaflow",
+        "branch": "main",
+        "archived": false,
+        "last_commit_at": "2026-09-29T03:32:41Z",
+        "last_commit_sha": "ab4858e45862c73f431c5f45947b550d10b73f96",
+        "last_commit_url": "https://github.com/manaflow-ai/manaflow/commit/ab4858e45862c73f431c5f45947b550d10b73f96",
+        "source_url": "https://api.github.com/repos/manaflow-ai/manaflow/commits?sha=main&per_page=1"
       }
     },
     {
@@ -1317,7 +1668,6 @@
       "repo": "microsoft/agent-framework",
       "url": "https://github.com/microsoft/agent-framework",
       "description_it": "Framework per agenti e workflow multiagente con sequenze, concorrenza, passaggi di controllo e checkpoint.",
-      "similar_to": "bridge",
       "tags": [
         "framework",
         "workflow",
@@ -1331,7 +1681,7 @@
           "claim_it": "Il README elenca workflow a grafo sequenziali, concorrenti, handoff, checkpoint e interventi umani."
         }
       ],
-      "caveat_it": "Framework componibile; non è un gestore universale delle sessioni CLI già esistenti.",
+      "caveat_it": "Agenti, workflow e checkpoint sono componenti da configurare nell'applicazione che usa il framework.",
       "snapshot": "2027-01-01 · fonte ad78075",
       "family": "frameworks",
       "stage": 48,
@@ -1339,6 +1689,16 @@
         "date": "2027-01-01",
         "commit": "ad780750a9ef4f39efcf28c93973100c6359ea79",
         "readme_blob": "937539b95ce86f9e636c96ed22bbfe38546261a1"
+      },
+      "activity": {
+        "checked_at": "2027-01-01",
+        "repository": "microsoft/agent-framework",
+        "branch": "main",
+        "archived": false,
+        "last_commit_at": "2026-12-31T16:28:16Z",
+        "last_commit_sha": "ad780750a9ef4f39efcf28c93973100c6359ea79",
+        "last_commit_url": "https://github.com/microsoft/agent-framework/commit/ad780750a9ef4f39efcf28c93973100c6359ea79",
+        "source_url": "https://api.github.com/repos/microsoft/agent-framework/commits?sha=main&per_page=1"
       }
     },
     {
@@ -1347,7 +1707,6 @@
       "repo": "pydantic/pydantic-ai",
       "url": "https://github.com/pydantic/pydantic-ai",
       "description_it": "SDK Python tipizzato con un harness estendibile per pianificazione, subagenti, memoria e lavoro sul codice.",
-      "similar_to": "bridge",
       "tags": [
         "framework",
         "coding",
@@ -1371,6 +1730,16 @@
         "date": "2027-01-01",
         "commit": "a2e21a838d38534a83ed4de5f0d404a27e2d0e22",
         "readme_blob": "785c5e91fa8b9d22970f49829e40b08522ac1e80"
+      },
+      "activity": {
+        "checked_at": "2027-01-01",
+        "repository": "pydantic/pydantic-ai",
+        "branch": "main",
+        "archived": false,
+        "last_commit_at": "2026-12-31T20:26:40Z",
+        "last_commit_sha": "a2e21a838d38534a83ed4de5f0d404a27e2d0e22",
+        "last_commit_url": "https://github.com/pydantic/pydantic-ai/commit/a2e21a838d38534a83ed4de5f0d404a27e2d0e22",
+        "source_url": "https://api.github.com/repos/pydantic/pydantic-ai/commits?sha=main&per_page=1"
       }
     },
     {
@@ -1379,7 +1748,6 @@
       "repo": "mastra-ai/mastra",
       "url": "https://github.com/mastra-ai/mastra",
       "description_it": "Framework TypeScript per agenti e workflow a grafo, con memoria, sospensione e ambiente Studio.",
-      "similar_to": "bridge",
       "tags": [
         "framework",
         "workflow",
@@ -1393,7 +1761,7 @@
           "claim_it": "Il README documenta agenti, workflow con branch e parallelismo, memoria, suspend/resume e Studio."
         }
       ],
-      "caveat_it": "Studio serve a costruire e provare applicazioni Mastra; non importa automaticamente sessioni arbitrarie di altri coding agent.",
+      "caveat_it": "Studio è l'ambiente per costruire e provare applicazioni Mastra.",
       "snapshot": "2027-01-01 · fonte 938d40a",
       "family": "frameworks",
       "stage": 48,
@@ -1401,6 +1769,16 @@
         "date": "2027-01-01",
         "commit": "938d40a4f2478a1deaa99ae2de0adffe11c8aa00",
         "readme_blob": "e57da033f73c60381adefb7feec15dae917b8d22"
+      },
+      "activity": {
+        "checked_at": "2027-01-01",
+        "repository": "mastra-ai/mastra",
+        "branch": "main",
+        "archived": false,
+        "last_commit_at": "2027-01-01T03:06:38Z",
+        "last_commit_sha": "938d40a4f2478a1deaa99ae2de0adffe11c8aa00",
+        "last_commit_url": "https://github.com/mastra-ai/mastra/commit/938d40a4f2478a1deaa99ae2de0adffe11c8aa00",
+        "source_url": "https://api.github.com/repos/mastra-ai/mastra/commits?sha=main&per_page=1"
       }
     },
     {
@@ -1409,7 +1787,6 @@
       "repo": "agno-agi/agno",
       "url": "https://github.com/agno-agi/agno",
       "description_it": "Piattaforma che combina SDK per agenti e team, runtime AgentOS e controllo delle attività.",
-      "similar_to": "bridge",
       "tags": [
         "framework",
         "workflow",
@@ -1432,6 +1809,16 @@
         "date": "2027-01-01",
         "commit": "d3665b3700a5df435cb77378d81c7277274ce13c",
         "readme_blob": "a817600ee1ef52294036b200c79e003dcedd804a"
+      },
+      "activity": {
+        "checked_at": "2027-01-01",
+        "repository": "agno-agi/agno",
+        "branch": "main",
+        "archived": false,
+        "last_commit_at": "2027-01-01T13:30:18Z",
+        "last_commit_sha": "f68c2e1da859a14bd54e355b149e31d90e839548",
+        "last_commit_url": "https://github.com/agno-agi/agno/commit/f68c2e1da859a14bd54e355b149e31d90e839548",
+        "source_url": "https://api.github.com/repos/agno-agi/agno/commits?sha=main&per_page=1"
       }
     },
     {
@@ -1440,7 +1827,6 @@
       "repo": "langchain-ai/deepagents",
       "url": "https://github.com/langchain-ai/deepagents",
       "description_it": "Harness con pianificazione, subagenti, filesystem, strumenti e memoria, anche per agenti di coding.",
-      "similar_to": "bridge",
       "tags": [
         "framework",
         "coding",
@@ -1465,6 +1851,16 @@
         "date": "2027-01-01",
         "commit": "86e79284bd2fe9dfa37463da2394714257206dd7",
         "readme_blob": "22c546cffc2365f7c97c2781aadb1b74eb28d2c3"
+      },
+      "activity": {
+        "checked_at": "2027-01-01",
+        "repository": "langchain-ai/deepagents",
+        "branch": "main",
+        "archived": false,
+        "last_commit_at": "2026-12-31T10:45:56Z",
+        "last_commit_sha": "86e79284bd2fe9dfa37463da2394714257206dd7",
+        "last_commit_url": "https://github.com/langchain-ai/deepagents/commit/86e79284bd2fe9dfa37463da2394714257206dd7",
+        "source_url": "https://api.github.com/repos/langchain-ai/deepagents/commits?sha=main&per_page=1"
       }
     },
     {
@@ -1473,7 +1869,6 @@
       "repo": "langgenius/dify",
       "url": "https://github.com/langgenius/dify",
       "description_it": "Editor visuale per agenti, workflow, chatflow e applicazioni che collegano modelli, strumenti e dati.",
-      "similar_to": "bridge",
       "tags": [
         "web",
         "workflow",
@@ -1489,7 +1884,7 @@
           "claim_it": "Il README documenta editor visuale, chatflow, scheduling, sandbox, pubblicazione web/API e modelli eseguiti dall'utente."
         }
       ],
-      "caveat_it": "Piattaforma per costruire applicazioni AI; la verifica di patch o una procedura IPM dipendono dal workflow costruito.",
+      "caveat_it": "Il comportamento dell'applicazione dipende dai modelli, dagli strumenti e dai passaggi configurati nel workflow.",
       "snapshot": "2027-01-01 · fonte fb80c51",
       "family": "frameworks",
       "stage": 48,
@@ -1497,6 +1892,16 @@
         "date": "2027-01-01",
         "commit": "fb80c51c13c98d4cfe8633a3cfaa1cd8967867dc",
         "readme_blob": "628902fede4aecb7e68c0c31e6b466ab64f07110"
+      },
+      "activity": {
+        "checked_at": "2027-01-01",
+        "repository": "langgenius/dify",
+        "branch": "main",
+        "archived": false,
+        "last_commit_at": "2026-12-31T05:11:08Z",
+        "last_commit_sha": "fb80c51c13c98d4cfe8633a3cfaa1cd8967867dc",
+        "last_commit_url": "https://github.com/langgenius/dify/commit/fb80c51c13c98d4cfe8633a3cfaa1cd8967867dc",
+        "source_url": "https://api.github.com/repos/langgenius/dify/commits?sha=main&per_page=1"
       }
     },
     {
@@ -1505,7 +1910,6 @@
       "repo": "FlowiseAI/Flowise",
       "url": "https://github.com/FlowiseAI/Flowise",
       "description_it": "Ambiente visuale per chat e workflow di agenti, con nodi espliciti, stato e collaborazione multiagente.",
-      "similar_to": "bridge",
       "tags": [
         "web",
         "workflow",
@@ -1531,6 +1935,16 @@
         "date": "2027-01-01",
         "commit": "9291856d1ea4a4ceea9f8fef8ce14f4f6c81e8eb",
         "readme_blob": "7bda289a24d77ae605a40b91dad7b2ac98a6e636"
+      },
+      "activity": {
+        "checked_at": "2027-01-01",
+        "repository": "FlowiseAI/Flowise",
+        "branch": "main",
+        "archived": true,
+        "last_commit_at": "2026-08-13T12:38:19Z",
+        "last_commit_sha": "9291856d1ea4a4ceea9f8fef8ce14f4f6c81e8eb",
+        "last_commit_url": "https://github.com/FlowiseAI/Flowise/commit/9291856d1ea4a4ceea9f8fef8ce14f4f6c81e8eb",
+        "source_url": "https://api.github.com/repos/FlowiseAI/Flowise/commits?sha=main&per_page=1"
       }
     },
     {
@@ -1539,7 +1953,6 @@
       "repo": "n8n-io/n8n",
       "url": "https://github.com/n8n-io/n8n",
       "description_it": "Piattaforma visuale di automazione che collega applicazioni, agenti AI e codice in workflow programmabili.",
-      "similar_to": "bridge",
       "tags": [
         "web",
         "workflow",
@@ -1556,7 +1969,7 @@
           "claim_it": "Schedule Trigger avvia workflow a intervalli o scadenze definite."
         }
       ],
-      "caveat_it": "Automazione generalista e fair-code; non viene rappresentata come coding agent o libreria di soli agenti.",
+      "caveat_it": "La piattaforma è generalista e adotta un modello di licenza fair-code.",
       "snapshot": "2027-01-01 · fonte 0003f07",
       "family": "frameworks",
       "stage": 48,
@@ -1564,6 +1977,16 @@
         "date": "2027-01-01",
         "commit": "0003f074c22c93e623b9bd878a79fb66fc39e0e3",
         "readme_blob": "2d2053d58750e70ca43f946ab75a6ec5d532f87c"
+      },
+      "activity": {
+        "checked_at": "2027-01-01",
+        "repository": "n8n-io/n8n",
+        "branch": "master",
+        "archived": false,
+        "last_commit_at": "2027-01-01T02:41:45Z",
+        "last_commit_sha": "0003f074c22c93e623b9bd878a79fb66fc39e0e3",
+        "last_commit_url": "https://github.com/n8n-io/n8n/commit/0003f074c22c93e623b9bd878a79fb66fc39e0e3",
+        "source_url": "https://api.github.com/repos/n8n-io/n8n/commits?sha=master&per_page=1"
       }
     },
     {
@@ -1572,7 +1995,6 @@
       "repo": "LibreChat-AI/LibreChat",
       "url": "https://github.com/LibreChat-AI/LibreChat",
       "description_it": "Piattaforma di chat multiprovider con agenti, subagenti, strumenti, cronologie e automazioni.",
-      "similar_to": "bridge",
       "tags": [
         "web",
         "session",
@@ -1596,6 +2018,16 @@
         "date": "2027-01-01",
         "commit": "1587bdc6226d5f812e98844c5f25fcec46e3d11a",
         "readme_blob": "eb08dedb4c74236dad30e13dcf0deebbc7c0d556"
+      },
+      "activity": {
+        "checked_at": "2027-01-01",
+        "repository": "LibreChat-AI/LibreChat",
+        "branch": "main",
+        "archived": false,
+        "last_commit_at": "2026-12-29T18:23:37Z",
+        "last_commit_sha": "1587bdc6226d5f812e98844c5f25fcec46e3d11a",
+        "last_commit_url": "https://github.com/LibreChat-AI/LibreChat/commit/1587bdc6226d5f812e98844c5f25fcec46e3d11a",
+        "source_url": "https://api.github.com/repos/LibreChat-AI/LibreChat/commits?sha=main&per_page=1"
       }
     },
     {
@@ -1604,7 +2036,6 @@
       "repo": "unslothai/unsloth",
       "url": "https://github.com/unslothai/unsloth",
       "description_it": "Workbench web per modelli locali, chat con strumenti, inferenza, dati e addestramento.",
-      "similar_to": "bridge",
       "tags": [
         "web",
         "local",
@@ -1620,7 +2051,7 @@
         },
         {
           "url": "https://unsloth.ai/docs/basics/api",
-          "claim_it": "Studio carica ed esegue modelli locali e può esporli tramite API; non è soltanto un client per un server esterno."
+          "claim_it": "Studio carica ed esegue modelli locali e può esporli tramite API."
         }
       ],
       "caveat_it": "Si osserva Studio con tool chat; Desktop, Core e i client esterni collegati tramite Unsloth Start sono modalità distinte.",
@@ -1631,6 +2062,17 @@
         "date": "2027-01-01",
         "commit": "0912dda3c217b8e34569d8e741c9a31ad94dae14",
         "readme_blob": "5e7ca62f0e98eaf3357add64e3a19c18ee0cfd47"
+      },
+      "activity": {
+        "checked_at": "2027-01-01",
+        "repository": "unslothai/unsloth",
+        "branch": "main",
+        "archived": false,
+        "last_commit_at": "2027-01-01T14:44:54Z",
+        "last_commit_sha": "6f76e2c1810e1268439d2d8d2de6ed13ab2798e4",
+        "last_commit_url": "https://github.com/unslothai/unsloth/commit/6f76e2c1810e1268439d2d8d2de6ed13ab2798e4",
+        "source_url": "https://api.github.com/repos/unslothai/unsloth/commits?sha=main&per_page=1",
+        "scope_it": "Attività del repository Unsloth, che comprende componenti oltre a Studio; la data non misura separatamente le modifiche a Studio."
       }
     },
     {
@@ -1639,7 +2081,6 @@
       "repo": "earendil-works/pi",
       "url": "https://pi.dev",
       "family": "workflows",
-      "similar_to": "smoa",
       "mode": "Agente di coding terminale estensibile con SDK e RPC",
       "tags": [
         "coding",
@@ -1707,7 +2148,18 @@
         ],
         "previous_repository": "badlogic/pi-mono"
       },
-      "stage": 60
+      "stage": 60,
+      "activity": {
+        "checked_at": "2027-01-01",
+        "repository": "earendil-works/pi",
+        "branch": "main",
+        "archived": false,
+        "last_commit_at": "2027-01-01T13:03:20Z",
+        "last_commit_sha": "1b2b86ba26ee0624c9538c14824562798e45b07b",
+        "last_commit_url": "https://github.com/earendil-works/pi/commit/1b2b86ba26ee0624c9538c14824562798e45b07b",
+        "source_url": "https://api.github.com/repos/earendil-works/pi/commits?sha=main&per_page=1",
+        "scope_it": "Attività del repository Pi nel suo insieme; il nodo della mappa considera la CLI coding-agent."
+      }
     },
     {
       "id": "zed",
@@ -1715,7 +2167,6 @@
       "repo": "zed-industries/zed",
       "url": "https://github.com/zed-industries/zed",
       "family": "interfaces",
-      "similar_to": "bridge",
       "mode": "Editor desktop, Zed Agent e agenti esterni ACP",
       "tags": [
         "coding",
@@ -1727,7 +2178,7 @@
         "remote"
       ],
       "description_it": "Editor desktop che affianca un agente nativo, agenti esterni via ACP e thread terminale, con conversazioni per progetto, worktree e provider locali configurabili.",
-      "caveat_it": "È un editor/interfaccia, non un backend di inferenza: Ollama e llama.cpp eseguono i modelli. Gli agenti ACP conservano configurazione, autenticazione e runtime propri; importazione e ripresa dipendono dall'integrazione. Thread paralleli e revisione umana dei diff non equivalgono al ciclo seriale IPM o al gate automatico di SMoA. Il README documenta macOS, Linux e Windows; requisiti grafici e requisiti del modello locale sono distinti.",
+      "caveat_it": "Ollama e llama.cpp eseguono i modelli locali usati dall'editor. Gli agenti ACP conservano configurazione, autenticazione e runtime propri; importazione e ripresa dipendono dall'integrazione. La revisione dei diff prevede accettazione o rifiuto umano dei cambiamenti. Il README documenta macOS, Linux e Windows; requisiti grafici e requisiti del modello locale sono distinti.",
       "evidence": [
         {
           "url": "https://github.com/zed-industries/zed/blob/main/README.md",
@@ -1767,9 +2218,19 @@
         "accessed_at": "2027-01-01",
         "readme_blob_sha": "d193a3e91f001eb0d30f2ddce96dffb8f71498cd",
         "default_branch": "main",
-        "evidence_scope": "Fonti primarie e documentazione; nessuna installazione, esecuzione di modelli o prova di compatibilità con SMoA."
+        "evidence_scope": "Fonti primarie e documentazione; nessuna installazione, esecuzione di modelli o prove delle integrazioni."
       },
-      "stage": 60
+      "stage": 60,
+      "activity": {
+        "checked_at": "2027-01-01",
+        "repository": "zed-industries/zed",
+        "branch": "main",
+        "archived": false,
+        "last_commit_at": "2026-12-29T01:22:59Z",
+        "last_commit_sha": "a83ce67129ca2ba66addf5f5707cd2aa775f9f5b",
+        "last_commit_url": "https://github.com/zed-industries/zed/commit/a83ce67129ca2ba66addf5f5707cd2aa775f9f5b",
+        "source_url": "https://api.github.com/repos/zed-industries/zed/commits?sha=main&per_page=1"
+      }
     },
     {
       "id": "omlx",
@@ -1777,7 +2238,6 @@
       "repo": "jundot/omlx",
       "url": "https://github.com/jundot/omlx",
       "family": "inference",
-      "similar_to": "bridge",
       "mode": "Server di inferenza, CLI e interfaccia macOS/web",
       "tags": [
         "inference",
@@ -1828,7 +2288,17 @@
           }
         ]
       },
-      "stage": 60
+      "stage": 60,
+      "activity": {
+        "checked_at": "2027-01-01",
+        "repository": "jundot/omlx",
+        "branch": "main",
+        "archived": false,
+        "last_commit_at": "2027-01-01T14:43:05Z",
+        "last_commit_sha": "8e8e74de70bac519c154f0260847044c006666bc",
+        "last_commit_url": "https://github.com/jundot/omlx/commit/8e8e74de70bac519c154f0260847044c006666bc",
+        "source_url": "https://api.github.com/repos/jundot/omlx/commits?sha=main&per_page=1"
+      }
     },
     {
       "id": "ds4",
@@ -1836,7 +2306,6 @@
       "repo": "antirez/ds4",
       "url": "https://github.com/antirez/ds4",
       "family": "inference",
-      "similar_to": "bridge",
       "mode": "Motore locale con server HTTP e agente di coding nativo",
       "tags": [
         "inference",
@@ -1894,7 +2363,17 @@
           }
         ]
       },
-      "stage": 60
+      "stage": 60,
+      "activity": {
+        "checked_at": "2027-01-01",
+        "repository": "antirez/ds4",
+        "branch": "main",
+        "archived": false,
+        "last_commit_at": "2026-12-30T14:13:47Z",
+        "last_commit_sha": "18495dccf94a1f15c5e3442437dcfc01f1649859",
+        "last_commit_url": "https://github.com/antirez/ds4/commit/18495dccf94a1f15c5e3442437dcfc01f1649859",
+        "source_url": "https://api.github.com/repos/antirez/ds4/commits?sha=main&per_page=1"
+      }
     },
     {
       "id": "llama-cpp",
@@ -1902,7 +2381,6 @@
       "repo": "ggml-org/llama.cpp",
       "url": "https://github.com/ggml-org/llama.cpp",
       "family": "inference",
-      "similar_to": "bridge",
       "mode": "Motore C/C++ con CLI e server HTTP",
       "tags": [
         "inference",
@@ -1964,7 +2442,17 @@
           }
         ]
       },
-      "stage": 60
+      "stage": 60,
+      "activity": {
+        "checked_at": "2027-01-01",
+        "repository": "ggml-org/llama.cpp",
+        "branch": "master",
+        "archived": false,
+        "last_commit_at": "2027-01-01T12:37:50Z",
+        "last_commit_sha": "7f5d6806daf908a21f9ce87afc5ef23eb6e5086e",
+        "last_commit_url": "https://github.com/ggml-org/llama.cpp/commit/7f5d6806daf908a21f9ce87afc5ef23eb6e5086e",
+        "source_url": "https://api.github.com/repos/ggml-org/llama.cpp/commits?sha=master&per_page=1"
+      }
     },
     {
       "id": "mlx-lm",
@@ -1972,7 +2460,6 @@
       "repo": "ml-explore/mlx-lm",
       "url": "https://github.com/ml-explore/mlx-lm",
       "family": "inference",
-      "similar_to": "bridge",
       "mode": "Libreria Python e CLI per modelli MLX",
       "tags": [
         "inference",
@@ -1982,7 +2469,7 @@
         "general"
       ],
       "description_it": "Pacchetto Python per generazione e fine-tuning di modelli linguistici su Apple Silicon, con API programmabile, CLI, quantizzazione e gestione della cache.",
-      "caveat_it": "MLX LM è una libreria per modelli linguistici costruita su MLX, distinta dal framework MLX e dal server oMLX. Servono architetture e pesi compatibili; non fornisce da sola un agente di coding.",
+      "caveat_it": "MLX LM è una libreria per modelli linguistici costruita su MLX, distinta dal framework MLX e dal server oMLX. Servono architetture e pesi compatibili.",
       "evidence": [
         {
           "url": "https://github.com/ml-explore/mlx-lm/blob/bd0c171d51c5791b9640688ae23b915cf3fdf4b5/README.md",
@@ -2019,14 +2506,23 @@
           }
         ]
       },
-      "stage": 60
+      "stage": 60,
+      "activity": {
+        "checked_at": "2027-01-01",
+        "repository": "ml-explore/mlx-lm",
+        "branch": "main",
+        "archived": false,
+        "last_commit_at": "2026-12-16T23:56:09Z",
+        "last_commit_sha": "bd0c171d51c5791b9640688ae23b915cf3fdf4b5",
+        "last_commit_url": "https://github.com/ml-explore/mlx-lm/commit/bd0c171d51c5791b9640688ae23b915cf3fdf4b5",
+        "source_url": "https://api.github.com/repos/ml-explore/mlx-lm/commits?sha=main&per_page=1"
+      }
     },
     {
       "id": "ollama",
       "name": "Ollama",
       "repo": "ollama/ollama",
       "family": "inference",
-      "similar_to": "smoa",
       "mode": "Runtime e gestione di modelli locali",
       "tags": [
         "inference",
@@ -2035,7 +2531,7 @@
         "general"
       ],
       "description_it": "Runtime con gestione dei modelli, chat da terminale e API per collegare applicazioni e coding agent a modelli locali o cloud.",
-      "caveat_it": "La modalità rappresentata è il runtime locale; l'offerta cloud è distinta. L'integrazione documentata con OpenCode non prova che Ollama sia già un engine gestito dal supervisore SMoA, né trasferisce al runtime il workflow dell'agente.",
+      "caveat_it": "La modalità rappresentata è il runtime locale; l'offerta cloud è distinta. L'integrazione documentata con OpenCode usa Ollama come provider dei modelli.",
       "evidence": [
         {
           "url": "https://github.com/ollama/ollama/blob/main/README.md",
@@ -2052,9 +2548,19 @@
         "accessed_at": "2027-01-01",
         "readme_blob_sha": "2a7dd787dc04fad1536797c7a64f9c3d85fa0782",
         "default_branch": "main",
-        "evidence_scope": "Fonti primarie e documentazione; nessuna installazione, esecuzione di modelli o prova di compatibilità con SMoA."
+        "evidence_scope": "Fonti primarie e documentazione; nessuna installazione, esecuzione di modelli o prove delle integrazioni."
       },
-      "stage": 60
+      "stage": 60,
+      "activity": {
+        "checked_at": "2027-01-01",
+        "repository": "ollama/ollama",
+        "branch": "main",
+        "archived": false,
+        "last_commit_at": "2027-01-01T10:59:28Z",
+        "last_commit_sha": "be38911b99a0b56b94728463d3b5e36dc92f11e8",
+        "last_commit_url": "https://github.com/ollama/ollama/commit/be38911b99a0b56b94728463d3b5e36dc92f11e8",
+        "source_url": "https://api.github.com/repos/ollama/ollama/commits?sha=main&per_page=1"
+      }
     },
     {
       "id": "lm-studio",
@@ -2062,7 +2568,6 @@
       "repo": "lmstudio-ai/lms",
       "url": "https://lmstudio.ai",
       "family": "inference",
-      "similar_to": "bridge",
       "mode": "Applicazione desktop e server locale; CLI lms / daemon llmster",
       "tags": [
         "inference",
@@ -2113,14 +2618,24 @@
         "scope_it": "Commit, licenza MIT e stato del repository si riferiscono alla CLI lms. App LM Studio verificata nelle documentazioni e nei termini ufficiali, non con un hash del sorgente dell'app.",
         "app_license": "Proprietaria: LM Studio Desktop App Terms of Service, versione 2026-08-23."
       },
-      "stage": 60
+      "stage": 60,
+      "activity": {
+        "checked_at": "2027-01-01",
+        "repository": "lmstudio-ai/lms",
+        "branch": "main",
+        "archived": false,
+        "last_commit_at": "2026-12-23T15:01:54Z",
+        "last_commit_sha": "9be2c69133e3723a40bb9b72ebae3f281f16a98c",
+        "last_commit_url": "https://github.com/lmstudio-ai/lms/commit/9be2c69133e3723a40bb9b72ebae3f281f16a98c",
+        "source_url": "https://api.github.com/repos/lmstudio-ai/lms/commits?sha=main&per_page=1",
+        "scope_it": "Attività del repository della CLI lms; non rappresenta l'attività dell'intera applicazione proprietaria LM Studio."
+      }
     },
     {
       "id": "localai",
       "name": "LocalAI",
       "repo": "mudler/LocalAI",
       "family": "inference",
-      "similar_to": "bridge",
       "mode": "Serving multi-backend e interfaccia di chat",
       "tags": [
         "inference",
@@ -2130,7 +2645,7 @@
         "general"
       ],
       "description_it": "Piattaforma che esegue modelli su hardware proprio tramite più backend e offre API, interfaccia web, chat e progetti.",
-      "caveat_it": "La scheda comprende server e interfaccia integrata; i backend determinano compatibilità e consumo delle risorse. Funzioni team e add-on possono dipendere dalla build; la chat integrata non equivale al recupero delle sessioni native dei provider offerto da Bureau.",
+      "caveat_it": "La scheda comprende server e interfaccia integrata; i backend determinano compatibilità e consumo delle risorse. Funzioni team e add-on possono dipendere dalla build.",
       "evidence": [
         {
           "url": "https://github.com/mudler/LocalAI/blob/master/README.md",
@@ -2147,16 +2662,25 @@
         "accessed_at": "2027-01-01",
         "readme_blob_sha": "c49b27695cf879a5cbad88fdfabe24e6eff07118",
         "default_branch": "master",
-        "evidence_scope": "Fonti primarie e documentazione; nessuna installazione, esecuzione di modelli o prova di compatibilità con SMoA."
+        "evidence_scope": "Fonti primarie e documentazione; nessuna installazione, esecuzione di modelli o prove delle integrazioni."
       },
-      "stage": 60
+      "stage": 60,
+      "activity": {
+        "checked_at": "2027-01-01",
+        "repository": "mudler/LocalAI",
+        "branch": "master",
+        "archived": false,
+        "last_commit_at": "2027-01-01T14:22:02Z",
+        "last_commit_sha": "6ebfcd0d7b93c23b5d3e9399b8cba4aebfc157b8",
+        "last_commit_url": "https://github.com/mudler/LocalAI/commit/6ebfcd0d7b93c23b5d3e9399b8cba4aebfc157b8",
+        "source_url": "https://api.github.com/repos/mudler/LocalAI/commits?sha=master&per_page=1"
+      }
     },
     {
       "id": "jan",
       "name": "Jan",
       "repo": "janhq/jan",
       "family": "interfaces",
-      "similar_to": "bridge",
       "mode": "Desktop e Local API Server",
       "tags": [
         "inference",
@@ -2165,7 +2689,7 @@
         "general"
       ],
       "description_it": "Applicazione desktop per scaricare ed eseguire modelli locali, organizzare conversazioni e offrire un server API ad altre applicazioni.",
-      "caveat_it": "Si rappresentano Jan Desktop e il Local API Server, non Jan Web o il Jan Agent installabile separatamente. I provider cloud sono opzionali e Cowork è indicato come preview; non si attribuisce al desktop un workflow di verifica del codice obbligatorio.",
+      "caveat_it": "Si rappresentano Jan Desktop e il Local API Server, non Jan Web o il Jan Agent installabile separatamente. I provider cloud sono opzionali e Cowork è indicato come preview.",
       "evidence": [
         {
           "url": "https://github.com/janhq/jan/blob/main/README.md",
@@ -2186,16 +2710,25 @@
         "accessed_at": "2027-01-01",
         "readme_blob_sha": "3df69d83a5c522ac6ff3b3ecedabca8186d12e4a",
         "default_branch": "main",
-        "evidence_scope": "Fonti primarie e documentazione; nessuna installazione, esecuzione di modelli o prova di compatibilità con SMoA."
+        "evidence_scope": "Fonti primarie e documentazione; nessuna installazione, esecuzione di modelli o prove delle integrazioni."
       },
-      "stage": 60
+      "stage": 60,
+      "activity": {
+        "checked_at": "2027-01-01",
+        "repository": "janhq/jan",
+        "branch": "main",
+        "archived": false,
+        "last_commit_at": "2026-11-18T05:20:34Z",
+        "last_commit_sha": "49a84bdeaebdfc0f36c00f252eb638f516a48432",
+        "last_commit_url": "https://github.com/janhq/jan/commit/49a84bdeaebdfc0f36c00f252eb638f516a48432",
+        "source_url": "https://api.github.com/repos/janhq/jan/commits?sha=main&per_page=1"
+      }
     },
     {
       "id": "vllm",
       "name": "vLLM",
       "repo": "vllm-project/vllm",
       "family": "inference",
-      "similar_to": "smoa",
       "mode": "Libreria e server di inferenza",
       "tags": [
         "inference",
@@ -2204,7 +2737,7 @@
         "general"
       ],
       "description_it": "Libreria e server di inferenza con batching continuo, gestione della cache KV e parallelismo per servire modelli su hardware proprio.",
-      "caveat_it": "È il livello di serving, non un coordinatore di lavori di coding. Hardware, modello e backend determinano le capacità effettive; Apple Silicon passa anche attraverso il plugin esterno vLLM-Metal. Non è documentata qui un'integrazione pronta con SMoA.",
+      "caveat_it": "Hardware, modello e backend determinano le capacità effettive; Apple Silicon passa anche attraverso il plugin esterno vLLM-Metal.",
       "evidence": [
         {
           "url": "https://github.com/vllm-project/vllm/blob/main/README.md",
@@ -2221,16 +2754,25 @@
         "accessed_at": "2027-01-01",
         "readme_blob_sha": "d01261427d0535d9e8f2494f1fc6704e6488bbf4",
         "default_branch": "main",
-        "evidence_scope": "Fonti primarie e documentazione; nessuna installazione, esecuzione di modelli o prova di compatibilità con SMoA."
+        "evidence_scope": "Fonti primarie e documentazione; nessuna installazione, esecuzione di modelli o prove delle integrazioni."
       },
-      "stage": 60
+      "stage": 60,
+      "activity": {
+        "checked_at": "2027-01-01",
+        "repository": "vllm-project/vllm",
+        "branch": "main",
+        "archived": false,
+        "last_commit_at": "2027-01-01T14:46:17Z",
+        "last_commit_sha": "025f09c99445b966ece85537938199e56268f4b4",
+        "last_commit_url": "https://github.com/vllm-project/vllm/commit/025f09c99445b966ece85537938199e56268f4b4",
+        "source_url": "https://api.github.com/repos/vllm-project/vllm/commits?sha=main&per_page=1"
+      }
     },
     {
       "id": "litellm",
       "name": "LiteLLM",
       "repo": "BerriAI/litellm",
       "family": "frameworks",
-      "similar_to": "bridge",
       "mode": "Gateway API e SDK",
       "tags": [
         "framework",
@@ -2239,7 +2781,7 @@
         "general"
       ],
       "description_it": "Gateway e SDK che uniformano l'accesso a provider di modelli e aggiungono instradamento, bilanciamento e controllo delle chiamate.",
-      "caveat_it": "LiteLLM inoltra le richieste: non esegue i pesi e quindi non riceve il tag inference. local indica l'integrazione documentata con server come Ollama, non un motore incorporato; la dashboard amministra il gateway, non importa le sessioni dei coding agent.",
+      "caveat_it": "Il gateway inoltra le richieste a server che eseguono i modelli. L'inferenza locale richiede un server come Ollama; la dashboard amministra il gateway.",
       "evidence": [
         {
           "url": "https://github.com/BerriAI/litellm/blob/main/README.md",
@@ -2256,9 +2798,19 @@
         "accessed_at": "2027-01-01",
         "readme_blob_sha": "6e66f2ef4d835c44b3fa722f5df7df3897d9d320",
         "default_branch": "main",
-        "evidence_scope": "Fonti primarie e documentazione; nessuna installazione, esecuzione di modelli o prova di compatibilità con SMoA."
+        "evidence_scope": "Fonti primarie e documentazione; nessuna installazione, esecuzione di modelli o prove delle integrazioni."
       },
-      "stage": 60
+      "stage": 60,
+      "activity": {
+        "checked_at": "2027-01-01",
+        "repository": "BerriAI/litellm",
+        "branch": "main",
+        "archived": false,
+        "last_commit_at": "2027-01-01T11:43:08Z",
+        "last_commit_sha": "3a9adf2d93c410b4872e6293d731121d0e5ae83b",
+        "last_commit_url": "https://github.com/BerriAI/litellm/commit/3a9adf2d93c410b4872e6293d731121d0e5ae83b",
+        "source_url": "https://api.github.com/repos/BerriAI/litellm/commits?sha=main&per_page=1"
+      }
     }
   ]
 }

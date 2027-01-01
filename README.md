@@ -30,6 +30,12 @@ Use the saved `selected-config.json` to reuse your chosen assignments. Interacti
 
 SMoA is an orchestration harness for serial local coding agents: its supervisor prescribes the outer procedure, while OpenCode chooses tool actions inside each phase. The [landscape analysis](docs/LANDSCAPE.md) compares named modes of Hermes, Unsloth Studio, OpenCode, Aider and OpenHands along three axes: scope, control and knowledge continuity. It includes a [3D figure](docs/landscape.svg), an [offline interactive map](docs/landscape.html), primary sources and a proposal for measuring whether extra review cycles justify their cost. The positions describe architecture, not performance or quality scores.
 
+The [interactive 48-project agent atlas](https://chirale.github.io/smoa/agent-atlas.html) explores documented similarities around SMoA and Bureau, including coding workflows, session interfaces and agent frameworks. Select a project to inspect its scope, caveats, sources and related projects. The map's interface is in Italian; proximity reflects annotated features and the heat layer shows the density of this selected sample, not quality or popularity.
+
+[![Preview of the 48-project agent atlas; open the interactive map.](docs/agent-atlas.svg)](https://chirale.github.io/smoa/agent-atlas.html)
+
+[Download the standalone HTML](https://github.com/chirale/smoa/raw/refs/heads/master/docs/agent-atlas.html) and open it locally, or use the [HTML file in your checkout](docs/agent-atlas.html). GitHub's file viewer does not run the interactive map. The [guide and methodology](docs/AGENT_ATLAS.md) explain offline use, GitHub Pages maintenance and regeneration from the [editable dataset and sources](docs/agent-atlas-data.json).
+
 ## Guided installation
 
 ### Find local AI applications and models

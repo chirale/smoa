@@ -34,6 +34,8 @@ FILES = (
     "docs/first-run.svg", "docs/after-calibration.svg",
     "docs/LANDSCAPE.md", "docs/landscape-data.json", "docs/landscape.svg",
     "docs/landscape.png", "docs/landscape.html",
+    "docs/AGENT_ATLAS.md", "docs/agent-atlas.html", "docs/agent-atlas-data.json",
+    "docs/agent-atlas.svg",
     "docs/research/hermes-notes.md", "docs/research/runtime-notes.md",
     "docs/research/coding-notes.md",
     "docs/example/request.md", "docs/example/M1.checks", "docs/example/M1.diff",

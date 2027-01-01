@@ -1,0 +1,1629 @@
+{
+  "schema_version": 1,
+  "date": "2027-01-01",
+  "weights": {
+    "coding": 1,
+    "workflow": 3,
+    "review": 2.5,
+    "multiagent": 2,
+    "session": 3,
+    "remote": 2,
+    "web": 1.5,
+    "mobile": 2,
+    "terminal": 1,
+    "ide": 1.5,
+    "git": 1,
+    "local": 2,
+    "framework": 2.5,
+    "general": 1.5,
+    "sandbox": 1,
+    "schedule": 1
+  },
+  "tag_labels": {
+    "coding": "Coding",
+    "workflow": "Workflow / pianificazione",
+    "review": "Verifica / revisione",
+    "multiagent": "Più agenti",
+    "session": "Gestione sessioni",
+    "remote": "Accesso remoto",
+    "web": "Web UI",
+    "mobile": "Mobile",
+    "terminal": "Terminale",
+    "ide": "IDE",
+    "git": "Git / worktree",
+    "local": "Inferenza locale",
+    "framework": "SDK / framework",
+    "general": "Uso generale",
+    "sandbox": "Sandbox",
+    "schedule": "Pianificazione temporale"
+  },
+  "family_labels": {
+    "workflows": "Procedure e coding",
+    "interfaces": "Interfacce e sessioni",
+    "frameworks": "Framework e AI generalista"
+  },
+  "projects": [
+    {
+      "id": "smoa",
+      "name": "SMoA",
+      "repo": "chirale/smoa",
+      "url": "https://github.com/chirale/smoa",
+      "family": "workflows",
+      "similar_to": "smoa",
+      "mode": "Supervisore IPM seriale",
+      "tags": [
+        "coding",
+        "workflow",
+        "review",
+        "multiagent",
+        "terminal",
+        "git",
+        "local"
+      ],
+      "description_it": "Supervisore che esegue cicli di indagine, piano e modifica con modelli locali seriali e controlli esterni in un clone Git.",
+      "caveat_it": "Due cicli predefiniti. Le verifiche dipendono dai controlli configurati; inferenza reale vincolata ad Apple Silicon/Metal. Il clone non è una sandbox OS.",
+      "evidence": [
+        {
+          "url": "https://github.com/chirale/smoa/blob/dab9fbd/README.md",
+          "claim_it": "Procedura IPM, servizio locale singolo, controlli dopo ogni Maker, artefatti e limiti del prototipo."
+        },
+        {
+          "url": "https://github.com/chirale/smoa/blob/dab9fbd/method.py",
+          "claim_it": "Definizione delle fasi, report e passaggi di contesto."
+        }
+      ],
+      "snapshot": "2027-01-01 · sorgente locale dab9fbd",
+      "stage": 6
+    },
+    {
+      "id": "aider_architect",
+      "name": "Aider",
+      "repo": "Aider-AI/aider",
+      "url": "https://github.com/Aider-AI/aider",
+      "description_it": "Terminale di pair programming che separa proposta dell'architect e modifica dei file dell'editor.",
+      "similar_to": "smoa",
+      "tags": [
+        "coding",
+        "workflow",
+        "review",
+        "terminal",
+        "git",
+        "local"
+      ],
+      "evidence": [
+        {
+          "url": "https://aider.chat/docs/usage/modes.html",
+          "claim_it": "La modalità architect fa proporre i cambiamenti a un modello e li fa tradurre in modifiche a un editor."
+        },
+        {
+          "url": "https://aider.chat/docs/usage/lint-test.html",
+          "claim_it": "Supporta lint automatico e test con correzione degli errori; l'esecuzione automatica dei test usa --test-cmd e --auto-test."
+        },
+        {
+          "url": "https://github.com/Aider-AI/aider/blob/main/README.md",
+          "claim_it": "Il README documenta interfaccia terminale, integrazione Git e collegamento a modelli locali."
+        }
+      ],
+      "caveat_it": "La posizione descrive architect/editor; il passaggio all'editor non è una revisione indipendente e i test automatici richiedono configurazione.",
+      "snapshot": "2027-01-01; README blob 816c876cb67021fa9f8d37267c8e57923eabdb07",
+      "family": "workflows",
+      "stage": 6,
+      "mode": "Modalità architect/editor"
+    },
+    {
+      "id": "openhands_refinement",
+      "name": "OpenHands SDK",
+      "repo": "OpenHands/software-agent-sdk",
+      "url": "https://github.com/OpenHands/software-agent-sdk",
+      "description_it": "Ricetta SDK che alterna refactoring e critica in nuove conversazioni fino a una soglia o al limite di iterazioni.",
+      "similar_to": "smoa",
+      "tags": [
+        "coding",
+        "workflow",
+        "review",
+        "multiagent",
+        "framework"
+      ],
+      "evidence": [
+        {
+          "url": "https://docs.openhands.dev/sdk/guides/iterative-refinement",
+          "claim_it": "L'esempio crea conversazioni distinte per refactoring e critica e continua usando punteggio e numero massimo di iterazioni."
+        },
+        {
+          "url": "https://github.com/OpenHands/software-agent-sdk/blob/main/README.md",
+          "claim_it": "Il Software Agent SDK fornisce API per agenti di coding e workspace locali oppure effimeri Docker/Kubernetes tramite Agent Server."
+        }
+      ],
+      "caveat_it": "È una ricetta del Software Agent SDK, non il comportamento universale del marchio OpenHands; il punteggio del critico non equivale a test eseguibili.",
+      "snapshot": "2027-01-01; README blob 386dc8945133cb51969192b0b29c8396719cbff6",
+      "family": "workflows",
+      "stage": 6,
+      "mode": "Ricetta iterative refinement"
+    },
+    {
+      "id": "bureau",
+      "name": "Bureau",
+      "repo": "alterbang/bureau",
+      "url": "https://github.com/alterbang/bureau",
+      "family": "interfaces",
+      "similar_to": "bureau",
+      "mode": "Hub web delle sessioni",
+      "tags": [
+        "coding",
+        "session",
+        "remote",
+        "web",
+        "mobile",
+        "terminal",
+        "git",
+        "schedule"
+      ],
+      "description_it": "Interfaccia self-hosted che raccoglie sessioni native dei coding agent e permette di seguirle da browser e telefono.",
+      "caveat_it": "Ospitare l’interfaccia non significa inferenza locale. I job sopravvivono alla chiusura del browser, non alla morte del processo Bureau; manca un protocollo IPM obbligatorio.",
+      "evidence": [
+        {
+          "url": "https://github.com/alterbang/bureau/blob/3c0e933b6513cc97e3e9d21fc8b593a98406e1d4/README-it.md",
+          "claim_it": "Sessioni native, mobile, code, notifiche, worktree e prompt programmati."
+        },
+        {
+          "url": "https://github.com/alterbang/bureau/blob/3c0e933b6513cc97e3e9d21fc8b593a98406e1d4/docs/ARCHITECTURE-en.md",
+          "claim_it": "Architettura a provider, job, persistenza e limiti di recovery."
+        }
+      ],
+      "snapshot": "2027-01-01 · commit 3c0e933",
+      "stage": 6
+    },
+    {
+      "id": "hapi",
+      "name": "HAPI",
+      "repo": "tiann/hapi",
+      "description_it": "Hub personale e interfacce web e mobili per riprendere e controllare da remoto le sessioni dei coding agent CLI.",
+      "similar_to": "bureau",
+      "tags": [
+        "coding",
+        "session",
+        "remote",
+        "web",
+        "mobile",
+        "terminal"
+      ],
+      "caveat_it": "Riconosce l'origine da Happy ma sviluppa un hub decentralizzato distinto; non è un duplicato di nome. La presenza dell'hub sulla propria macchina non dimostra inferenza locale.",
+      "url": "https://github.com/tiann/hapi",
+      "evidence": [
+        {
+          "url": "https://github.com/tiann/hapi/blob/main/README.md",
+          "claim_it": "Il README documenta handoff fra terminale e app, approvazioni dal telefono, Web/PWA, iOS/Android, Telegram e più coding agent supportati."
+        },
+        {
+          "url": "https://github.com/tiann/hapi/blob/main/docs/guide/why-hapi.md",
+          "claim_it": "L'architettura è descritta come hub personale con storico proprio, distinta dal relay e dalla sincronizzazione di Happy."
+        }
+      ],
+      "snapshot": "2027-01-01 · fonte b371742",
+      "family": "interfaces",
+      "stage": 6,
+      "snapshot_metadata": {
+        "accessed_at": "2027-01-01",
+        "readme_blob_sha": "b3717423bd7acb6db75ad1b2b5e854d1a5ca1d5e",
+        "default_branch": "main",
+        "archived": false,
+        "evidence_scope": "README e metadata primari, non esecuzione o benchmark."
+      }
+    },
+    {
+      "id": "happy",
+      "name": "Happy",
+      "repo": "slopus/happy",
+      "description_it": "Client e piattaforma di sessioni condivise che collegano coding agent, terminale, desktop e telefono.",
+      "similar_to": "bureau",
+      "tags": [
+        "coding",
+        "session",
+        "remote",
+        "web",
+        "mobile",
+        "terminal",
+        "multiagent"
+      ],
+      "caveat_it": "Precedentemente Happy Coder; happy-desktop e happy-agent sono componenti dello stesso prodotto e non vengono contati come progetti aggiuntivi. Le capacità del nuovo desktop non equivalgono a quelle del CLI originale.",
+      "url": "https://github.com/slopus/happy",
+      "evidence": [
+        {
+          "url": "https://github.com/slopus/happy/blob/main/README.md",
+          "claim_it": "Il README presenta app mobile/web, CLI originale per Claude e Codex, sessioni condivise fra persone e delega multi-modello nel desktop/Happy Harness."
+        }
+      ],
+      "snapshot": "2027-01-01 · fonte 4233039",
+      "family": "interfaces",
+      "stage": 6,
+      "snapshot_metadata": {
+        "accessed_at": "2027-01-01",
+        "readme_blob_sha": "4233039fae6fa3d19827afc8d0821756530c971e",
+        "default_branch": "main",
+        "archived": false,
+        "evidence_scope": "README e metadata primari, non esecuzione o benchmark."
+      },
+      "mode": "Happy Engineering · ex Happy Coder"
+    },
+    {
+      "id": "cline",
+      "name": "Cline",
+      "repo": "cline/cline",
+      "url": "https://github.com/cline/cline",
+      "description_it": "Agente di coding disponibile in editor, terminale e desktop con modalità Plan/Act e checkpoint delle modifiche.",
+      "similar_to": "bridge",
+      "tags": [
+        "coding",
+        "workflow",
+        "review",
+        "session",
+        "terminal",
+        "ide",
+        "local",
+        "schedule",
+        "multiagent"
+      ],
+      "evidence": [
+        {
+          "url": "https://github.com/cline/cline/blob/main/README.md",
+          "claim_it": "Il README documenta Plan/Act, approvazioni e diff, checkpoint, CLI interattiva/headless, applicazione desktop con routine pianificate e provider Ollama/LM Studio. La sezione Multi-Agent Teams documenta un coordinatore con agenti specialisti e stato persistente."
+        }
+      ],
+      "caveat_it": "Le superfici condividono un core ma non ogni distribuzione ha lo stesso perimetro; il README precisa che il plugin JetBrains non è open source.",
+      "snapshot": "2027-01-01; README blob 1b870599c7e12943b5a71b69c975744d61cbc25a",
+      "family": "workflows",
+      "stage": 12
+    },
+    {
+      "id": "goose",
+      "name": "goose",
+      "repo": "aaif-goose/goose",
+      "url": "https://github.com/aaif-goose/goose",
+      "description_it": "Agente generalista da desktop o terminale con strumenti MCP, modelli locali e ricette riutilizzabili.",
+      "similar_to": "bridge",
+      "tags": [
+        "coding",
+        "workflow",
+        "session",
+        "terminal",
+        "local",
+        "general",
+        "multiagent"
+      ],
+      "evidence": [
+        {
+          "url": "https://github.com/aaif-goose/goose/blob/main/README.md",
+          "claim_it": "Il README descrive app e CLI goose, coding e altre attività, caricamento diretto di modelli locali, conversazioni salvate e interfaccia ACP per altri client."
+        },
+        {
+          "url": "https://goose-docs.ai/docs/guides/recipes/",
+          "claim_it": "Le ricette raccolgono prompt, estensioni e impostazioni; la documentazione include sotto-ricette e loro esecuzione parallela."
+        }
+      ],
+      "caveat_it": "Il repository ospita sia l'app goose sia oi-kit: oi-kit è alpha e le sue API non sono automaticamente funzioni pronte dell'app; il vecchio URL block/goose è stato trasferito.",
+      "snapshot": "2027-01-01; README blob da9dbe3c1e021abdad0cdec9674e280b2ab851fe",
+      "family": "workflows",
+      "stage": 12
+    },
+    {
+      "id": "plandex",
+      "name": "Plandex",
+      "repo": "plandex-ai/plandex",
+      "url": "https://github.com/plandex-ai/plandex",
+      "description_it": "Strumento da terminale per pianificare e implementare modifiche ampie con revisione cumulativa dei diff.",
+      "similar_to": "smoa",
+      "tags": [
+        "coding",
+        "workflow",
+        "review",
+        "terminal",
+        "git",
+        "session"
+      ],
+      "evidence": [
+        {
+          "url": "https://github.com/plandex-ai/plandex/blob/main/README.md",
+          "claim_it": "Il README descrive pianificazione ed esecuzione, diff cumulativo separato, debug di comandi, versionamento dei piani e integrazione Git, con CLI e server self-hostable."
+        }
+      ],
+      "caveat_it": "Il suo diff review sandbox separa le modifiche dai file del progetto: non è automaticamente una sandbox del sistema operativo; self-hosting non dimostra inferenza locale. La scheda riguarda il progetto self-hosted: il README annuncia la dismissione di Plandex Cloud e la chiusura ai nuovi utenti.",
+      "snapshot": "2027-01-01; README blob be6a66a80e9a7330bf1b4299bde28311060ff8a7",
+      "family": "workflows",
+      "stage": 12
+    },
+    {
+      "id": "cloudcli",
+      "name": "CloudCLI",
+      "repo": "siteboon/claudecodeui",
+      "description_it": "Interfaccia web e mobile per sessioni di coding agent con terminale, editor, Git, ricerca e notifiche.",
+      "similar_to": "bureau",
+      "tags": [
+        "coding",
+        "session",
+        "remote",
+        "web",
+        "mobile",
+        "terminal",
+        "git",
+        "schedule"
+      ],
+      "caveat_it": "Claude Code UI è il nome precedente dello stesso progetto; distinguere il software self-hosted dai servizi CloudCLI Cloud con ambienti gestiti.",
+      "url": "https://github.com/siteboon/claudecodeui",
+      "evidence": [
+        {
+          "url": "https://github.com/siteboon/claudecodeui/blob/main/README.md",
+          "claim_it": "Il README elenca scoperta e ripresa delle sessioni CLI, interfaccia responsive/PWA, shell integrata, Git/worktree, code di messaggi e invii programmati."
+        }
+      ],
+      "snapshot": "2027-01-01 · fonte 0f4224e",
+      "family": "interfaces",
+      "stage": 12,
+      "snapshot_metadata": {
+        "accessed_at": "2027-01-01",
+        "readme_blob_sha": "0f4224e7f231e26e4cf89c72be94f6f738a7c30b",
+        "default_branch": "main",
+        "archived": false,
+        "evidence_scope": "README e metadata primari, non esecuzione o benchmark."
+      }
+    },
+    {
+      "id": "vibetunnel",
+      "name": "VibeTunnel",
+      "repo": "amantus-ai/vibetunnel",
+      "description_it": "Accesso da browser e telefono ai terminali della propria macchina per seguire e controllare agenti e altri processi.",
+      "similar_to": "bureau",
+      "tags": [
+        "coding",
+        "session",
+        "remote",
+        "web",
+        "mobile",
+        "terminal",
+        "git"
+      ],
+      "caveat_it": "È un'infrastruttura di accesso ai terminali, non un protocollo autonomo di produzione e verifica del codice; supporto piattaforma diverso fra app Mac e pacchetto npm.",
+      "url": "https://github.com/amantus-ai/vibetunnel",
+      "evidence": [
+        {
+          "url": "https://github.com/amantus-ai/vibetunnel/blob/main/README.md",
+          "claim_it": "Il README documenta proxy dei terminali nel browser, dashboard di sessioni, indicatori attività, app iOS, interfaccia responsive e Git Follow Mode."
+        }
+      ],
+      "snapshot": "2027-01-01 · fonte 9a60c44",
+      "family": "interfaces",
+      "stage": 12,
+      "snapshot_metadata": {
+        "accessed_at": "2027-01-01",
+        "readme_blob_sha": "9a60c44b4f79a09bfe6bfce21c414090bb8f9772",
+        "default_branch": "main",
+        "archived": false,
+        "evidence_scope": "README e metadata primari, non esecuzione o benchmark."
+      }
+    },
+    {
+      "id": "claude-squad",
+      "name": "Claude Squad",
+      "repo": "smtg-ai/claude-squad",
+      "description_it": "Gestore da terminale di più coding agent in sessioni tmux e worktree separati con anteprima e revisione dei cambiamenti.",
+      "similar_to": "bureau",
+      "tags": [
+        "coding",
+        "multiagent",
+        "session",
+        "terminal",
+        "git",
+        "review",
+        "local"
+      ],
+      "caveat_it": "Il tag local indica la configurazione documentata con Aider e Ollama, non un server di inferenza implementato da Claude Squad; auto-accept è indicato sperimentale.",
+      "url": "https://github.com/smtg-ai/claude-squad",
+      "evidence": [
+        {
+          "url": "https://github.com/smtg-ai/claude-squad/blob/main/README.md",
+          "claim_it": "Il README documenta tmux, worktree, sessioni parallele, ripresa e diff review; l'esempio `aider --model ollama_chat/gemma3:1b` supporta esplicitamente l'uso di inferenza locale."
+        }
+      ],
+      "snapshot": "2027-01-01 · fonte 5c13a39",
+      "family": "interfaces",
+      "stage": 12,
+      "snapshot_metadata": {
+        "accessed_at": "2027-01-01",
+        "readme_blob_sha": "5c13a39a8e7e65ee05280feba5ac781d899b77a3",
+        "default_branch": "main",
+        "archived": false,
+        "evidence_scope": "README e metadata primari, non esecuzione o benchmark."
+      }
+    },
+    {
+      "id": "agentless",
+      "name": "Agentless",
+      "repo": "OpenAutoCoder/Agentless",
+      "url": "https://github.com/OpenAutoCoder/Agentless",
+      "description_it": "Pipeline in tre fasi che localizza un difetto, produce patch candidate e le seleziona tramite validazione.",
+      "similar_to": "smoa",
+      "tags": [
+        "coding",
+        "workflow",
+        "review"
+      ],
+      "evidence": [
+        {
+          "url": "https://github.com/OpenAutoCoder/Agentless/blob/main/README.md",
+          "claim_it": "Il processo documentato comprende localization, repair e patch validation: selezione dei test di regressione, generazione di test di riproduzione e riordinamento delle patch."
+        }
+      ],
+      "caveat_it": "È un approccio di riparazione e ricerca orientato a SWE-bench, non una postazione interattiva che aggrega agenti; le metriche storiche non sono usate nella mappa.",
+      "snapshot": "2027-01-01; README blob 41115c54a373d969dcdda8e95ae24b57bce3cc66",
+      "family": "workflows",
+      "stage": 24
+    },
+    {
+      "id": "metagpt",
+      "name": "MetaGPT",
+      "repo": "FoundationAgents/MetaGPT",
+      "url": "https://github.com/FoundationAgents/MetaGPT",
+      "description_it": "Framework che organizza ruoli come product manager, architetti e ingegneri tramite procedure di sviluppo.",
+      "similar_to": "smoa",
+      "tags": [
+        "coding",
+        "workflow",
+        "multiagent",
+        "terminal",
+        "framework",
+        "general",
+        "local"
+      ],
+      "evidence": [
+        {
+          "url": "https://github.com/FoundationAgents/MetaGPT/blob/main/README.md",
+          "claim_it": "Il README descrive ruoli e SOP per una software company, uso da CLI/libreria, Data Interpreter e configurazione del provider ollama."
+        }
+      ],
+      "caveat_it": "Si rappresenta il framework open source e il suo esempio software-company; il prodotto MGX citato dal README è distinto e non ne eredita automaticamente il perimetro.",
+      "snapshot": "2027-01-01; README blob 080c02cd99015ca01f5db2c1063473fc22939bec",
+      "family": "workflows",
+      "stage": 24
+    },
+    {
+      "id": "aperant",
+      "name": "Aperant",
+      "repo": "AndyMik90/Aperant",
+      "url": "https://github.com/AndyMik90/Aperant",
+      "description_it": "Applicazione desktop che coordina pianificazione, coding e QA di più lavori in worktree Git.",
+      "similar_to": "smoa",
+      "tags": [
+        "coding",
+        "workflow",
+        "review",
+        "multiagent",
+        "session",
+        "terminal",
+        "git"
+      ],
+      "evidence": [
+        {
+          "url": "https://github.com/AndyMik90/Aperant/blob/develop/README.md",
+          "claim_it": "Il README documenta task autonomi con planning, implementazione e validazione, loop QA, fino a 12 terminali agenti, worktree e memoria fra sessioni; richiede Claude e Git."
+        }
+      ],
+      "caveat_it": "Le build 2.x sono in manutenzione; il README annuncia una ricostruzione 3.0 senza data pubblica, quindi le future funzioni cloud non sono considerate implementate.",
+      "snapshot": "2027-01-01; README blob 4cd1d217e85f64c7466f8a060f4428c90458832d",
+      "family": "workflows",
+      "stage": 24,
+      "mode": "Ex Auto-Claude"
+    },
+    {
+      "id": "mini_swe_agent",
+      "name": "mini-swe-agent",
+      "repo": "SWE-agent/mini-swe-agent",
+      "url": "https://github.com/SWE-agent/mini-swe-agent",
+      "description_it": "Agente software minimale con azioni Bash, cronologia lineare e ambienti d'esecuzione intercambiabili.",
+      "similar_to": "smoa",
+      "tags": [
+        "coding",
+        "terminal",
+        "sandbox",
+        "framework"
+      ],
+      "evidence": [
+        {
+          "url": "https://github.com/SWE-agent/mini-swe-agent/blob/main/README.md",
+          "claim_it": "Il README descrive una CLI, azioni Bash indipendenti, storia lineare e ambienti local, Docker/Podman, Singularity e altri backend di isolamento."
+        }
+      ],
+      "caveat_it": "La semplicità del ciclo non impone una fase separata di pianificazione o revisione; ambiente locale e modello locale sono concetti diversi.",
+      "snapshot": "2027-01-01; README blob 604a823792fd8959a605aa6085e04e16765779e5",
+      "family": "workflows",
+      "stage": 24
+    },
+    {
+      "id": "vibe-kanban",
+      "name": "Vibe Kanban",
+      "repo": "BloopAI/vibe-kanban",
+      "description_it": "Board Kanban che collega pianificazione, workspace degli agenti, revisione dei diff e pull request.",
+      "similar_to": "bridge",
+      "tags": [
+        "coding",
+        "workflow",
+        "review",
+        "multiagent",
+        "session",
+        "web",
+        "git",
+        "terminal"
+      ],
+      "caveat_it": "Il README annuncia la cessazione del progetto (sunsetting); è incluso come vicino architetturale, non come raccomandazione di adozione.",
+      "url": "https://github.com/BloopAI/vibe-kanban",
+      "evidence": [
+        {
+          "url": "https://github.com/BloopAI/vibe-kanban/blob/main/README.md",
+          "claim_it": "Il README descrive issue Kanban, workspace con branch/terminale/dev server, scelta fra più coding agent, commenti inline sui diff e creazione o merge di PR."
+        }
+      ],
+      "snapshot": "2027-01-01 · fonte e4752cf",
+      "family": "interfaces",
+      "stage": 24,
+      "snapshot_metadata": {
+        "accessed_at": "2027-01-01",
+        "readme_blob_sha": "e4752cf31813091f71f11d6a6e83a933c0a21d76",
+        "default_branch": "main",
+        "archived": false,
+        "evidence_scope": "README e metadata primari, non esecuzione o benchmark."
+      }
+    },
+    {
+      "id": "emdash",
+      "name": "Emdash Classic",
+      "repo": "generalaction/emdash",
+      "description_it": "Applicazione desktop per eseguire agenti in parallelo su worktree separati e revisionarne il lavoro localmente o via SSH.",
+      "similar_to": "bridge",
+      "tags": [
+        "coding",
+        "multiagent",
+        "session",
+        "remote",
+        "git",
+        "review",
+        "ide"
+      ],
+      "caveat_it": "Il repository corrente identifica Emdash Classic; il servizio Emdash per team/cloud non viene contato come un altro progetto né tutte le sue funzioni sono attribuite a Classic.",
+      "url": "https://github.com/generalaction/emdash",
+      "evidence": [
+        {
+          "url": "https://github.com/generalaction/emdash/blob/main/README.md",
+          "claim_it": "Il README documenta agenti paralleli in worktree e branch separati, accesso SSH/SFTP, ticket come input, diff, PR, controlli CI e merge."
+        }
+      ],
+      "snapshot": "2027-01-01 · fonte f64a33d",
+      "family": "interfaces",
+      "stage": 24,
+      "snapshot_metadata": {
+        "accessed_at": "2027-01-01",
+        "readme_blob_sha": "f64a33d4bb7089caa74d5781b22dc9906bd8e875",
+        "default_branch": "main",
+        "archived": false,
+        "evidence_scope": "README e metadata primari, non esecuzione o benchmark."
+      }
+    },
+    {
+      "id": "openchamber",
+      "name": "OpenChamber",
+      "repo": "openchamber/openchamber",
+      "description_it": "Workspace su OpenCode che collega controllo delle sessioni, revisione, agenti coordinatori, obiettivi persistenti e accesso da più dispositivi.",
+      "similar_to": "bridge",
+      "tags": [
+        "coding",
+        "workflow",
+        "review",
+        "multiagent",
+        "session",
+        "remote",
+        "web",
+        "mobile",
+        "terminal",
+        "ide",
+        "git",
+        "schedule"
+      ],
+      "caveat_it": "La prosecuzione verso un obiettivo e i controlli del lead non dimostrano equivalenza al protocollo IPM o la correttezza delle patch; le funzioni sono quelle documentate nello snapshot corrente.",
+      "url": "https://github.com/openchamber/openchamber",
+      "evidence": [
+        {
+          "url": "https://github.com/openchamber/openchamber/blob/main/README.md",
+          "claim_it": "Il README documenta lead che dirigono agenti, Session Goals con continuazione, Multi-run/Fusion, diff walkthrough, PR, desktop/web/VS Code/mobile, terminali e schedule."
+        }
+      ],
+      "snapshot": "2027-01-01 · fonte 198835f",
+      "family": "interfaces",
+      "stage": 24,
+      "snapshot_metadata": {
+        "accessed_at": "2027-01-01",
+        "readme_blob_sha": "198835f82b855fed8a2da7686ce429719f9c9e27",
+        "default_branch": "main",
+        "archived": false,
+        "evidence_scope": "README e metadata primari, non esecuzione o benchmark."
+      }
+    },
+    {
+      "id": "cmux",
+      "name": "cmux",
+      "repo": "manaflow-ai/cmux",
+      "description_it": "Terminale macOS con workspace, schede, browser integrato e notifiche per gestire più coding agent.",
+      "similar_to": "bureau",
+      "tags": [
+        "coding",
+        "multiagent",
+        "session",
+        "terminal",
+        "remote",
+        "git"
+      ],
+      "caveat_it": "L'app è GPL, mentre componenti server/relay hanno licenza BSL; la voce riguarda soprattutto il terminale macOS. È distinto dall'attuale Manaflow, benché quest'ultimo abbia usato cmux come nome storico.",
+      "url": "https://github.com/manaflow-ai/cmux",
+      "evidence": [
+        {
+          "url": "https://github.com/manaflow-ai/cmux/blob/main/README.md",
+          "claim_it": "Il README descrive workspace e split, notifiche degli agenti, metadati Git/PR, collegamenti SSH, API/CLI di controllo e integrazione Claude Code Teams."
+        }
+      ],
+      "snapshot": "2027-01-01 · fonte 71004a2",
+      "family": "interfaces",
+      "stage": 24,
+      "snapshot_metadata": {
+        "accessed_at": "2027-01-01",
+        "readme_blob_sha": "71004a2b20cd24cd37581fcc92b292b602f5e3be",
+        "default_branch": "main",
+        "archived": false,
+        "evidence_scope": "README e metadata primari, non esecuzione o benchmark."
+      }
+    },
+    {
+      "id": "langgraph",
+      "name": "LangGraph",
+      "repo": "langchain-ai/langgraph",
+      "url": "https://github.com/langchain-ai/langgraph",
+      "description_it": "Runtime per costruire workflow e agenti con stato, checkpoint, memoria e interventi umani.",
+      "similar_to": "bridge",
+      "tags": [
+        "framework",
+        "workflow",
+        "session",
+        "general"
+      ],
+      "evidence": [
+        {
+          "url": "https://github.com/langchain-ai/langgraph/blob/72319860b86fce92239489bb278d7f775cb6d9af/README.md",
+          "claim_it": "Il README documenta orchestrazione di agenti e workflow con esecuzione durevole, stato e memoria."
+        },
+        {
+          "url": "https://docs.langchain.com/oss/python/langgraph/overview",
+          "claim_it": "La documentazione distingue nodi deterministici e nodi guidati dal modello."
+        }
+      ],
+      "caveat_it": "Runtime a grafo: la procedura concreta è definita dall'applicazione, non imposta dal progetto.",
+      "snapshot": "2027-01-01 · fonte 7231986",
+      "family": "frameworks",
+      "stage": 24,
+      "snapshot_metadata": {
+        "date": "2027-01-01",
+        "commit": "72319860b86fce92239489bb278d7f775cb6d9af",
+        "readme_blob": "97c31e9cb4d8fe56be8d768ce3eb5e22400e897e"
+      },
+      "mode": "Runtime di orchestrazione"
+    },
+    {
+      "id": "crewai",
+      "name": "CrewAI",
+      "repo": "crewAIInc/crewAI",
+      "url": "https://github.com/crewAIInc/crewAI",
+      "description_it": "Framework Python che combina team di agenti con ruoli e flussi di esecuzione definiti a eventi.",
+      "similar_to": "bridge",
+      "tags": [
+        "framework",
+        "workflow",
+        "multiagent",
+        "general"
+      ],
+      "evidence": [
+        {
+          "url": "https://github.com/crewAIInc/crewAI/blob/ca3e1592bab1b6a84bafdd4319a1b00a934aec1c/README.md",
+          "claim_it": "Il README distingue Crews per la collaborazione autonoma e Flows per il controllo preciso degli eventi."
+        }
+      ],
+      "caveat_it": "Qui si osservano Crews e Flows open source; il control plane commerciale AMP è un componente separato.",
+      "snapshot": "2027-01-01 · fonte ca3e159",
+      "family": "frameworks",
+      "stage": 24,
+      "snapshot_metadata": {
+        "date": "2027-01-01",
+        "commit": "ca3e1592bab1b6a84bafdd4319a1b00a934aec1c",
+        "readme_blob": "7c049f36e74f8af344ff4c06b6450bc10c7934b2"
+      },
+      "mode": "Framework per team e workflow"
+    },
+    {
+      "id": "open-webui",
+      "name": "Open WebUI",
+      "repo": "open-webui/open-webui",
+      "url": "https://github.com/open-webui/open-webui",
+      "description_it": "Interfaccia self-hosted per conversazioni e strumenti AI con modelli locali o API compatibili.",
+      "similar_to": "bridge",
+      "tags": [
+        "web",
+        "session",
+        "local",
+        "multiagent",
+        "schedule",
+        "general"
+      ],
+      "evidence": [
+        {
+          "url": "https://github.com/open-webui/open-webui/blob/8f8ff29b4c6e869049ccc915b2d73ab5ff3f03d4/README.md",
+          "claim_it": "Il README documenta inferenza locale via Ollama, endpoint compatibili OpenAI e interfaccia self-hosted."
+        },
+        {
+          "url": "https://docs.openwebui.com/features/",
+          "claim_it": "La documentazione elenca gestione delle chat, subagenti e prompt pianificati."
+        }
+      ],
+      "caveat_it": "Si osserva la piattaforma di chat; Open Terminal, il desktop remoto e i componenti enterprise restano integrazioni distinte.",
+      "snapshot": "2027-01-01 · fonte 8f8ff29",
+      "family": "frameworks",
+      "stage": 24,
+      "snapshot_metadata": {
+        "date": "2027-01-01",
+        "commit": "8f8ff29b4c6e869049ccc915b2d73ab5ff3f03d4",
+        "readme_blob": "f2262f90c1de38190e3399919f162d53527a576a"
+      },
+      "mode": "Piattaforma di chat e strumenti"
+    },
+    {
+      "id": "hermes",
+      "name": "Hermes Agent",
+      "repo": "NousResearch/hermes-agent",
+      "url": "https://github.com/NousResearch/hermes-agent",
+      "description_it": "Assistente con memoria, skill riutilizzabili, subagenti e continuità fra terminale, desktop e telefono.",
+      "similar_to": "bridge",
+      "tags": [
+        "terminal",
+        "session",
+        "local",
+        "mobile",
+        "remote",
+        "multiagent",
+        "sandbox",
+        "schedule",
+        "general"
+      ],
+      "evidence": [
+        {
+          "url": "https://github.com/NousResearch/hermes-agent/blob/953163d0e1c3c9210b0eabad24cb8311418c4707/README.md",
+          "claim_it": "Il README documenta memoria, skill, subagenti, cron, CLI, mobile e diversi backend terminale."
+        },
+        {
+          "url": "https://hermesagent.com/docs/user-guide/local-models",
+          "claim_it": "La guida documenta inferenza interamente locale con runtime llama.cpp gestito o endpoint proprio."
+        }
+      ],
+      "caveat_it": "Assistente generalista: la procedura di verifica del codice non è un ciclo IPM obbligatorio; il backend scelto definisce l'ambiente di esecuzione.",
+      "snapshot": "2027-01-01 · fonte 953163d",
+      "family": "frameworks",
+      "stage": 24,
+      "snapshot_metadata": {
+        "date": "2027-01-01",
+        "commit": "953163d0e1c3c9210b0eabad24cb8311418c4707",
+        "readme_blob": "7a400f34e9c159ab0bda7002787044176212258e"
+      },
+      "mode": "Assistente personale persistente"
+    },
+    {
+      "id": "opencode",
+      "name": "OpenCode",
+      "repo": "anomalyco/opencode",
+      "mode": "Build/Plan e subagenti",
+      "tags": [
+        "coding",
+        "workflow",
+        "review",
+        "multiagent",
+        "session",
+        "terminal",
+        "git",
+        "local"
+      ],
+      "description_it": "Agente di coding con profili Build e Plan, subagenti in sessioni separate e provider locali o remoti configurabili.",
+      "caveat_it": "È il client operativo usato da SMoA, non il suo protocollo esterno: Build/Plan e reviewer configurabili non impongono cicli IPM o controlli finali del supervisore. La modalità locale richiede un motore e un modello compatibili.",
+      "evidence": [
+        {
+          "url": "https://opencode.ai/docs/agents/",
+          "claim_it": "La guida documenta Build, Plan, subagenti con contesti propri, reviewer configurabili, permessi shell e comandi Git."
+        },
+        {
+          "url": "https://opencode.ai/docs/providers/",
+          "claim_it": "La guida documenta provider remoti, endpoint personalizzati e rilevamento dei modelli Ollama sull'indirizzo locale."
+        }
+      ],
+      "url": "https://github.com/anomalyco/opencode",
+      "family": "workflows",
+      "similar_to": "bridge",
+      "stage": 48,
+      "snapshot": "2027-01-01 · fonte 473cf45",
+      "snapshot_metadata": {
+        "date": "2027-01-01",
+        "commit": "473cf45d582a5b6b58c54fce11e1543590297ca4",
+        "readme_blob": "0184babab2f1daa14beeb0f15af1ca3c8534933e",
+        "scope": "Documentazione primaria e README; nessuna esecuzione o benchmark."
+      }
+    },
+    {
+      "id": "robin_open_swe",
+      "name": "Robin",
+      "repo": "langchain-ai/open-swe",
+      "url": "https://github.com/langchain-ai/open-swe",
+      "description_it": "Sistema per investigare, implementare, validare e consegnare pull request con revisione e gestione del feedback.",
+      "similar_to": "smoa",
+      "tags": [
+        "coding",
+        "workflow",
+        "review",
+        "multiagent",
+        "session",
+        "remote",
+        "web",
+        "git",
+        "sandbox",
+        "schedule"
+      ],
+      "evidence": [
+        {
+          "url": "https://github.com/langchain-ai/open-swe/blob/main/README.md",
+          "claim_it": "Il README descrive pianificazione, implementazione in sandbox, validazione, PR e review, subagenti, dashboard, thread persistenti e attività pianificate."
+        }
+      ],
+      "caveat_it": "Il repository open-swe si presenta ora come Robin; segnala cambiamenti incompatibili e richiede Managed Deep Agents per il deploy così com'è, oppure adattamento a un runtime diverso.",
+      "snapshot": "2027-01-01; README blob 144cebd8280712056c7147a59442ab66575fa575",
+      "family": "workflows",
+      "stage": 48,
+      "mode": "Ex Open SWE"
+    },
+    {
+      "id": "chatdev_devall",
+      "name": "ChatDev 2.0",
+      "repo": "OpenBMB/ChatDev",
+      "url": "https://github.com/OpenBMB/ChatDev",
+      "description_it": "Piattaforma visuale per definire ed eseguire workflow multiagente, con template anche per sviluppo software.",
+      "similar_to": "bridge",
+      "tags": [
+        "coding",
+        "workflow",
+        "multiagent",
+        "web",
+        "framework",
+        "general"
+      ],
+      "evidence": [
+        {
+          "url": "https://github.com/OpenBMB/ChatDev/blob/main/README.md",
+          "claim_it": "Il README distingue DevAll da ChatDev 1.0 e descrive canvas web, nodi, flussi di contesto, esecuzione, feedback umano, SDK Python e template ChatDev_v1/GameDev_v1."
+        }
+      ],
+      "caveat_it": "Main è ChatDev 2.0 DevAll; la classica virtual software company 1.0 è nel ramo chatdev1.0 e non va confusa con tutta la piattaforma attuale.",
+      "snapshot": "2027-01-01; README blob f10600b131738b13df6fd6d1fdbd6c6df3644d1f",
+      "family": "workflows",
+      "stage": 48,
+      "mode": "DevAll"
+    },
+    {
+      "id": "codex",
+      "name": "Codex CLI",
+      "repo": "openai/codex",
+      "mode": "CLI e App Server",
+      "tags": [
+        "coding",
+        "workflow",
+        "review",
+        "multiagent",
+        "session",
+        "terminal",
+        "git",
+        "local",
+        "sandbox",
+        "remote"
+      ],
+      "description_it": "Agente da terminale per esplorare, modificare, eseguire e revisionare codice, con subagenti e sessioni riprendibili.",
+      "caveat_it": "Si osservano CLI e App Server, non l'intero prodotto cloud o desktop. Il runtime gira sulla macchina; l'inferenza è locale solo configurando un provider locale, per esempio tramite --oss. La revisione dedicata non impone un protocollo IPM.",
+      "evidence": [
+        {
+          "url": "https://learn.chatgpt.com/docs/codex/cli",
+          "claim_it": "La guida documenta ciclo terminale, codex exec, review delle modifiche, ripresa delle chat, subagenti e confini sandbox."
+        },
+        {
+          "url": "https://learn.chatgpt.com/docs/developer-commands?surface=cli",
+          "claim_it": "Il riferimento documenta --oss con Ollama o LM Studio, --remote verso App Server e worktree Git gestiti."
+        }
+      ],
+      "url": "https://github.com/openai/codex",
+      "family": "workflows",
+      "similar_to": "bridge",
+      "stage": 48,
+      "snapshot": "2027-01-01 · fonte cfbdbdc",
+      "snapshot_metadata": {
+        "date": "2027-01-01",
+        "commit": "cfbdbdcc4a6308425c91e70d30fca332f1bdd530",
+        "readme_blob": "06b02fced7db972084bf0188cb03f60375b51c1c",
+        "scope": "Documentazione primaria e README; nessuna esecuzione o benchmark."
+      }
+    },
+    {
+      "id": "kilo_code",
+      "name": "Kilo Code",
+      "repo": "Kilo-Org/kilocode",
+      "url": "https://github.com/Kilo-Org/kilocode",
+      "description_it": "Agente per editor e terminale con ruoli Code, Plan, Ask e Debug e uso autonomo nei workflow CI.",
+      "similar_to": "bridge",
+      "tags": [
+        "coding",
+        "workflow",
+        "review",
+        "terminal",
+        "ide",
+        "web",
+        "remote"
+      ],
+      "evidence": [
+        {
+          "url": "https://github.com/Kilo-Org/kilocode/blob/main/README.md",
+          "claim_it": "Il README descrive agenti specializzati, autocontrollo, CLI --auto, integrazioni VS Code/JetBrains, Cloud Agent web e review automatiche delle PR."
+        }
+      ],
+      "caveat_it": "La fonte letta è main, che accetta correzioni mentre nuove funzionalità vanno su v2; Cloud Agent e code review sono superfici distinte, non prova di self-hosting dell'intero servizio.",
+      "snapshot": "2027-01-01; README blob 07d63194a144e14e2d21c0138fdae607d5bf39b8",
+      "family": "workflows",
+      "stage": 48
+    },
+    {
+      "id": "trae_agent",
+      "name": "Trae Agent",
+      "repo": "bytedance/trae-agent",
+      "url": "https://github.com/bytedance/trae-agent",
+      "description_it": "Agente CLI modulare per attività di ingegneria software con strumenti, registrazione delle traiettorie e più provider.",
+      "similar_to": "smoa",
+      "tags": [
+        "coding",
+        "terminal",
+        "local",
+        "framework",
+        "session"
+      ],
+      "evidence": [
+        {
+          "url": "https://github.com/bytedance/trae-agent/blob/main/README.md",
+          "claim_it": "Il README documenta CLI interattiva, file editing e Bash, registrazione dettagliata delle azioni, configurazione YAML e provider Ollama oltre ai provider remoti."
+        }
+      ],
+      "caveat_it": "È il progetto open source Trae Agent, distinto dall'IDE commerciale Trae; il README lo presenta come framework in sviluppo e orientato anche alla ricerca.",
+      "snapshot": "2027-01-01; README blob 0e47f0593b085e2e7c75f7d58d0e645f4dc92472",
+      "family": "workflows",
+      "stage": 48
+    },
+    {
+      "id": "claude-code",
+      "name": "Claude Code",
+      "repo": "anthropics/claude-code",
+      "mode": "Agente CLI e integrazioni ufficiali",
+      "tags": [
+        "coding",
+        "workflow",
+        "review",
+        "multiagent",
+        "session",
+        "terminal",
+        "git",
+        "ide",
+        "web",
+        "mobile",
+        "remote",
+        "schedule"
+      ],
+      "description_it": "Agente di coding per terminale, IDE e altre superfici ufficiali, con strumenti, Git, revisioni e collaborazione fra agenti.",
+      "caveat_it": "Prodotto proprietario: il repository pubblico non rende open-source il runtime Claude Code. L'esecuzione della CLI sulla macchina non implica inferenza locale; le funzioni delle superfici desktop, web e mobile non coincidono tutte con quelle CLI.",
+      "evidence": [
+        {
+          "url": "https://code.claude.com/docs/en/overview",
+          "claim_it": "La guida descrive CLI, IDE, desktop, browser e mobile, planning, Git/PR, review, memoria di sessione, agenti paralleli e task ricorrenti."
+        },
+        {
+          "url": "https://github.com/anthropics/claude-code/blob/7fcd2e10cd586aede1a7ac1920927d3bb52e178c/LICENSE.md",
+          "claim_it": "Il file di licenza riserva i diritti ad Anthropic e rinvia ai Commercial Terms of Service."
+        }
+      ],
+      "url": "https://github.com/anthropics/claude-code",
+      "family": "workflows",
+      "similar_to": "bridge",
+      "stage": 48,
+      "snapshot": "2027-01-01 · fonte 7fcd2e1",
+      "snapshot_metadata": {
+        "date": "2027-01-01",
+        "commit": "7fcd2e10cd586aede1a7ac1920927d3bb52e178c",
+        "readme_blob": "70754c523454ad5fd94e5ef910cc347cf69e6f6b",
+        "scope": "Documentazione primaria e README; nessuna esecuzione o benchmark."
+      }
+    },
+    {
+      "id": "nimbalyst",
+      "name": "Nimbalyst",
+      "repo": "nimbalyst/nimbalyst",
+      "description_it": "Workspace visuale che unisce editor, sessioni parallele, task, worktree e revisione delle modifiche degli agenti.",
+      "similar_to": "bridge",
+      "tags": [
+        "coding",
+        "workflow",
+        "review",
+        "multiagent",
+        "session",
+        "mobile",
+        "ide",
+        "git"
+      ],
+      "caveat_it": "Successore dichiarato di Crystal, che non viene contato separatamente; alcune integrazioni agenti sono indicate alpha.",
+      "url": "https://github.com/nimbalyst/nimbalyst",
+      "evidence": [
+        {
+          "url": "https://github.com/nimbalyst/nimbalyst/blob/main/README.md",
+          "claim_it": "Il README descrive editor visuali, accettazione o rifiuto dei diff, sessioni parallele in worktree, Kanban e task tracking, terminale/Git e companion iOS."
+        },
+        {
+          "url": "https://github.com/stravu/crystal/blob/main/README.md",
+          "claim_it": "Il README di Crystal dichiara deprecazione e sostituzione con Nimbalyst."
+        }
+      ],
+      "snapshot": "2027-01-01 · fonte 409bdd3",
+      "family": "interfaces",
+      "stage": 48,
+      "snapshot_metadata": {
+        "accessed_at": "2027-01-01",
+        "readme_blob_sha": "409bdd36360eb42e5a0baff832cc29d2506b3d5f",
+        "default_branch": "main",
+        "archived": false,
+        "evidence_scope": "README e metadata primari, non esecuzione o benchmark."
+      }
+    },
+    {
+      "id": "agor",
+      "name": "Agor",
+      "repo": "preset-io/agor",
+      "description_it": "Workspace web collaborativo con board spaziali, sessioni di agenti, rami isolati e automazioni condivise.",
+      "similar_to": "bridge",
+      "tags": [
+        "coding",
+        "workflow",
+        "multiagent",
+        "session",
+        "web",
+        "git",
+        "schedule",
+        "sandbox"
+      ],
+      "caveat_it": "Il progetto si dichiara source-available con BSL-1.1 prima della Change Date: non è presentato qui come software open source. Le modalità di isolamento dipendono dalla configurazione.",
+      "url": "https://github.com/preset-io/agor",
+      "evidence": [
+        {
+          "url": "https://github.com/preset-io/agor/blob/main/README.md",
+          "claim_it": "Il README documenta board collaborative, runtime intercambiabili, branch e contesti separati, fork/spawn, programmazione ricorrente e modalità di esecuzione trusted local, sandbox o esterna."
+        }
+      ],
+      "snapshot": "2027-01-01 · fonte 549aa6d",
+      "family": "interfaces",
+      "stage": 48,
+      "snapshot_metadata": {
+        "accessed_at": "2027-01-01",
+        "readme_blob_sha": "549aa6d6199f19d1db1f14cb2c466b0d7fe21eb6",
+        "default_branch": "main",
+        "archived": false,
+        "evidence_scope": "README e metadata primari, non esecuzione o benchmark."
+      }
+    },
+    {
+      "id": "paradev",
+      "name": "Paradev",
+      "repo": "ParadevAI/Paradev",
+      "description_it": "Workspace per coding agent paralleli con worktree, controllo remoto, diff review e automazioni.",
+      "similar_to": "bridge",
+      "tags": [
+        "coding",
+        "workflow",
+        "review",
+        "multiagent",
+        "session",
+        "remote",
+        "web",
+        "mobile",
+        "terminal",
+        "ide",
+        "git",
+        "schedule"
+      ],
+      "caveat_it": "È il nuovo nome di Superset; i due nomi non vengono contati separatamente. I worktree separano i file ma non costituiscono sandbox dei processi.",
+      "url": "https://github.com/ParadevAI/Paradev",
+      "evidence": [
+        {
+          "url": "https://github.com/ParadevAI/Paradev/blob/main/README.md",
+          "claim_it": "Il README documenta task in worktree/branch/terminali distinti, laptop/cloud/remote, app web e mobile, revisione e PR, CLI/MCP per orchestrazione e automazioni su schedule o eventi."
+        }
+      ],
+      "snapshot": "2027-01-01 · fonte fdb9f5c",
+      "family": "interfaces",
+      "stage": 48,
+      "snapshot_metadata": {
+        "accessed_at": "2027-01-01",
+        "readme_blob_sha": "fdb9f5c4ae3b5d5f1a01671ad9603b126a82a05a",
+        "default_branch": "main",
+        "archived": false,
+        "evidence_scope": "README e metadata primari, non esecuzione o benchmark."
+      }
+    },
+    {
+      "id": "opcode",
+      "name": "Opcode",
+      "repo": "winfunc/opcode",
+      "description_it": "GUI desktop per organizzare sessioni Claude Code, agenti personalizzati, checkpoint, diff e utilizzo.",
+      "similar_to": "bureau",
+      "tags": [
+        "coding",
+        "session",
+        "review"
+      ],
+      "caveat_it": "È il progetto precedentemente chiamato Claudia; non viene aggiunta un'altra voce per il vecchio nome o per fork omonimi. Le capacità descritte sono specifiche di Claude Code.",
+      "url": "https://github.com/winfunc/opcode",
+      "evidence": [
+        {
+          "url": "https://github.com/winfunc/opcode/blob/main/README.md",
+          "claim_it": "Il README documenta gestione e ripresa delle sessioni Claude, agenti personalizzati in background, timeline/checkpoint/fork, visualizzatore diff, strumenti MCP e statistiche."
+        }
+      ],
+      "snapshot": "2027-01-01 · fonte 8c77d67",
+      "family": "interfaces",
+      "stage": 48,
+      "snapshot_metadata": {
+        "accessed_at": "2027-01-01",
+        "readme_blob_sha": "8c77d672b96290736d7d3ac41c6e1a6962b54d94",
+        "default_branch": "main",
+        "archived": false,
+        "evidence_scope": "README e metadata primari, non esecuzione o benchmark."
+      }
+    },
+    {
+      "id": "agent-of-empires",
+      "name": "Agent of Empires",
+      "repo": "agent-of-empires/agent-of-empires",
+      "description_it": "Dashboard terminale e web per sessioni persistenti di coding agent con worktree e contenitori opzionali.",
+      "similar_to": "bridge",
+      "tags": [
+        "coding",
+        "multiagent",
+        "session",
+        "terminal",
+        "web",
+        "mobile",
+        "git",
+        "review",
+        "sandbox"
+      ],
+      "caveat_it": "I container sono opzionali; una sessione tmux o un worktree non implica isolamento. Su Windows richiede WSL2 secondo il README.",
+      "url": "https://github.com/agent-of-empires/agent-of-empires",
+      "evidence": [
+        {
+          "url": "https://github.com/agent-of-empires/agent-of-empires/blob/main/README.md",
+          "claim_it": "Il README descrive coordinamento di agenti in sessioni persistenti tmux, TUI e web da telefono, worktree, container opzionali e diff review."
+        }
+      ],
+      "snapshot": "2027-01-01 · fonte 896e887",
+      "family": "interfaces",
+      "stage": 48,
+      "snapshot_metadata": {
+        "accessed_at": "2027-01-01",
+        "readme_blob_sha": "896e887bde5cf23f9b8267f405d5220aa6250333",
+        "default_branch": "main",
+        "archived": false,
+        "evidence_scope": "README e metadata primari, non esecuzione o benchmark."
+      }
+    },
+    {
+      "id": "1code",
+      "name": "1Code",
+      "repo": "21st-dev/1code",
+      "description_it": "Client visuale per coding agent con sessioni in worktree, revisioni, Kanban e ambienti cloud in background.",
+      "similar_to": "bridge",
+      "tags": [
+        "coding",
+        "workflow",
+        "review",
+        "multiagent",
+        "session",
+        "remote",
+        "web",
+        "mobile",
+        "terminal",
+        "ide",
+        "git",
+        "sandbox"
+      ],
+      "caveat_it": "Il repository risulta archiviato nello snapshot; servizi cloud, API e automazioni possono richiedere un abbonamento e non vengono equiparati alla sola applicazione open source.",
+      "url": "https://github.com/21st-dev/1code",
+      "evidence": [
+        {
+          "url": "https://github.com/21st-dev/1code/blob/main/README.md",
+          "claim_it": "Il README elenca Claude/Codex, sessioni con worktree, diff e Git, Kanban, terminale, cloud sandbox e PWA per seguire i task da telefono."
+        },
+        {
+          "url": "https://api.github.com/repos/21st-dev/1code",
+          "claim_it": "Il metadata GitHub letto nello snapshot riporta archived=true."
+        }
+      ],
+      "snapshot": "2027-01-01 · fonte 082960e",
+      "family": "interfaces",
+      "stage": 48,
+      "snapshot_metadata": {
+        "accessed_at": "2027-01-01",
+        "readme_blob_sha": "082960e663c7f0c81b50f002f9bd25b9e929fa1b",
+        "default_branch": "main",
+        "archived": true,
+        "evidence_scope": "README e metadata primari, non esecuzione o benchmark."
+      }
+    },
+    {
+      "id": "manaflow",
+      "name": "Manaflow",
+      "repo": "manaflow-ai/manaflow",
+      "description_it": "Workspace per lanciare agenti paralleli in ambienti VS Code isolati, revisionare i risultati e aprire pull request.",
+      "similar_to": "bridge",
+      "tags": [
+        "coding",
+        "workflow",
+        "review",
+        "multiagent",
+        "session",
+        "web",
+        "ide",
+        "terminal",
+        "git",
+        "sandbox"
+      ],
+      "caveat_it": "Il repository conserva riferimenti al precedente nome cmux; qui è distinto dal nuovo terminale macOS manaflow-ai/cmux. Docker locale descrive dove gira l'agente e non prova inferenza locale.",
+      "url": "https://github.com/manaflow-ai/manaflow",
+      "evidence": [
+        {
+          "url": "https://github.com/manaflow-ai/manaflow/blob/main/README.md",
+          "claim_it": "Il README documenta agenti CLI paralleli, workspace VS Code in cloud o Docker locale, terminale, preview web, diff/CI/PR e heatmap per la revisione."
+        }
+      ],
+      "snapshot": "2027-01-01 · fonte 6867838",
+      "family": "interfaces",
+      "stage": 48,
+      "snapshot_metadata": {
+        "accessed_at": "2027-01-01",
+        "readme_blob_sha": "686783830e8904c05c0bfe6571c57089ce6e6257",
+        "default_branch": "main",
+        "archived": false,
+        "evidence_scope": "README e metadata primari, non esecuzione o benchmark."
+      }
+    },
+    {
+      "id": "microsoft-agent-framework",
+      "name": "Microsoft Agent Framework",
+      "repo": "microsoft/agent-framework",
+      "url": "https://github.com/microsoft/agent-framework",
+      "description_it": "Framework per agenti e workflow multiagente con sequenze, concorrenza, passaggi di controllo e checkpoint.",
+      "similar_to": "bridge",
+      "tags": [
+        "framework",
+        "workflow",
+        "multiagent",
+        "session",
+        "general"
+      ],
+      "evidence": [
+        {
+          "url": "https://github.com/microsoft/agent-framework/blob/ad780750a9ef4f39efcf28c93973100c6359ea79/README.md",
+          "claim_it": "Il README elenca workflow a grafo sequenziali, concorrenti, handoff, checkpoint e interventi umani."
+        }
+      ],
+      "caveat_it": "Framework componibile; non è un gestore universale delle sessioni CLI già esistenti.",
+      "snapshot": "2027-01-01 · fonte ad78075",
+      "family": "frameworks",
+      "stage": 48,
+      "snapshot_metadata": {
+        "date": "2027-01-01",
+        "commit": "ad780750a9ef4f39efcf28c93973100c6359ea79",
+        "readme_blob": "937539b95ce86f9e636c96ed22bbfe38546261a1"
+      }
+    },
+    {
+      "id": "pydantic-ai",
+      "name": "Pydantic AI",
+      "repo": "pydantic/pydantic-ai",
+      "url": "https://github.com/pydantic/pydantic-ai",
+      "description_it": "SDK Python tipizzato con un harness estendibile per pianificazione, subagenti, memoria e lavoro sul codice.",
+      "similar_to": "bridge",
+      "tags": [
+        "framework",
+        "coding",
+        "multiagent",
+        "terminal",
+        "session",
+        "sandbox",
+        "general"
+      ],
+      "evidence": [
+        {
+          "url": "https://github.com/pydantic/pydantic-ai/blob/a2e21a838d38534a83ed4de5f0d404a27e2d0e22/README.md",
+          "claim_it": "Il README documenta Harness, Coder, subagenti, CLI, workspace locali o sandbox e persistenza."
+        }
+      ],
+      "caveat_it": "La configurazione osservata comprende Harness/Coder; valutazioni, Graph e backend di esecuzione sono componenti configurabili.",
+      "snapshot": "2027-01-01 · fonte a2e21a8",
+      "family": "frameworks",
+      "stage": 48,
+      "snapshot_metadata": {
+        "date": "2027-01-01",
+        "commit": "a2e21a838d38534a83ed4de5f0d404a27e2d0e22",
+        "readme_blob": "785c5e91fa8b9d22970f49829e40b08522ac1e80"
+      }
+    },
+    {
+      "id": "mastra",
+      "name": "Mastra",
+      "repo": "mastra-ai/mastra",
+      "url": "https://github.com/mastra-ai/mastra",
+      "description_it": "Framework TypeScript per agenti e workflow a grafo, con memoria, sospensione e ambiente Studio.",
+      "similar_to": "bridge",
+      "tags": [
+        "framework",
+        "workflow",
+        "session",
+        "web",
+        "general"
+      ],
+      "evidence": [
+        {
+          "url": "https://github.com/mastra-ai/mastra/blob/938d40a4f2478a1deaa99ae2de0adffe11c8aa00/README.md",
+          "claim_it": "Il README documenta agenti, workflow con branch e parallelismo, memoria, suspend/resume e Studio."
+        }
+      ],
+      "caveat_it": "Studio serve a costruire e provare applicazioni Mastra; non importa automaticamente sessioni arbitrarie di altri coding agent.",
+      "snapshot": "2027-01-01 · fonte 938d40a",
+      "family": "frameworks",
+      "stage": 48,
+      "snapshot_metadata": {
+        "date": "2027-01-01",
+        "commit": "938d40a4f2478a1deaa99ae2de0adffe11c8aa00",
+        "readme_blob": "e57da033f73c60381adefb7feec15dae917b8d22"
+      }
+    },
+    {
+      "id": "agno",
+      "name": "Agno",
+      "repo": "agno-agi/agno",
+      "url": "https://github.com/agno-agi/agno",
+      "description_it": "Piattaforma che combina SDK per agenti e team, runtime AgentOS e controllo delle attività.",
+      "similar_to": "bridge",
+      "tags": [
+        "framework",
+        "workflow",
+        "multiagent",
+        "session",
+        "web",
+        "general"
+      ],
+      "evidence": [
+        {
+          "url": "https://github.com/agno-agi/agno/blob/d3665b3700a5df435cb77378d81c7277274ce13c/README.md",
+          "claim_it": "Il README separa SDK, AgentOS, Super Agent, CompanyOS e Control Plane e descrive team, workflow e ispezione delle conversazioni."
+        }
+      ],
+      "caveat_it": "Il punto rappresenta SDK più AgentOS e Control Plane: non tutte le capacità appartengono alla sola libreria Python.",
+      "snapshot": "2027-01-01 · fonte d3665b3",
+      "family": "frameworks",
+      "stage": 48,
+      "snapshot_metadata": {
+        "date": "2027-01-01",
+        "commit": "d3665b3700a5df435cb77378d81c7277274ce13c",
+        "readme_blob": "a817600ee1ef52294036b200c79e003dcedd804a"
+      }
+    },
+    {
+      "id": "deep-agents",
+      "name": "Deep Agents",
+      "repo": "langchain-ai/deepagents",
+      "url": "https://github.com/langchain-ai/deepagents",
+      "description_it": "Harness con pianificazione, subagenti, filesystem, strumenti e memoria, anche per agenti di coding.",
+      "similar_to": "bridge",
+      "tags": [
+        "framework",
+        "coding",
+        "multiagent",
+        "terminal",
+        "local",
+        "session",
+        "sandbox",
+        "general"
+      ],
+      "evidence": [
+        {
+          "url": "https://github.com/langchain-ai/deepagents/blob/86e79284bd2fe9dfa37463da2394714257206dd7/README.md",
+          "claim_it": "Il README descrive subagenti con contesti separati, backend filesystem, shell, memoria, CLI e modelli locali via Ollama, vLLM o llama.cpp."
+        }
+      ],
+      "caveat_it": "Harness sopra LangGraph; il backend dei tool determina l'isolamento e Deep Agents Code è l'interfaccia CLI dello stesso ecosistema.",
+      "snapshot": "2027-01-01 · fonte 86e7928",
+      "family": "frameworks",
+      "stage": 48,
+      "snapshot_metadata": {
+        "date": "2027-01-01",
+        "commit": "86e79284bd2fe9dfa37463da2394714257206dd7",
+        "readme_blob": "22c546cffc2365f7c97c2781aadb1b74eb28d2c3"
+      }
+    },
+    {
+      "id": "dify",
+      "name": "Dify",
+      "repo": "langgenius/dify",
+      "url": "https://github.com/langgenius/dify",
+      "description_it": "Editor visuale per agenti, workflow, chatflow e applicazioni che collegano modelli, strumenti e dati.",
+      "similar_to": "bridge",
+      "tags": [
+        "web",
+        "workflow",
+        "session",
+        "local",
+        "sandbox",
+        "schedule",
+        "general"
+      ],
+      "evidence": [
+        {
+          "url": "https://github.com/langgenius/dify/blob/fb80c51c13c98d4cfe8633a3cfaa1cd8967867dc/README.md",
+          "claim_it": "Il README documenta editor visuale, chatflow, scheduling, sandbox, pubblicazione web/API e modelli eseguiti dall'utente."
+        }
+      ],
+      "caveat_it": "Piattaforma per costruire applicazioni AI; la verifica di patch o una procedura IPM dipendono dal workflow costruito.",
+      "snapshot": "2027-01-01 · fonte fb80c51",
+      "family": "frameworks",
+      "stage": 48,
+      "snapshot_metadata": {
+        "date": "2027-01-01",
+        "commit": "fb80c51c13c98d4cfe8633a3cfaa1cd8967867dc",
+        "readme_blob": "628902fede4aecb7e68c0c31e6b466ab64f07110"
+      }
+    },
+    {
+      "id": "flowise",
+      "name": "Flowise",
+      "repo": "FlowiseAI/Flowise",
+      "url": "https://github.com/FlowiseAI/Flowise",
+      "description_it": "Ambiente visuale per chat e workflow di agenti, con nodi espliciti, stato e collaborazione multiagente.",
+      "similar_to": "bridge",
+      "tags": [
+        "web",
+        "workflow",
+        "multiagent",
+        "session",
+        "general"
+      ],
+      "evidence": [
+        {
+          "url": "https://github.com/FlowiseAI/Flowise/blob/9291856d1ea4a4ceea9f8fef8ce14f4f6c81e8eb/README.md",
+          "claim_it": "Il README presenta il builder visuale di agenti e il deployment self-hosted."
+        },
+        {
+          "url": "https://docs.flowiseai.com/using-flowise/agentflowv2",
+          "claim_it": "Agentflow V2 documenta grafo esplicito, supervisor e worker, memoria e checkpoint per l'intervento umano."
+        }
+      ],
+      "caveat_it": "Si osserva Agentflow V2; lo stato del singolo flusso e la memoria conversazionale hanno ambiti distinti.",
+      "snapshot": "2027-01-01 · fonte 9291856",
+      "family": "frameworks",
+      "stage": 48,
+      "snapshot_metadata": {
+        "date": "2027-01-01",
+        "commit": "9291856d1ea4a4ceea9f8fef8ce14f4f6c81e8eb",
+        "readme_blob": "7bda289a24d77ae605a40b91dad7b2ac98a6e636"
+      }
+    },
+    {
+      "id": "n8n",
+      "name": "n8n",
+      "repo": "n8n-io/n8n",
+      "url": "https://github.com/n8n-io/n8n",
+      "description_it": "Piattaforma visuale di automazione che collega applicazioni, agenti AI e codice in workflow programmabili.",
+      "similar_to": "bridge",
+      "tags": [
+        "web",
+        "workflow",
+        "schedule",
+        "general"
+      ],
+      "evidence": [
+        {
+          "url": "https://github.com/n8n-io/n8n/blob/0003f074c22c93e623b9bd878a79fb66fc39e0e3/README.md",
+          "claim_it": "Il README documenta canvas visuale, agenti, strumenti, approvazioni e integrazioni self-hosted o cloud."
+        },
+        {
+          "url": "https://docs.n8n.io/integrations/builtin/core-nodes/n8n-nodes-base.scheduletrigger",
+          "claim_it": "Schedule Trigger avvia workflow a intervalli o scadenze definite."
+        }
+      ],
+      "caveat_it": "Automazione generalista e fair-code; non viene rappresentata come coding agent o libreria di soli agenti.",
+      "snapshot": "2027-01-01 · fonte 0003f07",
+      "family": "frameworks",
+      "stage": 48,
+      "snapshot_metadata": {
+        "date": "2027-01-01",
+        "commit": "0003f074c22c93e623b9bd878a79fb66fc39e0e3",
+        "readme_blob": "2d2053d58750e70ca43f946ab75a6ec5d532f87c"
+      }
+    },
+    {
+      "id": "librechat",
+      "name": "LibreChat",
+      "repo": "LibreChat-AI/LibreChat",
+      "url": "https://github.com/LibreChat-AI/LibreChat",
+      "description_it": "Piattaforma di chat multiprovider con agenti, subagenti, strumenti, cronologie e automazioni.",
+      "similar_to": "bridge",
+      "tags": [
+        "web",
+        "session",
+        "local",
+        "multiagent",
+        "schedule",
+        "sandbox",
+        "general"
+      ],
+      "evidence": [
+        {
+          "url": "https://github.com/LibreChat-AI/LibreChat/blob/1587bdc6226d5f812e98844c5f25fcec46e3d11a/README.md",
+          "claim_it": "Il README documenta modelli locali, conversazioni, subagenti, scheduling e Code Interpreter sandbox."
+        }
+      ],
+      "caveat_it": "Il repository è stato trasferito da danny-avila a LibreChat-AI; automazioni e workspace personali sono indicati come sperimentali.",
+      "snapshot": "2027-01-01 · fonte 1587bdc",
+      "family": "frameworks",
+      "stage": 48,
+      "snapshot_metadata": {
+        "date": "2027-01-01",
+        "commit": "1587bdc6226d5f812e98844c5f25fcec46e3d11a",
+        "readme_blob": "eb08dedb4c74236dad30e13dcf0deebbc7c0d556"
+      }
+    },
+    {
+      "id": "unsloth-studio",
+      "name": "Unsloth Studio",
+      "repo": "unslothai/unsloth",
+      "url": "https://github.com/unslothai/unsloth",
+      "description_it": "Workbench web per modelli locali, chat con strumenti, inferenza, dati e addestramento.",
+      "similar_to": "bridge",
+      "tags": [
+        "web",
+        "local",
+        "remote",
+        "sandbox",
+        "general"
+      ],
+      "evidence": [
+        {
+          "url": "https://github.com/unslothai/unsloth/blob/0912dda3c217b8e34569d8e741c9a31ad94dae14/README.md",
+          "claim_it": "Il README distingue Studio web da Desktop e Core e documenta modelli locali, strumenti, sandbox e accesso LAN/remoto."
+        }
+      ],
+      "caveat_it": "Si osserva Studio con tool chat; Desktop, Core e i client esterni collegati tramite Unsloth Start sono modalità distinte.",
+      "snapshot": "2027-01-01 · fonte 0912dda",
+      "family": "frameworks",
+      "stage": 48,
+      "snapshot_metadata": {
+        "date": "2027-01-01",
+        "commit": "0912dda3c217b8e34569d8e741c9a31ad94dae14",
+        "readme_blob": "5e7ca62f0e98eaf3357add64e3a19c18ee0cfd47"
+      }
+    }
+  ]
+}

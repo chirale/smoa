@@ -1,0 +1,82 @@
+# Agent atlas: 48 projects around SMoA and Bureau
+
+This atlas compares documented features of coding workflows, agent interfaces, runtimes and frameworks. It starts from two different responsibilities: SMoA supervises a serial coding procedure, while Bureau provides an interface to coding-agent sessions. The selection includes neighboring approaches and more general infrastructure; it is not a market census or a recommendation ranking.
+
+[![Static preview of the 48-project atlas; open the interactive map.](agent-atlas.svg)](https://chirale.github.io/smoa/agent-atlas.html)
+
+## Open the interactive map
+
+Open the [interactive atlas on GitHub Pages](https://chirale.github.io/smoa/agent-atlas.html), or download the standalone version for offline use.
+
+The [standalone HTML](agent-atlas.html) contains its styles, JavaScript and dataset. Download it and open the saved file in a browser; no server, package installation or internet connection is needed to explore the map. Opening external source links requires a connection. The map's interface is in Italian.
+
+On GitHub, the HTML file viewer shows source rather than running the interactive page. Use **Download raw file** on that file, or [download the HTML directly](https://github.com/chirale/smoa/raw/refs/heads/master/docs/agent-atlas.html), then open the saved file. The SVG preview works directly in GitHub Markdown.
+
+Search by project or feature, select a point or use the project menu, and zoom to inspect dense regions. Each project has a description, limitations and primary-source links. The related-project buttons use the original feature distances, not distances measured from the drawing.
+
+## What the map represents
+
+The evidence snapshot is **1 January 2027**. The map does not fetch live project information. Some included projects have changed names, entered maintenance or been archived; their cards explain the status observed in the sources. The sample also includes source-available or fair-code projects, so it should not be described as 48 open-source coding agents.
+
+Each record identifies a project and, where needed, a specific mode. For example, Aider represents architect/editor and OpenHands SDK represents the iterative-refinement recipe. These are not claims about every mode of either product. Frameworks describe available building blocks; an application must still choose and implement a procedure. Renamed projects and their aliases are counted once.
+
+Features are annotated editorially from the linked documentation. A missing tag can mean that the reviewed sources did not establish the capability. It does not prove that the capability is absent. Conversely, a documented capability is not evidence that it was tested here or that it works equally well with every model or configuration.
+
+The broad tags need to be read with each project's evidence:
+
+- **Workflow / planning** includes configured procedures and planning facilities; it does not always mean an enforced outer protocol.
+- **Verification / review** includes executable checks, model critique and human diff review. It does not imply an independent reviewer or mandatory acceptance tests.
+- **Local inference** requires documented support for local models, directly or through an explicitly supported configuration. Running an interface or tool process on one's computer is insufficient.
+- **Multiple agents**, **sessions** and **sandbox** describe different mechanisms across projects. Serial roles, parallel workers, persistent conversations and optional execution backends retain their limits in the cards.
+
+The family colors are editorial groupings for navigation. They are not clusters discovered by the projection.
+
+## Similarity, projection and density
+
+The [dataset](agent-atlas-data.json) assigns positive weights to feature tags. For projects with tag sets A and B, the distance is weighted Jaccard dissimilarity:
+
+```text
+distance(A, B) = 1 - weight(A intersect B) / weight(A union B)
+```
+
+Shared features reduce distance; features recorded for only one project increase it. The weights express the editorial emphasis of this comparison. They are not performance scores or learned estimates.
+
+Classical multidimensional scaling (MDS) projects those distances into two dimensions, using the two largest positive eigenvalues of the centered squared-distance matrix. Rotation and reflection orient SMoA toward the left and Bureau toward the right without changing pairwise projected distances. The axes have no independent meaning or unit. Projection compresses information: a nearby point in the drawing may not be one of the nearest projects in the original tag distances. The interface reports projection diagnostics and calculates related-project links from the original distances.
+
+Projects with identical tag sets share a position. In this snapshot, this includes Bureau/CloudCLI and OpenChamber/Paradev/Claude Code. Coincidence means the annotation does not distinguish them, not that the products are interchangeable. The interface and project menu allow these records to be inspected individually.
+
+The heat layer sums Gaussian kernels centered on the projected points, with sigma 0.17 in the normalized map coordinates. Intensity is relative to the maximum in this map. It shows the density of the **selected sample**, not quality, popularity, adoption or benchmark results. Search highlights matches without changing the underlying density. Changing the sample, tags or weights can move every point and change the heat layer; those changes do not by themselves indicate product evolution.
+
+## Update the evidence and regenerate
+
+[agent-atlas-data.json](agent-atlas-data.json) is the authoritative input. Its schema has `schema_version: 1`, the evidence `date`, `weights`, `tag_labels`, `family_labels` and the `projects` array. The generated HTML embeds a copy so that it works offline; editing the JSON alone does not update the HTML or preview.
+
+1. Revisit the primary sources for the affected projects. Confirm the named mode, feature claims, maintenance status and any renaming. Preserve the distinction between a commit identifier and a README blob identifier in snapshot metadata.
+2. Update the project's tags, evidence URLs and claims, description, caveats and snapshot. Retain stable IDs for renamed projects rather than adding an alias as another project. Change the dataset date when publishing a newly reviewed snapshot.
+3. If changing tag meanings or weights, review the affected records together. Do not silently interpret an existing tag more strongly than its supporting evidence.
+4. From a repository checkout, regenerate both artifacts with **Node.js 18 or later**:
+
+```bash
+node tools/render_agent_atlas.mjs
+```
+
+The generator uses Node's standard library; no npm packages or model inference are needed. It reads the JSON and [HTML template](../tools/agent-atlas.template.html), then writes `docs/agent-atlas.html` and `docs/agent-atlas.svg`. Review the generated diff, confirm the record count and source links, and open the standalone HTML to check search, selection, zoom and coincident records. Regeneration with unchanged inputs should produce unchanged artifacts. Check that the committed artifacts match their inputs without rewriting them:
+
+```bash
+node tools/render_agent_atlas.mjs --check
+```
+
+The installed SMoA documentation includes this guide, dataset, HTML and preview. Regeneration tools belong to the source checkout. This atlas is separate from the [three-axis landscape analysis](LANDSCAPE.md), whose dataset and generator remain independent.
+
+## Maintain GitHub Pages publishing
+
+Publish the documentation from the repository's `master` branch and `/docs` folder. The map's address is [https://chirale.github.io/smoa/agent-atlas.html](https://chirale.github.io/smoa/agent-atlas.html). To configure or verify the publishing source, a repository administrator or maintainer can:
+
+1. Open the repository's **Settings → Pages**.
+2. Under **Build and deployment**, choose **Deploy from a branch**.
+3. Select **master** and **/docs**, then save.
+4. Wait for the Pages deployment to finish and verify the published map.
+
+The included `docs/.nojekyll` marks these files as already-generated static content. No custom build workflow is needed for this publishing route. See [GitHub's publishing-source documentation](https://docs.github.com/en/pages/getting-started-with-github-pages/configuring-a-publishing-source-for-your-github-pages-site).
+
+For updates, regenerate and check the artifacts, then commit and push the dataset, template or generator changes together with their generated HTML and SVG to `master`. Changes under `/docs` trigger Pages publishing from that source. Check the deployment result in the repository's Actions tab and verify the map URL after publishing. The offline HTML remains usable independently of Pages.

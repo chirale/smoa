@@ -86,6 +86,16 @@
     #agent-atlas-60 .method-details { font-size:12px; line-height:1.55; }
     #agent-atlas-60 details > div { display:grid; gap:7px; padding-top:10px; }
     #agent-atlas-60 .stage-note { font-size:12px; color:var(--muted-foreground); }
+    #agent-atlas-60 .comparison-heading { display:flex; align-items:center; justify-content:space-between; gap:12px; flex-wrap:wrap; }
+    #agent-atlas-60 .comparison-summary { margin-block:8px; }
+    #agent-atlas-60 .comparison-table { width:100%; table-layout:fixed; border-collapse:collapse; font-size:13px; }
+    #agent-atlas-60 .comparison-table caption { text-align:left; font-size:12px; padding-block:8px; }
+    #agent-atlas-60 .comparison-table th, #agent-atlas-60 .comparison-table td { padding:9px 10px; text-align:left; vertical-align:top; border-bottom:1px solid var(--border); overflow-wrap:anywhere; }
+    #agent-atlas-60 .comparison-table th { font-weight:600; }
+    #agent-atlas-60 .comparison-table thead th:first-child { width:28%; }
+    #agent-atlas-60 .comparison-table tr[data-different="true"] { background:var(--secondary); }
+    #agent-atlas-60 .comparison-table .sources { padding-left:16px; }
+    @media(max-width:450px) { #agent-atlas-60 .comparison-table { font-size:12px; } #agent-atlas-60 .comparison-table th, #agent-atlas-60 .comparison-table td { padding:7px 4px; } }
     @media(max-width:450px) { #agent-atlas-60 .atlas-tools { gap:8px; } #agent-atlas-60 .atlas-tools label { flex-basis:100%; } }
   </style>
   <div class="atlas-heading">
@@ -95,7 +105,9 @@
   <div class="atlas-tools">
     <label class="form-label"><span>Cerca nella mappa</span><input class="form-control" type="search" maxlength="160" placeholder="Nome o funzione…" aria-label="Cerca nella mappa"></label>
     <label class="form-label"><span>Esplora un progetto</span><select class="form-select" aria-label="Esplora un progetto"></select></label>
+    <label class="form-label"><span>Confronta con</span><select class="form-select" data-role="compare-select" aria-label="Confronta con"></select></label>
   </div>
+  <p class="text-small text-muted">Seleziona un progetto, poi usa Shift + clic su un altro punto per confrontarli. Puoi anche usare «Confronta con».</p>
   <div class="map-shell"><canvas class="cursor-interaction" role="img" aria-label="Mappa di affinità di 60 progetti. La scheda e il menu permettono di esplorare tutti i punti anche da tastiera."></canvas></div>
   <noscript>Per esplorare la mappa occorre abilitare JavaScript. Puoi consultare i dati e le fonti dal link «Dati sorgente».</noscript>
   <div class="map-controls">
@@ -112,12 +124,19 @@
     <span class="legend-item"><i class="heat-ramp"></i>Densità: bassa → alta</span>
     <span class="legend-item" data-role="coincidence-legend" hidden>② Più progetti nello stesso punto</span>
   </div>
-  <div class="card"><div class="selection-layout" aria-live="polite" data-role="selection"></div></div>
+  <div class="card" data-role="single-card"><div class="selection-layout" aria-live="polite" data-role="selection"></div></div>
+  <section class="card" data-role="comparison" aria-labelledby="comparison-title-60" hidden>
+    <div class="comparison-heading"><h2 id="comparison-title-60">Confronto fra progetti</h2><button class="btn" type="button" data-action="clear-comparison">Chiudi confronto</button></div>
+    <p class="comparison-summary" data-role="compare-summary" aria-live="polite"></p>
+    <p class="text-small">Il segmento collega i punti nella proiezione; il valore è la distanza di Jaccard ponderata sui tag originali. 0 = stessi tag annotati; 1 = nessun tag in comune.</p>
+    <div data-role="comparison-table"></div>
+  </section>
   <details class="method-details"><summary>Come leggere la mappa e le fonti</summary><div>
     <p>La vicinanza deriva da funzioni documentate, annotate editorialmente. Le coordinate sono una proiezione MDS delle distanze di Jaccard ponderate fra tag: gli assi non hanno unità né un significato autonomo. La proiezione comprime informazioni e può deformare alcune vicinanze.</p>
     <p>Il calore è la densità dei punti del campione editoriale: kernel gaussiano con sigma 0,17 nella mappa normalizzata, intensità relativa al massimo di questo campione. Non misura qualità, diffusione, prestazioni o frequenza nel mercato. La posizione viene ricalcolata quando cambia il campione; un progetto assente da un tag non è necessariamente privo di quella capacità.</p>
     <p>Ogni punto rappresenta un progetto; dove indicato, il confronto riguarda una modalità specifica. I colori sono aree editoriali, non cluster calcolati o categorie esclusive. “Workflow / pianificazione” include sia procedure imposte sia strumenti per definirle. “Verifica / revisione” include test, critica di un modello e revisione umana: la scheda distingue i casi. Le fonti documentano le caratteristiche, non convalidano la posizione.</p>
     <p>Le ricerche evidenziano i punti senza cambiare la densità. Seleziona un punto, trascina la mappa su desktop o usa lo zoom. I collegamenti tratteggiati e le affinità della scheda sono calcolati sui tag originali, non sulle distanze approssimate nel disegno. Non indicano integrazioni.</p>
+    <p>Con Shift + clic mantieni il progetto A e scegli il progetto B. Un clic normale sceglie una nuova base e chiude il confronto. Il segmento continuo mostra la coppia; «d(tag)» è la distanza sui tag, non la lunghezza esatta del segmento né una misura di qualità. Su un punto condiviso, Shift + clic scorre i progetti diversi da A; il menu permette la scelta precisa.</p>
     <p>I punti numerati contengono più progetti con gli stessi tag documentati: selezionali dalla scheda oppure tocca di nuovo il punto. Questa equivalenza nella classificazione non rende equivalenti i prodotti.</p>
     <div data-role="projection"></div>
     <div data-role="method"></div>
@@ -134,26 +153,33 @@
     const coincident=p=>groupsByTags.get([...p.tags].sort().join('|'));
     const canvas = root.querySelector('canvas'), ctx = canvas.getContext('2d');
     const search = root.querySelector('input'), select = root.querySelector('select');
+    const compareSelect=root.querySelector('[data-role="compare-select"]');
+    const comparison=root.querySelector('[data-role="comparison"]'), singleCard=root.querySelector('[data-role="single-card"]');
     const detail = root.querySelector('[data-role="selection"]'), status = root.querySelector('[data-role="status"]');
     const storageKey = 'smoa-agent-atlas-v1';
     let initial = {};
     try { initial = JSON.parse(window.localStorage.getItem(storageKey)) || {}; } catch (_) { /* Storage is optional, including for file:// documents. */ }
-    function projectFromHash() {
+    function selectionFromHash() {
       try {
-        const id = decodeURIComponent((window.location?.hash || '').slice(1));
-        return projects.some(p => p.id === id) ? id : null;
+        const ids=(window.location?.hash || '').slice(1).split('~').map(decodeURIComponent);
+        if(ids.length>2 || ids.some(id=>!projects.some(p=>p.id===id)))return null;
+        return {selected:ids[0],compareWith:ids[1] && ids[1]!==ids[0] ? ids[1] : null};
       } catch (_) { return null; }
     }
-    const linkedProject = projectFromHash();
-    const entryProject = linkedProject || (projects.some(p => p.id === initial.selected) ? initial.selected : projects.find(p => p.id === 'smoa')?.id || projects[0].id);
-    let selected = entryProject;
-    let query = !linkedProject && typeof initial.query === 'string' ? initial.query.slice(0,160) : '';
+    const linkedSelection=selectionFromHash();
+    let selected=linkedSelection?.selected || (projects.some(p=>p.id===initial.selected) ? initial.selected : projects.find(p=>p.id==='smoa')?.id || projects[0].id);
+    let compareWith=linkedSelection ? linkedSelection.compareWith : projects.some(p=>p.id===initial.compareWith && p.id!==selected) ? initial.compareWith : null;
+    const entrySelection={selected,compareWith};
+    let query = !linkedSelection && !compareWith && typeof initial.query === 'string' ? initial.query.slice(0,160) : '';
     let zoom = 1, panX = 0, panY = 0, hover = null, width = 0, height = 0, pointer = null;
     let colors, plotted = [], labelHits = [], densityImage, densityMax = 1;
     const tags = bundle.tag_labels;
     const escapeHTML = s => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
     const normalize = s => s.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'');
     const matches = p => !query || normalize([p.name,p.description_it,p.mode||'',...p.tags.map(t=>tags[t])].join(' ')).includes(normalize(query));
+    const inPair=p=>Boolean(compareWith) && (p.id===selected || p.id===compareWith);
+    const hittable=p=>matches(p) || inPair(p);
+    const distanceText=d=>d.toFixed(3).replace('.',',');
     const colorIndex = p => p.family === 'inference' ? 5 : p.family === 'interfaces' ? 3 : p.family === 'frameworks' ? 4 : 2;
     const pcolor = p => colors['series'+colorIndex(p)];
     function readColor(token) {
@@ -191,7 +217,41 @@
     function screen(x,y) { const scale=Math.min(width-58,height-60)/2.6*zoom; return [width/2+x*scale+panX,height/2+y*scale+panY]; }
     function neighbors(p) { return projects.filter(q=>q.id!==p.id).map(q=>({p:q,d:bundle.distances[p.id][q.id]})).sort((a,b)=>a.d-b.d||a.p.name.localeCompare(b.p.name)).slice(0,2).map(x=>x.p); }
     function persist() {
-      try { window.localStorage.setItem(storageKey,JSON.stringify({selected,query})); } catch (_) { /* Browsing works when storage is disabled. */ }
+      try { window.localStorage.setItem(storageKey,JSON.stringify({selected,query,compareWith})); } catch (_) { /* Browsing works when storage is disabled. */ }
+    }
+    function writeHash() {
+      if(!window.location)return;
+      const state=selectionFromHash();
+      if(state?.selected===selected && state.compareWith===compareWith)return;
+      const hash='#'+encodeURIComponent(selected)+(compareWith?'~'+encodeURIComponent(compareWith):'');
+      try { window.history.pushState(null,'',hash); }
+      catch (_) { try { window.location.hash=hash; } catch (_) { /* Selection still works when URL updates are restricted. */ } }
+    }
+    function updateComparison() {
+      comparison.hidden=!compareWith;singleCard.hidden=Boolean(compareWith);
+      compareSelect.innerHTML='<option value="">Nessun confronto</option>'+projects.map(p=>`<option value="${escapeHTML(p.id)}"${p.id===selected?' disabled':''}>${escapeHTML(p.name)}</option>`).join('');
+      compareSelect.value=compareWith || '';
+      const table=root.querySelector('[data-role="comparison-table"]'), summary=root.querySelector('[data-role="compare-summary"]');
+      if(!compareWith){table.innerHTML='';summary.textContent='';comparison.dataset.projectA='';comparison.dataset.projectB='';comparison.dataset.distance='';return;}
+      const a=projects.find(p=>p.id===selected),b=projects.find(p=>p.id===compareWith),d=bundle.distances[a.id][b.id];
+      summary.textContent=`A: ${a.name} · B: ${b.name} · distanza sui tag: ${distanceText(d)}${d===0?' · stessi tag annotati, progetti distinti':''}`;
+      comparison.dataset.projectA=a.id;comparison.dataset.projectB=b.id;comparison.dataset.distance=String(d);
+      const row=(name,av,bv)=>`<tr><th scope="row">${escapeHTML(name)}</th><td>${av}</td><td>${bv}</td></tr>`;
+      const sourceCell=p=>`<details><summary>${p.evidence.length} fonti e riscontri</summary><ol class="sources">${p.evidence.map(s=>`<li><a href="${escapeHTML(s.url)}" target="_blank" rel="noopener noreferrer">${escapeHTML(s.claim_it)} ↗</a></li>`).join('')}</ol></details>`;
+      const featureRows=Object.keys(bundle.weights).filter(t=>a.tags.includes(t)||b.tags.includes(t)).map(t=>{
+        const left=a.tags.includes(t),right=b.tags.includes(t);
+        return `<tr data-feature="${escapeHTML(t)}" data-different="${left!==right}"><th scope="row">${escapeHTML(tags[t])}</th><td data-present="${left}">${left?'✓ Annotato':'— Non annotato'}</td><td data-present="${right}">${right?'✓ Annotato':'— Non annotato'}</td></tr>`;
+      }).join('');
+      table.innerHTML=`<table class="comparison-table"><caption>Tag di almeno uno dei due progetti. «Non annotato» non prova che una funzione sia assente. Le righe evidenziate hanno annotazioni diverse.</caption><thead><tr><th scope="col">Caratteristica</th><th scope="col">A · <a href="#${encodeURIComponent(a.id)}">${escapeHTML(a.name)}</a></th><th scope="col">B · <a href="#${encodeURIComponent(b.id)}">${escapeHTML(b.name)}</a></th></tr></thead><tbody>${row('Famiglia',escapeHTML(bundle.family_labels[a.family]),escapeHTML(bundle.family_labels[b.family]))}${row('Modalità',escapeHTML(a.mode||'Progetto nel suo insieme'),escapeHTML(b.mode||'Progetto nel suo insieme'))}${row('Descrizione',escapeHTML(a.description_it),escapeHTML(b.description_it))}${featureRows}${row('Limiti del confronto',escapeHTML(a.caveat_it),escapeHTML(b.caveat_it))}${row('Snapshot',escapeHTML(a.snapshot||bundle.date),escapeHTML(b.snapshot||bundle.date))}${row('Fonti',sourceCell(a),sourceCell(b))}</tbody></table>`;
+    }
+    function setComparison(id, {updateHash=true} = {}) {
+      compareWith=id!==selected && projects.some(p=>p.id===id) ? id : null;
+      if(compareWith){
+        query='';search.value='';
+        const pair=projects.filter(inPair).map(p=>screen(p.x,p.y));
+        if(pair.some(([x,y])=>x<35||x>width-35||y<35||y>height-35)){zoom=1;panX=panY=0;}
+      }
+      updateComparison();draw();persist();if(updateHash)writeHash();
     }
     function updateDetails() {
       const p=projects.find(p=>p.id===selected), near=neighbors(p), same=coincident(p);
@@ -203,49 +263,83 @@
     function choose(id, {updateHash=true, resetView=false} = {}) {
       const p=projects.find(p=>p.id===id);
       if(!p)return;
-      selected=id;
+      selected=id;compareWith=null;
       if(resetView){zoom=1;panX=panY=0;query='';search.value='';}
       const pos=screen(p.x,p.y);
       if(width&&(pos[0]<35||pos[0]>width-35||pos[1]<35||pos[1]>height-35)){panX+=width/2-pos[0];panY+=height/2-pos[1];}
-      updateDetails();draw();persist();
-      if(updateHash && window.location && projectFromHash()!==id){
-        const hash='#'+encodeURIComponent(id);
-        try { window.history.pushState(null,'',hash); }
-        catch (_) { try { window.location.hash=hash; } catch (_) { /* Selection still works if URL updates are restricted. */ } }
-      }
+      updateDetails();updateComparison();draw();persist();if(updateHash)writeHash();
     }
-    function pick(id) { const same=coincident(projects.find(p=>p.id===id)).filter(matches);if(!same.length)return;const at=same.findIndex(p=>p.id===selected);choose(same.length>1&&at>=0?same[(at+1)%same.length].id:same.find(p=>p.id===id)?.id||same[0].id); }
+    function pick(id,compare=false) {
+      const same=coincident(projects.find(p=>p.id===id)).filter(hittable).filter(p=>!compare||p.id!==selected);
+      if(!same.length)return;
+      const at=same.findIndex(p=>p.id===(compare?compareWith:selected));
+      const target=same.length>1&&at>=0?same[(at+1)%same.length].id:same.find(p=>p.id===id)?.id||same[0].id;
+      if(compare)setComparison(target);else choose(target);
+    }
     function draw() {
       if(!width) return;
       const ratio=window.devicePixelRatio||1;ctx.setTransform(ratio,0,0,ratio,0,0);ctx.clearRect(0,0,width,height);
       ctx.fillStyle=colors.bg;ctx.fillRect(0,0,width,height);
       const a=screen(-1.3,-1.3),b=screen(1.3,1.3);ctx.drawImage(densityImage,a[0],a[1],b[0]-a[0],b[1]-a[1]);
-      plotted=groups.map(members=>{const candidates=query&&members.some(matches)?members.filter(matches):members;const p=[...candidates].sort((a,b)=>priority(b)-priority(a))[0];return {p,members,pos:screen(p.x,p.y)};});labelHits=[];
+      plotted=groups.map(members=>{const candidates=query&&members.some(hittable)?members.filter(hittable):members;const p=[...candidates].sort((a,b)=>priority(b)-priority(a))[0];return {p,members,pos:screen(p.x,p.y)};});labelHits=[];
       const current=projects.find(p=>p.id===selected);
       const center=screen(current.x,current.y);
-      ctx.save();ctx.setLineDash([3,5]);ctx.strokeStyle=colors.muted;ctx.globalAlpha=.5;
-      for(const q of neighbors(current)) {const pos=screen(q.x,q.y);ctx.beginPath();ctx.moveTo(...center);ctx.lineTo(...pos);ctx.stroke();}ctx.restore();
-      const drawRank=g=>g.members.some(p=>p.id===selected)?1000:g.members.length>1?500:g.p.id===hover?100:priority(g.p);
+      let distanceBadge=null;
+      canvas.dataset.compareA=compareWith?selected:'';canvas.dataset.compareB=compareWith||'';canvas.dataset.compareDistance='';
+      if(compareWith){
+        const other=projects.find(p=>p.id===compareWith),end=screen(other.x,other.y),d=bundle.distances[selected][compareWith];
+        ctx.save();ctx.setLineDash([]);ctx.strokeStyle=colors.fg;ctx.lineWidth=2;ctx.beginPath();ctx.moveTo(...center);ctx.lineTo(...end);ctx.stroke();ctx.restore();
+        canvas.dataset.compareDistance=String(d);canvas.dataset.compareAX=String(center[0]);canvas.dataset.compareAY=String(center[1]);canvas.dataset.compareBX=String(end[0]);canvas.dataset.compareBY=String(end[1]);
+        const span=Math.hypot(end[0]-center[0],end[1]-center[1]),text=(span<.1?'A/B · ':'')+'d(tag) = '+distanceText(d);
+        ctx.font='600 12px system-ui,sans-serif';
+        const w=Math.min(width-10,ctx.measureText(text).width+14),h=25,mx=(center[0]+end[0])/2,my=(center[1]+end[1])/2;
+        const nx=span>.1?-(end[1]-center[1])/span:0,ny=span>.1?(end[0]-center[0])/span:1;
+        const candidates=[];
+        for(const offset of [24,-24,44,-44,66,-66,96,-96])for(const along of [0,.5,-.5,.85,-.85])candidates.push([mx+nx*offset+(end[0]-center[0])*along,my+ny*offset+(end[1]-center[1])*along]);
+        candidates.push([width/2,height-20]);
+        for(const [x,y] of candidates){
+          const box={x:Math.max(5,Math.min(width-w-5,x-w/2)),y:Math.max(5,Math.min(height-h-5,y-h/2)),w,h,text};
+          const covers=plotted.some(q=>Math.hypot(q.pos[0]-Math.max(box.x,Math.min(q.pos[0],box.x+w)),q.pos[1]-Math.max(box.y,Math.min(q.pos[1],box.y+h)))<16);
+          distanceBadge=box;if(!covers)break;
+        }
+        const bx=distanceBadge.x+distanceBadge.w/2,by=distanceBadge.y+distanceBadge.h/2;
+        const t=span>.1?Math.max(0,Math.min(1,((bx-center[0])*(end[0]-center[0])+(by-center[1])*(end[1]-center[1]))/(span*span))):0;
+        const target=[center[0]+t*(end[0]-center[0]),center[1]+t*(end[1]-center[1])];
+        const edge=[Math.max(distanceBadge.x,Math.min(target[0],distanceBadge.x+distanceBadge.w)),Math.max(distanceBadge.y,Math.min(target[1],distanceBadge.y+distanceBadge.h))];
+        ctx.save();ctx.setLineDash([2,3]);ctx.strokeStyle=colors.fg;ctx.lineWidth=1;ctx.beginPath();ctx.moveTo(...target);ctx.lineTo(...edge);ctx.stroke();ctx.restore();
+      }else{
+        ctx.save();ctx.setLineDash([3,5]);ctx.strokeStyle=colors.muted;ctx.globalAlpha=.5;
+        for(const q of neighbors(current)) {const pos=screen(q.x,q.y);ctx.beginPath();ctx.moveTo(...center);ctx.lineTo(...pos);ctx.stroke();}ctx.restore();
+      }
+      const drawRank=g=>g.members.some(p=>p.id===selected)?1000:g.members.some(inPair)?900:g.members.length>1?500:g.p.id===hover?100:priority(g.p);
       const ordered=[...plotted].sort((a,b)=>drawRank(a)-drawRank(b));
       for(const {p,members,pos} of ordered) {
-        const active=members.some(matches);ctx.globalAlpha=active?1:.18;
-        const multiple=members.length>1, radius=multiple?10:p.id===selected?7:(p.id==='smoa'||p.id==='bureau'?6:4.7);
+        const active=members.some(hittable);ctx.globalAlpha=active?1:.18;
+        const multiple=members.length>1, radius=multiple?10:p.id===selected||p.id===compareWith?7:(p.id==='smoa'||p.id==='bureau'?6:4.7);
         if(members.some(q=>q.id===selected)){ctx.strokeStyle=colors.fg;ctx.lineWidth=1.5;ctx.beginPath();ctx.arc(...pos,multiple?14:11,0,Math.PI*2);ctx.stroke();}
+        if(members.some(q=>q.id===compareWith)){ctx.save();ctx.setLineDash([2,3]);ctx.strokeStyle=colors.fg;ctx.lineWidth=1.5;ctx.beginPath();ctx.arc(...pos,members.some(q=>q.id===selected)?18:multiple?14:11,0,Math.PI*2);ctx.stroke();ctx.restore();}
         ctx.fillStyle=pcolor(p);ctx.beginPath();ctx.arc(...pos,radius,0,Math.PI*2);ctx.fill();
-        if(multiple){ctx.fillStyle=colors.bg;ctx.beginPath();ctx.arc(...pos,8,0,Math.PI*2);ctx.fill();ctx.fillStyle=colors.fg;ctx.font='600 11px system-ui,sans-serif';ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillText(String(members.length),pos[0],pos[1]+.5);ctx.textAlign='left';}
+        if(multiple){
+          const hasA=Boolean(compareWith)&&members.some(q=>q.id===selected),hasB=members.some(q=>q.id===compareWith);
+          const marker=hasA&&hasB?'A/B':hasA?'A':hasB?'B':String(members.length);
+          ctx.fillStyle=colors.bg;ctx.beginPath();ctx.arc(...pos,8,0,Math.PI*2);ctx.fill();ctx.fillStyle=colors.fg;ctx.font=`600 ${marker==='A/B'?8:11}px system-ui,sans-serif`;ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillText(marker,pos[0],pos[1]+.5);ctx.textAlign='left';
+        }
+        else if(inPair(p)){ctx.fillStyle=colors.bg;ctx.font='600 10px system-ui,sans-serif';ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillText(p.id===selected?'A':'B',pos[0],pos[1]+.5);ctx.textAlign='left';}
       }
       ctx.globalAlpha=1;
       const labels=[...plotted].sort((a,b)=>priority(b.p)-priority(a.p));
-      const boxes=[];
+      const boxes=distanceBadge?[distanceBadge]:[];
       for(const {p,members,pos} of labels) {
-        const important=p.id===selected||p.id===hover;
+        const important=p.id===selected||p.id===compareWith||p.id===hover;
         if(!matches(p)&&!important)continue;
         const labelLimit=width<450?12:projects.length<=24?24:20;
         if(!important&&!query&&boxes.length>=labelLimit&&zoom<1.4)continue;
         ctx.font=`${important?600:500} ${width<420?12:13}px system-ui,sans-serif`;
-        const name=p.name+(members.length>1?' +'+(members.length-1):'');
+        const pairPrefix=compareWith?(members.some(q=>q.id===selected)&&members.some(q=>q.id===compareWith)?'A/B · ':p.id===selected?'A · ':p.id===compareWith?'B · ':''):'';
+        const name=pairPrefix+p.name+(members.length>1?' +'+(members.length-1):'');
         const tw=ctx.measureText(name).width, candidates=[];
         for(const gap of [16,30,46])candidates.push([pos[0]+gap,pos[1]-10],[pos[0]-tw-gap,pos[1]-10],[pos[0]-tw/2,pos[1]+gap],[pos[0]-tw/2,pos[1]-gap-21]);
+        if(inPair(p))candidates.push([5,pos[1]-10],[width-tw-13,pos[1]-10],[pos[0]-tw/2,8],[pos[0]-tw/2,height-30]);
         let chosen=null;
         for(const [x,y] of candidates){const box={x,y,w:tw+8,h:21};if(x<5||x+box.w>width-5||y<5||y+21>height-5)continue;
           const coversPoint=plotted.some(q=>{const px=Math.max(box.x-4,Math.min(q.pos[0],box.x+box.w+1)),py=Math.max(box.y-3,Math.min(q.pos[1],box.y+box.h+1));return Math.hypot(q.pos[0]-px,q.pos[1]-py)<(q.members.length>1?12:8);});
@@ -257,13 +351,18 @@
         ctx.fillStyle=colors.fg;ctx.textBaseline='top';ctx.fillText(name,chosen.x+1,chosen.y+1);
         labelHits.push({...chosen,id:p.id});
       }
+      if(distanceBadge){
+        const {x,y,w,h,text}=distanceBadge;
+        ctx.fillStyle=colors.card;ctx.strokeStyle=colors.fg;ctx.lineWidth=1;ctx.beginPath();ctx.roundRect(x,y,w,h,5);ctx.fill();ctx.stroke();
+        ctx.fillStyle=colors.fg;ctx.font='600 12px system-ui,sans-serif';ctx.textAlign='left';ctx.textBaseline='middle';ctx.fillText(text,x+7,y+h/2);
+      }
       const n=projects.filter(matches).length;
       status.textContent=`${query?n+' corrispondenze · ':''}${projects.length} progetti${groups.length<projects.length?' / '+groups.length+' posizioni':''} · zoom ${Math.round(zoom*100)}%`;
       canvas.dataset.visibleCount=String(projects.length);canvas.dataset.matches=String(n);canvas.dataset.selected=selected;canvas.dataset.zoom=String(zoom);
       canvas.dataset.positionCount=String(groups.length);
       canvas.dataset.selectedX=String(center[0]);canvas.dataset.selectedY=String(center[1]);
     }
-    function priority(p) {return p.id===selected?10:p.id===hover?9:(query&&matches(p))?8:(p.id==='smoa'||p.id==='bureau')?7:p.stage===6?5:p.stage===12?3:1;}
+    function priority(p) {return p.id===selected?11:p.id===compareWith?10:p.id===hover?9:(query&&matches(p))?8:(p.id==='smoa'||p.id==='bureau')?7:p.stage===6?5:p.stage===12?3:1;}
     function resize() {
       width=Math.max(280,root.querySelector('.map-shell').getBoundingClientRect().width);
       height=width<450?410:Math.min(560,Math.max(420,width*.67));
@@ -271,15 +370,15 @@
     }
     function hit(x,y) {
       let centerHit=null,centerDistance=Infinity;
-      for(const {p,members,pos} of plotted){if(!members.some(matches))continue;const d=Math.hypot(pos[0]-x,pos[1]-y);if(d<(members.length>1?13:10)&&d<centerDistance){centerDistance=d;centerHit=members.find(q=>q.id===p.id&&matches(q))?.id||members.find(matches).id;}}
+      for(const {p,members,pos} of plotted){if(!members.some(hittable))continue;const d=Math.hypot(pos[0]-x,pos[1]-y);if(d<(members.length>1?13:10)&&d<centerDistance){centerDistance=d;centerHit=members.find(q=>q.id===p.id&&hittable(q))?.id||members.find(hittable).id;}}
       if(centerHit)return centerHit;
       const label=labelHits.find(b=>x>=b.x&&x<=b.x+b.w&&y>=b.y&&y<=b.y+b.h);if(label)return label.id;
-      let found=null,best=24;for(const {p,members,pos} of plotted){if(!members.some(matches))continue;const d=Math.hypot(pos[0]-x,pos[1]-y);if(d<best){best=d;found=members.find(q=>q.id===p.id&&matches(q))?.id||members.find(matches).id;}}return found;
+      let found=null,best=24;for(const {p,members,pos} of plotted){if(!members.some(hittable))continue;const d=Math.hypot(pos[0]-x,pos[1]-y);if(d<best){best=d;found=members.find(q=>q.id===p.id&&hittable(q))?.id||members.find(hittable).id;}}return found;
     }
     function xy(e){const r=canvas.getBoundingClientRect();return [e.clientX-r.left,e.clientY-r.top];}
-    canvas.addEventListener('pointerdown',e=>{const [x,y]=xy(e);pointer={x,y,startX:x,startY:y,id:e.pointerId,moved:false};if(e.pointerType==='mouse')canvas.setPointerCapture(e.pointerId);});
+    canvas.addEventListener('pointerdown',e=>{const [x,y]=xy(e);pointer={x,y,startX:x,startY:y,id:e.pointerId,moved:false,compare:Boolean(e.shiftKey)};if(e.pointerType==='mouse')canvas.setPointerCapture(e.pointerId);});
     canvas.addEventListener('pointermove',e=>{const [x,y]=xy(e);if(pointer&&e.pointerType==='mouse'){const dx=x-pointer.x,dy=y-pointer.y;if(Math.hypot(x-pointer.startX,y-pointer.startY)>4)pointer.moved=true;if(pointer.moved){panX+=dx;panY+=dy;}pointer.x=x;pointer.y=y;draw();}else{const h=hit(x,y);if(h!==hover){hover=h;draw();}}});
-    canvas.addEventListener('pointerup',e=>{if(pointer&&!pointer.moved){const id=hit(...xy(e));if(id)pick(id);}pointer=null;});
+    canvas.addEventListener('pointerup',e=>{if(pointer&&!pointer.moved){const id=hit(...xy(e));if(id)pick(id,pointer.compare||e.shiftKey);}pointer=null;});
     canvas.addEventListener('pointercancel',()=>pointer=null);
     canvas.addEventListener('pointerleave',()=>{hover=null;draw();});
     canvas.addEventListener('wheel',e=>{if(!e.ctrlKey&&!e.metaKey)return;e.preventDefault();zoom=Math.max(1,Math.min(4,zoom*(e.deltaY<0?1.12:.89)));draw();},{passive:false});
@@ -288,6 +387,8 @@
     root.querySelector('[data-action="reset"]').addEventListener('click',()=>{zoom=1;panX=panY=0;query='';search.value='';draw();persist();});
     select.innerHTML=projects.map(p=>`<option value="${escapeHTML(p.id)}">${escapeHTML(p.name)}</option>`).join('');
     select.addEventListener('change',()=>choose(select.value));
+    compareSelect.addEventListener('change',()=>setComparison(compareSelect.value));
+    root.querySelector('[data-action="clear-comparison"]').addEventListener('click',()=>{setComparison(null);compareSelect.focus();});
     search.value=query;search.addEventListener('input',()=>{query=search.value;draw();persist();});
     root.querySelectorAll('[data-family]').forEach(label=>{label.textContent=bundle.family_labels[label.dataset.family]||label.textContent;});
     root.querySelector('[data-role="framework-legend"]').hidden=!projects.some(p=>p.family==='frameworks');
@@ -295,10 +396,14 @@
     root.querySelector('[data-role="coincidence-legend"]').hidden=groups.length===projects.length;
     root.querySelector('[data-role="projection"]').textContent='Distorsione della proiezione: stress normalizzato '+bundle.projection.normalizedStress.toFixed(3).replace('.',',')+' (0 = distanze preservate; scala della mappa adattata ai tag). È una misura del disegno, non dei progetti.';
     root.querySelector('[data-role="method"]').textContent='Pesi dei tag: '+Object.entries(bundle.weights).map(([k,v])=>`${tags[k]} ${v}`).join(' · ')+'. Tag “inferenza locale”: supporto documentato a modelli locali, non semplice self-hosting.';
-    getColors();density();updateDetails();resize();new ResizeObserver(resize).observe(root.querySelector('.map-shell'));
+    getColors();density();updateDetails();updateComparison();resize();new ResizeObserver(resize).observe(root.querySelector('.map-shell'));
     window.addEventListener('hashchange',()=>{
-      const id=projectFromHash() || (!window.location?.hash ? entryProject : null);
-      if(id)choose(id,{updateHash:false,resetView:true});
+      const state=selectionFromHash() || (!window.location?.hash ? entrySelection : null);
+      if(!state)return;
+      const returnFocus=Boolean(document.activeElement && comparison.contains(document.activeElement));
+      selected=state.selected;compareWith=state.compareWith;query='';search.value='';zoom=1;panX=panY=0;
+      updateDetails();updateComparison();draw();persist();
+      if(returnFocus && !compareWith)select.focus();
     });
     window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change',()=>{getColors();density();draw();});
     root.dataset.ready='true';

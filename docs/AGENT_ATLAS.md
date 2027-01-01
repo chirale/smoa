@@ -14,11 +14,21 @@ On GitHub, the HTML file viewer shows source rather than running the interactive
 
 Search by project or feature, select a point or use the project menu, and zoom to inspect dense regions. Each project has a description, limitations and primary-source links. The related-project buttons use the original feature distances, not distances measured from the drawing.
 
-## Link to a project
+## Compare two projects
+
+Select project **A** with a normal click or the project menu, then **Shift+click** another point to choose **B**. A stays selected; another Shift+click replaces B. A normal click chooses a new A and closes the comparison. On a shared point, Shift+click cycles through the projects other than A. For a precise choice, including on mobile or with a keyboard, use **Confronta con**. **Chiudi confronto** returns to A's individual card.
+
+The table places A and B in columns, with rows for family, represented mode, description, tags, limitations, snapshot and project sources. It includes the union of their tags: each is marked **Annotato** or **Non annotato**, and differing annotations are highlighted. **Non annotato** means the reviewed evidence did not establish the tag; it does not mean **No**. Sources support the project record and are not automatically assigned to individual table cells.
+
+A solid segment joins the two MDS positions. Its **d(tag)** label is the original weighted Jaccard distance, from **0** (identical annotated tag sets) to **1** (no shared tags). It is not the segment's exact length or a quality, performance or compatibility score. Projects with identical tags stay at the same point: the label appears beside that shared marker with distance zero, without artificial separation. Zooming and panning change the drawing, not the tag distance.
+
+## Link to a project or comparison
 
 Append the project's stable `id` from the dataset as a URL fragment. Examples include [Bureau](https://chirale.github.io/smoa/agent-atlas.html#bureau), [Pi](https://chirale.github.io/smoa/agent-atlas.html#pi), [Zed](https://chirale.github.io/smoa/agent-atlas.html#zed), [oMLX](https://chirale.github.io/smoa/agent-atlas.html#omlx) and [DwarfStar](https://chirale.github.io/smoa/agent-atlas.html#ds4). This also works on the downloaded HTML, such as `agent-atlas.html#bureau`.
 
-Selecting a project updates the address, so copying the URL shares the selected project. Browser Back and Forward follow these selections. An explicit project link takes precedence over the saved selection and opens with an unfiltered, complete view. Unknown or malformed fragments are ignored; links use IDs rather than display names, including for projects that share a position.
+For a comparison, join two IDs with `~`: [compare SMoA and Bureau](https://chirale.github.io/smoa/agent-atlas.html#smoa~bureau), or use `agent-atlas.html#smoa~bureau` on the downloaded file. The first ID is A and the second is B. Repeating an ID, as in `#smoa~smoa`, opens the single project instead.
+
+Selecting a project or comparison updates the address, so copying the URL shares that selection. Browser Back and Forward follow these selections. An explicit valid link takes precedence over the saved selection and opens with an unfiltered, complete view. Unknown or malformed fragments are ignored; an invalid pair is ignored in full rather than opening only its valid member. Links use IDs rather than display names, including for projects that share a position.
 
 ## Why these 12 additions
 
@@ -81,7 +91,7 @@ The heat layer sums Gaussian kernels centered on the projected points, with sigm
 node tools/render_agent_atlas.mjs
 ```
 
-The generator uses Node's standard library; no npm packages or model inference are needed. It reads the JSON and [HTML template](../tools/agent-atlas.template.html), then writes `docs/agent-atlas.html` and `docs/agent-atlas.svg`. Review the generated diff, confirm the record count and source links, and open the standalone HTML to check search, selection, zoom and coincident records. Regeneration with unchanged inputs should produce unchanged artifacts. Check that the committed artifacts match their inputs without rewriting them:
+The generator uses Node's standard library; no npm packages or model inference are needed. It reads the JSON and [HTML template](../tools/agent-atlas.template.html), then writes `docs/agent-atlas.html` and `docs/agent-atlas.svg`. Review the generated diff, confirm the record count and source links, and open the standalone HTML to check search, selection, zoom, coincident records, comparison controls and shared pair links. Regeneration with unchanged inputs should produce unchanged artifacts. Check that the committed artifacts match their inputs without rewriting them:
 
 ```bash
 node tools/render_agent_atlas.mjs --check

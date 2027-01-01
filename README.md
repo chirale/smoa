@@ -32,6 +32,8 @@ SMoA is an orchestration harness for serial local coding agents: its supervisor 
 
 The [interactive 60-project agent atlas](https://chirale.github.io/smoa/agent-atlas.html) explores documented similarities around SMoA and Bureau, including coding workflows, session interfaces, agent frameworks, inference runtimes, model serving and API gateways. Select a project to inspect its scope, caveats, sources and related projects; direct links also open individual projects such as [Pi](https://chirale.github.io/smoa/agent-atlas.html#pi) and [Zed](https://chirale.github.io/smoa/agent-atlas.html#zed). The map's interface is in Italian; proximity reflects annotated features and the heat layer shows the density of this selected sample, not quality or popularity.
 
+Use **Shift+click** or the **Confronta con** menu to compare two projects in a feature table and see their weighted tag distance.
+
 [![Preview of the 60-project agent atlas; open the interactive map.](docs/agent-atlas.svg)](https://chirale.github.io/smoa/agent-atlas.html)
 
 [Download the standalone HTML](https://github.com/chirale/smoa/raw/refs/heads/master/docs/agent-atlas.html) and open it locally, or use the [HTML file in your checkout](docs/agent-atlas.html). GitHub's file viewer does not run the interactive map. The [guide and methodology](docs/AGENT_ATLAS.md) explain offline use, GitHub Pages maintenance and regeneration from the [editable dataset and sources](docs/agent-atlas-data.json).
